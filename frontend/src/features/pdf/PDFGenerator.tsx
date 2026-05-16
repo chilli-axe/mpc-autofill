@@ -33,6 +33,7 @@ import {
   scmTemplateName,
   ScmVariant,
 } from "@/features/pdf/scm/scmLayout";
+import { useRecordDownloadCounts } from "@/store/api";
 import { useCardDocumentsByIdentifier } from "@/store/slices/cardDocumentsSlice";
 import {
   selectProjectCardback,
@@ -82,8 +83,20 @@ const useDownloadPDF = (
   setIsDownloading: (newState: boolean) => void
 ) => {
   const doFileDownload = useDoFileDownload();
-  return () =>
-    Promise.resolve(setIsDownloading(true))
+  const recordDownloadCounts = useRecordDownloadCounts();
+  const projectMembers = useAppSelector(selectProjectMembers);
+  return () => {
+    const identifiers = [
+      ...new Set(
+        projectMembers.flatMap((slot) =>
+          [slot.front?.selectedImage, slot.back?.selectedImage].filter(
+            (id): id is string => id != null
+          )
+        )
+      ),
+    ];
+    recordDownloadCounts(identifiers);
+    return Promise.resolve(setIsDownloading(true))
       .then(() =>
         doFileDownload(
           "pdf",
@@ -93,6 +106,7 @@ const useDownloadPDF = (
         )
       )
       .finally(() => setIsDownloading(false));
+  };
 };
 
 interface NumericFieldProps {
