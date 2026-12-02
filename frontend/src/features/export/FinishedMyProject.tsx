@@ -294,7 +294,7 @@ const MakePlayingCardsInstructions = () => {
 
 type FinishedMyProjectExportType = "mpc" | "pdf";
 
-export function FinishedMyProject() {
+export function FinishedMyProject({ isVisible }: { isVisible: boolean }) {
   const [key, setKey] = useState<FinishedMyProjectExportType>("mpc");
   const navBannerItems: Array<NavBannerItem<FinishedMyProjectExportType>> = [
     { key: "mpc", label: "MakePlayingCards", bootstrapIconName: "bag-check" },
@@ -322,6 +322,7 @@ export function FinishedMyProject() {
               heightDelta={
                 NavPillButtonHeight + NavUnderlineButtonHeight + NavbarHeight
               }
+              isPreviewVisible={isVisible && key === "pdf"}
             />
           </Tab.Pane>
         </Tab.Content>

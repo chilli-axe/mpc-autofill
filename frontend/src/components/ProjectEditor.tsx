@@ -153,9 +153,9 @@ const ChooseArtPanel = ({
   );
 };
 
-const PrintPanel = () => (
+const PrintPanel = ({ isVisible }: { isVisible: boolean }) => (
   <OverflowCol heightDelta={NavPillButtonHeight + NavbarHeight}>
-    <FinishedMyProject />
+    <FinishedMyProject isVisible={isVisible} />
   </OverflowCol>
 );
 
@@ -203,7 +203,7 @@ function ProjectEditor() {
             <ChooseArtPanel setEditorPanel={setEditorPanel} />
           </Tab.Pane>
           <Tab.Pane eventKey="finished">
-            <PrintPanel />
+            <PrintPanel isVisible={editorPanel === "finished"} />
           </Tab.Pane>
         </Tab.Content>
       </Row>
