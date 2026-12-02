@@ -799,7 +799,13 @@ const SCMSettings = ({
   );
 };
 
-export const PDFGenerator = ({ heightDelta = 0 }: { heightDelta?: number }) => {
+export const PDFGenerator = ({
+  heightDelta = 0,
+  isPreviewVisible = true,
+}: {
+  heightDelta?: number;
+  isPreviewVisible?: boolean;
+}) => {
   const dispatch = useAppDispatch();
   const [cardSpacingRowMM, setCardSpacingRowMM] = useState<number | undefined>(
     0
@@ -905,7 +911,10 @@ export const PDFGenerator = ({ heightDelta = 0 }: { heightDelta?: number }) => {
     equalityFn,
   });
 
-  const { url, loading, error } = useRenderPDF(debouncedPDFProps);
+  const { url, loading, error } = useRenderPDF(
+    debouncedPDFProps,
+    isPreviewVisible
+  );
 
   const showSpinner = debouncedState.isPending() || loading;
 
