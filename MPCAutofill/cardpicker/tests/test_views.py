@@ -7,11 +7,13 @@ import pytest
 from requests import Response
 from syrupy import SnapshotAssertion
 
+from django.core.management import call_command
 from django.urls import reverse
 
 from cardpicker import views
+from cardpicker.models import CanonicalArtist
 from cardpicker.tests.constants import Cards, DummyImportSite, Sources
-from cardpicker.tests.factories import SourceFactory
+from cardpicker.tests.factories import CanonicalCardFactory, CardFactory, SourceFactory
 
 
 def snapshot_response(response: Response, snapshot: SnapshotAssertion):
@@ -740,6 +742,62 @@ class TestPostExploreSearchResults:
         response = client.get(reverse(views.post_explore_search))
         snapshot_response(response, snapshot)
         assert response.status_code == 400
+
+
+class TestCardQueryCounts:
+    @pytest.fixture
+    def cards(self, django_settings, example_drive_1):
+        artist = CanonicalArtist.objects.create(name="Original artist")
+        canonical_card = CanonicalCardFactory(artist=artist)
+        return [
+            CardFactory(source=example_drive_1, canonical_card=canonical_card),
+            CardFactory(source=example_drive_1, canonical_card=canonical_card),
+            CardFactory(
+                source=example_drive_1,
+                inferred_canonical_card=canonical_card,
+                canonical_artist=CanonicalArtist.objects.create(name="Alternate artist"),
+            ),
+        ]
+
+    def test_post_cards(self, client, cards, django_assert_num_queries):
+        identifiers = [card.identifier for card in cards]
+        with django_assert_num_queries(1):
+            response = client.post(
+                reverse(views.post_cards), {"cardIdentifiers": identifiers}, content_type="application/json"
+            )
+        assert response.status_code == 200
+        assert set(response.json()["results"]) == set(identifiers)
+
+    def test_explore_search(self, client, cards, django_assert_num_queries):
+        call_command("search_index", "--rebuild", "-f")
+        with django_assert_num_queries(1):
+            response = client.post(
+                reverse(views.post_explore_search),
+                {
+                    "searchSettings": BASE_SEARCH_SETTINGS,
+                    "query": None,
+                    "cardTypes": ["CARD"],
+                    "sortBy": "nameAscending",
+                    "pageSize": 20,
+                    "pageStart": 0,
+                },
+                content_type="application/json",
+            )
+        assert response.status_code == 200
+        assert {row["identifier"] for row in response.json()["cards"]} == {card.identifier for card in cards}
+
+    def test_sample_cards(self, client, cards, django_assert_num_queries):
+        with django_assert_num_queries(4):
+            response = client.get(reverse(views.get_sample_cards))
+        assert response.status_code == 200
+        assert {row["identifier"] for row in response.json()["cards"]["CARD"]} == {card.identifier for card in cards}
+
+    @freezegun.freeze_time(dt.datetime(2023, 1, 2))
+    def test_new_cards_page(self, client, cards, example_drive_1, django_assert_num_queries):
+        with django_assert_num_queries(4):
+            response = client.get(reverse(views.get_new_cards_page), {"source": example_drive_1.key, "page": 1})
+        assert response.status_code == 200
+        assert {row["identifier"] for row in response.json()["cards"]} == {card.identifier for card in cards}
 
 
 class TestPostCards:

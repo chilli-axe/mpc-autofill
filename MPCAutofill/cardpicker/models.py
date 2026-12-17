@@ -2,7 +2,7 @@ import itertools
 import uuid
 from collections import defaultdict
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, Optional, Self
 
 from django.contrib.auth.models import User
 from django.contrib.postgres.fields import ArrayField
@@ -248,7 +248,20 @@ def summarise_contributions() -> tuple[list[SourceContribution], dict[str, int],
     return sources, card_count_by_type, total_database_size
 
 
+class CardQuerySet(models.QuerySet["Card"]):
+    def for_serialisation(self) -> Self:
+        return self.select_related(
+            "source",
+            "canonical_card__expansion",
+            "canonical_card__artist",
+            "inferred_canonical_card__expansion",
+            "canonical_artist",
+        )
+
+
 class Card(models.Model):
+    objects = CardQuerySet.as_manager()
+
     card_type = models.CharField(max_length=20, choices=CardTypes.choices, default=CardTypes.CARD)
     identifier = models.CharField(max_length=200, unique=True)
     name = models.CharField(max_length=200)
