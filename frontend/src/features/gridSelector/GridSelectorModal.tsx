@@ -4,7 +4,6 @@
  */
 
 import React, {
-  FormEvent,
   useCallback,
   useEffect,
   useMemo,
@@ -14,6 +13,7 @@ import React, {
 import Button from "react-bootstrap/Button";
 import Modal from "react-bootstrap/Modal";
 import Row from "react-bootstrap/Row";
+import { shallowEqual } from "react-redux";
 import { useDebounce } from "use-debounce";
 
 import { ExploreDebounceMS, Printing } from "@/common/constants";
@@ -88,16 +88,28 @@ export function GridSelectorModal({
   const [settingsVisible, setSettingsVisible] = useState<boolean>(true);
   const focusRef = useRef<HTMLInputElement>(null);
 
+  const [initialSettings] = useState(() =>
+    applySearchSettings
+      ? {
+          filterSettings: globalSearchSettings.filterSettings,
+          sourceSettings: {
+            sources: globalSearchSettings.sourceSettings.sources.filter(
+              ([, enabled]) => enabled
+            ),
+          },
+        }
+      : getDefaultSearchSettings(sourceDocuments ?? {})
+  );
   const [filterSettings, setFilterSettings] = useState<FilterSettings>(
-    globalSearchSettings.filterSettings
+    initialSettings.filterSettings
   );
   const [sourceSettings, setSourceSettings] = useState<SourceSettings>(
-    globalSearchSettings.sourceSettings
+    initialSettings.sourceSettings
   );
   const [sortBy, setSortBy] = useState<SortBy | undefined>(undefined);
   const [filteredIdentifiers, setFilteredIdentifiers] =
     useState<Array<string>>(imageIdentifiers);
-  const [isFiltering, setIsFiltering] = useState<boolean>(false);
+  const [isFiltering, setIsFiltering] = useState(true);
   const [artists, setArtists] = useState<Array<string>>([]);
   const [printings, setPrintings] = useState<Array<Printing>>([]);
 
@@ -113,52 +125,22 @@ export function GridSelectorModal({
 
   //# region debouncing
 
-  function equalityFn<T>(left: T, right: T): boolean {
-    return JSON.stringify(left) === JSON.stringify(right);
-  }
-
+  const filters = useMemo(
+    () => ({ filterSettings, sourceSettings, sortBy, artists, printings }),
+    [filterSettings, sourceSettings, sortBy, artists, printings]
+  );
   const [debouncedFilter, debouncedFilterState] = useDebounce(
-    { filterSettings, sourceSettings, sortBy, artists, printings },
-    ExploreDebounceMS,
-    { equalityFn }
+    filters,
+    ExploreDebounceMS
   );
 
   //# endregion
 
   //# region effects
 
-  // Re-initialise local settings from global search settings each time the modal opens
-  const globalSearchSettingsRef = useRef(globalSearchSettings);
-  globalSearchSettingsRef.current = globalSearchSettings;
-  const sourceDocumentsRef = useRef(sourceDocuments);
-  sourceDocumentsRef.current = sourceDocuments;
-  useEffect(() => {
-    if (show) {
-      if (applySearchSettings) {
-        const settings = globalSearchSettingsRef.current;
-        setFilterSettings(settings.filterSettings);
-        // Only expose sources that are enabled at the project level
-        setSourceSettings({
-          sources: settings.sourceSettings.sources.filter(
-            ([, enabled]) => enabled
-          ),
-        });
-      } else {
-        const defaults = getDefaultSearchSettings(
-          sourceDocumentsRef.current ?? {}
-        );
-        setFilterSettings(defaults.filterSettings);
-        setSourceSettings(defaults.sourceSettings);
-      }
-      setSortBy(undefined);
-      setArtists([]);
-      setPrintings([]);
-    }
-  }, [show, applySearchSettings]); // intentionally only re-initialise on show toggle, not on every global settings change
-
   // Filter and sort identifiers via the worker whenever debounced settings or identifiers change
   useEffect(() => {
-    if (!show) return;
+    let cancelled = false;
     setIsFiltering(true);
     const cards = Object.values(cardDocumentsByIdentifier).filter(
       (card): card is CardDocument => card !== undefined
@@ -167,8 +149,7 @@ export function GridSelectorModal({
       .filterGridSelectorIdentifiers(
         cards,
         {
-          searchTypeSettings:
-            globalSearchSettingsRef.current.searchTypeSettings,
+          searchTypeSettings: globalSearchSettings.searchTypeSettings,
           filterSettings: debouncedFilter.filterSettings,
           sourceSettings: debouncedFilter.sourceSettings,
         },
@@ -176,45 +157,43 @@ export function GridSelectorModal({
         debouncedFilter.artists,
         debouncedFilter.printings
       )
+      .catch(() => imageIdentifiers)
       .then((ids) => {
-        setFilteredIdentifiers(ids);
-        setIsFiltering(false);
-      })
-      .catch(() => {
-        setFilteredIdentifiers(imageIdentifiers);
+        if (cancelled) return;
+        setFilteredIdentifiers((previous) =>
+          shallowEqual(previous, ids) ? previous : ids
+        );
         setIsFiltering(false);
       });
-  }, [show, cardDocumentsByIdentifier, debouncedFilter]);
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    clientSearchService,
+    cardDocumentsByIdentifier,
+    debouncedFilter,
+    imageIdentifiers,
+    globalSearchSettings.searchTypeSettings,
+  ]);
 
   //# endregion
 
   //# region computed constants
 
-  const filteredIdentifiersSet = useMemo(
-    () => new Set(filteredIdentifiers),
-    [filteredIdentifiers]
-  );
-
-  // Filter favorites to only those present in the current filtered results
-  const favoriteIdentifiersInFilteredResults = useMemo(
-    () =>
-      Array.from(favoriteIdentifiersSet).filter((id) =>
-        filteredIdentifiersSet.has(id)
-      ),
-    [favoriteIdentifiersSet, filteredIdentifiersSet]
-  );
-
-  // Sort: favorites first, then Orama's sort order within each group
-  const sortedFilteredIdentifiers = useMemo(() => {
-    const favoriteSet = new Set(favoriteIdentifiersInFilteredResults);
-    return [...filteredIdentifiers].sort((a, b) => {
-      const aIsFavorite = favoriteSet.has(a);
-      const bIsFavorite = favoriteSet.has(b);
-      if (aIsFavorite && !bIsFavorite) return -1;
-      if (!aIsFavorite && bIsFavorite) return 1;
-      return 0;
-    });
-  }, [filteredIdentifiers, favoriteIdentifiersInFilteredResults]);
+  const { favoriteIdentifiersInFilteredResults, sortedFilteredIdentifiers } =
+    useMemo(() => {
+      const favorites: string[] = [];
+      const others: string[] = [];
+      for (const id of filteredIdentifiers) {
+        (favoriteIdentifiersSet.has(id) ? favorites : others).push(id);
+      }
+      return {
+        favoriteIdentifiersInFilteredResults: favorites,
+        sortedFilteredIdentifiers: favorites.length
+          ? favorites.concat(others)
+          : filteredIdentifiers,
+      };
+    }, [filteredIdentifiers, favoriteIdentifiersSet]);
 
   // Map from identifier to original index (for consistent option numbering)
   const originalIndexMap = useMemo(() => {
@@ -229,11 +208,6 @@ export function GridSelectorModal({
   const projectFilter = applySearchSettings
     ? globalSearchSettings.filterSettings
     : undefined;
-  const allowedLanguages =
-    projectFilter && projectFilter.languages.length > 0
-      ? projectFilter.languages
-      : undefined;
-
   const modalTitle = `${title} — ${filteredIdentifiers.length.toLocaleString()} result${
     filteredIdentifiers.length !== 1 ? "s" : ""
   }`;

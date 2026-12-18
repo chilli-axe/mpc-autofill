@@ -8,6 +8,7 @@ import styled from "@emotion/styled";
 import React, { useCallback } from "react";
 import Modal from "react-bootstrap/Modal";
 import Row from "react-bootstrap/Row";
+import { shallowEqual } from "react-redux";
 
 import { Back, Front } from "@/common/constants";
 import { useAppDispatch, useAppSelector } from "@/common/types";
@@ -16,9 +17,9 @@ import { MemoizedCardSlot } from "@/features/card/CardSlot";
 import {
   moveSlot,
   selectIsProjectEmpty,
-  selectProjectMembers,
+  selectProjectMemberIds,
 } from "@/store/slices/projectSlice";
-import { selectFrontsVisible } from "@/store/slices/viewSettingsSlice";
+import { selectActiveFace } from "@/store/slices/viewSettingsSlice";
 
 const CardGridDefaultBackground = styled.div`
   position: absolute;
@@ -53,6 +54,14 @@ function CardGridDefault() {
   );
 }
 
+const sensors = [
+  PointerSensor.configure({
+    preventActivation: (event: PointerEvent) =>
+      (event.target as Element).closest("button") != null ||
+      (event.target as Element).closest("a.dropdown-item") != null,
+  }),
+];
+
 export function CardGrid() {
   //# region queries and hooks
 
@@ -61,8 +70,8 @@ export function CardGrid() {
     (state) => state.searchResults.status === "loading"
   );
   const isProjectEmpty = useAppSelector(selectIsProjectEmpty);
-  const frontsVisible = useAppSelector(selectFrontsVisible);
-  const projectMembers = useAppSelector(selectProjectMembers);
+  const activeFace = useAppSelector(selectActiveFace);
+  const ids = useAppSelector(selectProjectMemberIds, shallowEqual);
 
   //# endregion
 
@@ -82,68 +91,30 @@ export function CardGrid() {
     [dispatch]
   );
 
-  const cardSlotsFronts = [];
-  const cardSlotsBacks = [];
-
-  for (const [slot, slotProjectMember] of projectMembers.entries()) {
-    cardSlotsFronts.push(
-      <MemoizedCardSlot
-        key={`${Front}-${slotProjectMember.id}`}
-        id={slotProjectMember.id}
-        searchQuery={slotProjectMember.front?.query}
-        face={Front}
-        slot={slot}
-      ></MemoizedCardSlot>
-    );
-    cardSlotsBacks.push(
-      <MemoizedCardSlot
-        key={`${Back}-${slotProjectMember.id}`}
-        id={slotProjectMember.id}
-        searchQuery={slotProjectMember.back?.query}
-        face={Back}
-        slot={slot}
-      ></MemoizedCardSlot>
-    );
-  }
-
-  const sensors = [
-    PointerSensor.configure({
-      preventActivation: (event: PointerEvent) =>
-        (event.target as Element).closest("button") != null ||
-        (event.target as Element).closest("a.dropdown-item") != null,
-    }),
-  ];
-
-  // TODO: should we aim to lift state up here and conditionally render rather than hide?
   return (
     <>
-      {projectMembers.length == 0 && <CardGridDefault />}
-      <DragDropProvider sensors={sensors} onDragEnd={handleDragEnd}>
-        <Row
-          xxl={4}
-          lg={3}
-          md={2}
-          sm={1}
-          xs={1}
-          className="g-0"
-          style={{ display: frontsVisible ? "" : "none" }}
+      {isProjectEmpty && <CardGridDefault />}
+      {[Front, Back].map((face) => (
+        <DragDropProvider
+          key={face}
+          sensors={sensors}
+          onDragEnd={handleDragEnd}
         >
-          {cardSlotsFronts}
-        </Row>
-      </DragDropProvider>
-      <DragDropProvider sensors={sensors} onDragEnd={handleDragEnd}>
-        <Row
-          xxl={4}
-          lg={3}
-          md={2}
-          sm={1}
-          xs={1}
-          className="g-0"
-          style={{ display: frontsVisible ? "none" : "" }}
-        >
-          {cardSlotsBacks}
-        </Row>
-      </DragDropProvider>
+          <Row
+            xxl={4}
+            lg={3}
+            md={2}
+            sm={1}
+            xs={1}
+            className="g-0"
+            style={{ display: activeFace === face ? "" : "none" }}
+          >
+            {ids.map((id, slot) => (
+              <MemoizedCardSlot key={id} id={id} face={face} slot={slot} />
+            ))}
+          </Row>
+        </DragDropProvider>
+      ))}
       <Modal scrollable show={fetchingCardData && !isProjectEmpty} centered>
         <Modal.Header>
           <Modal.Title

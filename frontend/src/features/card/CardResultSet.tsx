@@ -98,7 +98,7 @@ function CardsGroupedTogether({
               compressed ? "compressed" : "relaxed"
             }`}
             defaultHeight={compressed ? 197 : 300}
-            initialVisible={visualIndex < 20}
+            initialVisible={visualIndex < 12}
             visibleOffset={500}
             stayRendered
           >
@@ -151,7 +151,6 @@ function FacetedCards({
     [favoriteIdentifiers]
   );
 
-  // TODO: memoizing on array prop? this doesn't work does it?
   const cardDocuments = useAppSelector((state) =>
     selectCardDocumentsByIdentifiers(state, imageIdentifiers)
   );
@@ -222,7 +221,7 @@ function FacetedCards({
 
   useEffect(() => {
     dispatch(setFacetKeys(sections.map((s) => s.key)));
-  }, [sections]);
+  }, [dispatch, sections]);
 
   return (
     <>
@@ -257,7 +256,7 @@ function FacetedCards({
                   key={`gridSelector-${identifier}-wrapper-${
                     compressed ? "compressed" : "relaxed"
                   }`}
-                  initialVisible={optionNumber < 20}
+                  initialVisible={optionNumber < 12}
                   stayRendered
                 >
                   <CardGridCard
@@ -277,7 +276,7 @@ function FacetedCards({
   );
 }
 
-export function CardResultSet({
+export const CardResultSet = React.memo(function CardResultSet({
   imageIdentifiers,
   selectedImage,
   handleClick,
@@ -329,4 +328,4 @@ export function CardResultSet({
       compressed={compressed}
     />
   );
-}
+});

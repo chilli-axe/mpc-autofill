@@ -169,7 +169,7 @@ function ChangeSelectedImageSelectedImages({
             <RightPaddedIcon bootstrapIconName="image" /> Change Version
           </RibbonButton>
         )}
-      {searchResultsForQueryOrDefault != null && (
+      {showModal && searchResultsForQueryOrDefault != null && (
         <GridSelectorModal
           testId="bulk-grid-selector"
           imageIdentifiers={searchResultsForQueryOrDefault}

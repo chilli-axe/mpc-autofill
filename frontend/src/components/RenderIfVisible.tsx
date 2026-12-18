@@ -41,13 +41,13 @@ export const RenderIfVisible = ({
   children,
 }: Props) => {
   const [isVisible, setIsVisible] = useState<boolean>(initialVisible);
-  const wasVisible = useRef<boolean>(initialVisible);
   const intersectionRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
 
   const [rootHeight, setRootHeight] = useState<number>(defaultHeight);
 
   useEffect(() => {
+    if (stayRendered) return;
     if (innerRef.current) {
       const localRef = innerRef.current;
       const resizeObserver = new ResizeObserver((entries) => {
@@ -69,43 +69,22 @@ export const RenderIfVisible = ({
       };
     }
     return () => {};
-  }, [innerRef, setRootHeight, defaultHeight]);
-
-  // Set visibility with intersection observer
-  useEffect(() => {
-    if (intersectionRef.current) {
-      const localRef = intersectionRef.current;
-      const observer = new IntersectionObserver(
-        (entries) => {
-          if (typeof window !== undefined && window.requestIdleCallback) {
-            window.requestIdleCallback(
-              () => setIsVisible(entries[0].isIntersecting),
-              {
-                timeout: 600,
-              }
-            );
-          } else {
-            setIsVisible(entries[0].isIntersecting);
-          }
-        },
-        { root, rootMargin: `${visibleOffset}px 0px ${visibleOffset}px 0px` }
-      );
-
-      observer.observe(localRef);
-      return () => {
-        if (localRef) {
-          observer.unobserve(localRef);
-        }
-      };
-    }
-    return () => {};
-  }, []);
+  }, [stayRendered]);
 
   useEffect(() => {
-    if (isVisible) {
-      wasVisible.current = true;
-    }
-  }, [isVisible]);
+    const element = intersectionRef.current;
+    if (!element || (stayRendered && isVisible)) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries[entries.length - 1].isIntersecting;
+        if (stayRendered && visible) observer.disconnect();
+        setIsVisible(visible);
+      },
+      { root, rootMargin: `${visibleOffset}px 0px` }
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [root, visibleOffset, stayRendered, isVisible]);
 
   const rootStyle = useMemo(
     () => ({ height: `${rootHeight}px` }),
@@ -126,10 +105,10 @@ export const RenderIfVisible = ({
     {
       ref: intersectionRef,
       className: rootClasses,
-      style: rootStyle,
+      style: stayRendered && isVisible ? undefined : rootStyle,
     },
     <div ref={innerRef}>
-      {isVisible || (stayRendered && wasVisible.current) ? (
+      {isVisible ? (
         <>{children}</>
       ) : (
         React.createElement(placeholderElement, {

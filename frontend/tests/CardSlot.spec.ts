@@ -32,6 +32,27 @@ import {
 } from "./test-utils";
 
 test.describe("CardSlot", () => {
+  test("paging a selection includes cards outside the viewport", async ({
+    page,
+    network,
+  }) => {
+    network.use(
+      cardDocumentsThreeResults,
+      sourceDocumentsOneResult,
+      searchResultsThreeResults,
+      ...defaultHandlers
+    );
+    await loadPageWithDefaultBackend(page);
+    await importText(page, "30x my search query");
+    await expectCardGridSlotState(page, 1, "front", cardDocument1.name, 1, 3);
+    await selectSlot(page, 1, "front");
+    await selectSlot(page, 1, "front", "double");
+    await page.getByTestId("front-slot0").getByText("❯").click();
+    await page.getByTestId("front-slot29").scrollIntoViewIfNeeded();
+    await expectCardGridSlotState(page, 30, "front", cardDocument2.name, 2, 3);
+    await expect(page.getByLabel("front29-unchecked")).toBeVisible();
+  });
+
   test("switching to the next image in a CardSlot", async ({
     page,
     network,
