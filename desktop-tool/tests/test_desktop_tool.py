@@ -16,7 +16,6 @@ from selenium.webdriver.support.wait import WebDriverWait
 import src
 import src.constants as constants
 from src.constants import OrderFulfilmentMethod, SourceType
-from src.driver import AutofillDriver
 from src.exc import ValidationException
 from src.formatting import text_to_set
 from src.io import get_google_drive_file_name, remove_directories, remove_files
@@ -29,6 +28,7 @@ from src.order import (
 )
 from src.pdf_maker import PdfExporter
 from src.processing import ImagePostProcessingConfig
+from src.selenium_driver import SeleniumDriver
 
 DEFAULT_POST_PROCESSING = ImagePostProcessingConfig(max_dpi=800, downscale_alg=constants.ImageResizeMethods.LANCZOS)
 
@@ -1458,7 +1458,7 @@ def test_pdf_export_complete_separate_faces(monkeypatch, card_order_valid):
     ],
 )
 def test_card_order_complete_run_single_cardback(browser, site, input_enter, card_order_valid):
-    autofill_driver = AutofillDriver(browser=browser, target_site=site, headless=True)
+    autofill_driver = SeleniumDriver(browser=browser, target_site=site, headless=True)
     autofill_driver.execute_order(
         order=card_order_valid,
         fulfilment_method=OrderFulfilmentMethod.new_project,
@@ -1489,7 +1489,7 @@ def test_card_order_complete_run_single_cardback(browser, site, input_enter, car
     ],
 )
 def test_card_order_complete_run_multiple_cardbacks(browser, site, input_enter, card_order_multiple_cardbacks):
-    autofill_driver = AutofillDriver(browser=browser, target_site=site, headless=True)
+    autofill_driver = SeleniumDriver(browser=browser, target_site=site, headless=True)
     autofill_driver.execute_order(
         order=card_order_multiple_cardbacks,
         fulfilment_method=OrderFulfilmentMethod.new_project,

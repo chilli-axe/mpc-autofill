@@ -25,6 +25,14 @@ def get_chrome_driver(headless: bool = False, binary_location: Optional[str] = N
     return driver
 
 
+def brave_binary_location() -> str:
+    return {
+        "linux": "/usr/bin/brave-browser",
+        "darwin": "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+        "win32": r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+    }[sys.platform]
+
+
 def get_brave_driver(headless: bool = False, binary_location: Optional[str] = None) -> Chrome:
     options = ChromeOptions()
     options.add_argument("--no-sandbox")
@@ -35,21 +43,7 @@ def get_brave_driver(headless: bool = False, binary_location: Optional[str] = No
     options.add_experimental_option("excludeSwitches", ["enable-logging"])
     options.add_experimental_option("detach", True)
 
-    # the binary location for brave must be manually specified (otherwise chrome will open instead)
-    if binary_location is not None:
-        options.binary_location = binary_location
-    else:
-        default_binary_locations = {
-            "linux": "/usr/bin/brave-browser",
-            "darwin": "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
-            "win32": "C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe",
-        }
-        if sys.platform not in default_binary_locations.keys():
-            raise KeyError(
-                f"Cannot determine the default Brave binary location for the operating system {sys.platform}!"
-            )
-        options.binary_location = default_binary_locations[sys.platform]
-
+    options.binary_location = binary_location or brave_binary_location()
     driver = Chrome(options=options)
     driver.set_network_conditions(offline=False, latency=5, throughput=5 * 125000)
     return driver
