@@ -346,12 +346,12 @@ class HttpDriver(AutofillDriver):
                 else:
                     if pending and images.queue.empty():
                         break
-                    drive_id, downloaded = images.queue.get()
+                    downloaded = images.next_download()
                     remaining -= 1
-                    if not downloaded:
+                    if downloaded is None:
                         yield False
                         continue
-                    image = images.cards_by_id[drive_id]
+                    image = downloaded
                     image.generate_pid()
                 slots = self.face.changed_slots(image)
                 if not image.pid or not slots:

@@ -20,9 +20,9 @@ from src.constants import (
 )
 from src.exc import InvalidStateException
 from src.formatting import bold
+from src.image_cdn import ImagePostProcessingConfig
 from src.logging import logger
 from src.order import CardImageCollection, CardOrder
-from src.processing import ImagePostProcessingConfig
 from src.utils import log_hours_minutes_seconds_elapsed
 
 

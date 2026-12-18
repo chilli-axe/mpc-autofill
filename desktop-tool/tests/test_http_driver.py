@@ -38,7 +38,8 @@ def collection(*hashes):
     for index, pid in enumerate(hashes):
         image = CardImage(drive_id=str(index), slots={index}, pid=pid)
         images.append(image)
-        images.queue.put((image.drive_id, pid is not None))
+        image.downloaded = pid is not None
+        images.queue.put(image)
     return images
 
 

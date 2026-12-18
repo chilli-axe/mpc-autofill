@@ -84,15 +84,6 @@ SCOPES = ["https://www.googleapis.com/auth/drive.metadata.readonly", "https://ww
 SERVICE_ACC_FILENAME = "client_secrets.json"
 
 
-class ImageResizeMethods(Enum):
-    NEAREST = 0
-    BOX = 4
-    BILINEAR = 2
-    HAMMING = 5
-    BICUBIC = 3
-    LANCZOS = 1
-
-
 @attr.s
 class TargetSite:
     """
@@ -214,9 +205,6 @@ class TargetSites(Enum):
             Cardstocks.P10: "Plastique (100%)",
         },
     )
-
-
-DPI_HEIGHT_RATIO = 300 / 1110  # TODO: share this between desktop tool and backend
 
 
 PROJECT_MAX_SIZE = 612  # shared between target sites

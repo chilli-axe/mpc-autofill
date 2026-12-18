@@ -9,6 +9,7 @@ from xml.etree import ElementTree
 
 import pytest
 from enlighten import Counter
+from PIL import Image
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.wait import WebDriverWait
@@ -18,6 +19,7 @@ import src.constants as constants
 from src.constants import OrderFulfilmentMethod, SourceType
 from src.exc import ValidationException
 from src.formatting import text_to_set
+from src.image_cdn import ImagePostProcessingConfig
 from src.io import get_google_drive_file_name, remove_directories, remove_files
 from src.order import (
     CardImage,
@@ -27,10 +29,9 @@ from src.order import (
     aggregate_and_split_orders,
 )
 from src.pdf_maker import PdfExporter
-from src.processing import ImagePostProcessingConfig
 from src.selenium_driver import SeleniumDriver
 
-DEFAULT_POST_PROCESSING = ImagePostProcessingConfig(max_dpi=800, downscale_alg=constants.ImageResizeMethods.LANCZOS)
+DEFAULT_POST_PROCESSING = ImagePostProcessingConfig()
 
 
 # region assert data structures identical
@@ -561,7 +562,9 @@ def test_download_google_drive_image_default_post_processing(
     )
     assert image_valid_google_drive.file_exists() is True
     assert image_valid_google_drive.errored is False
-    assert_file_size(image_valid_google_drive.file_path, 152990)
+    with Image.open(image_valid_google_drive.file_path) as image:
+        assert image.format == "JPEG"
+        assert image.height <= 2960
 
 
 def test_download_local_file_is_no_op(image_local_file: CardImage, counter: Counter, queue: Queue[CardImage]):
@@ -579,13 +582,13 @@ def test_download_google_drive_image_downscaled(
     image_valid_google_drive.download_image(
         download_bar=counter,
         queue=queue,
-        post_processing_config=ImagePostProcessingConfig(
-            max_dpi=100, downscale_alg=constants.ImageResizeMethods.LANCZOS
-        ),
+        post_processing_config=ImagePostProcessingConfig(max_dpi=100),
     )
     assert image_valid_google_drive.file_exists() is True
     assert image_valid_google_drive.errored is False
-    assert_file_size(image_valid_google_drive.file_path, 51123)
+    with Image.open(image_valid_google_drive.file_path) as image:
+        assert image.format == "JPEG"
+        assert image.height <= 370
 
 
 def test_download_google_drive_image_no_post_processing(

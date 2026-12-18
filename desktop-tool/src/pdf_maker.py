@@ -10,9 +10,9 @@ from InquirerPy.base.control import Choice
 
 from src.constants import THREADS, States
 from src.formatting import bold
+from src.image_cdn import ImagePostProcessingConfig
 from src.logging import logger
 from src.order import CardOrder
-from src.processing import ImagePostProcessingConfig
 
 
 @attr.s

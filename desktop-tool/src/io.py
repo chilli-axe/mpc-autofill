@@ -14,7 +14,6 @@ from oauth2client.service_account import ServiceAccountCredentials
 
 import src.constants as constants
 from src.logging import logger
-from src.processing import ImagePostProcessingConfig, post_process_image
 
 thread_local = threading.local()  # Should only be called once per thread
 
@@ -170,9 +169,7 @@ def remove_files(file_list: list[str]) -> None:
 # region mixed network and file IO
 
 
-def download_google_drive_file(
-    drive_id: str, file_path: str, post_processing_config: Optional[ImagePostProcessingConfig]
-) -> bool:
+def download_google_drive_file(drive_id: str, file_path: str) -> bool:
     """
     Download the Google Drive file identified by `drive_id` to the specified `file_path`.
     Returns whether the request was successful or not.
@@ -192,14 +189,7 @@ def download_google_drive_file(
         logger.exception(f"Encountered a HTTP error while downloading Google Drive image {drive_id}")
         return False
 
-    if post_processing_config is not None:
-        logger.debug(f"Post-processing {drive_id}...")
-        processed_image = post_process_image(raw_image=file_bytes, config=post_processing_config)
-        processed_image.save(file_path)
-    else:
-        # Save the bytes directly to disk - avoid reading in pillow in case any quality degradation occurs
-        with open(file_path, "wb") as f:
-            f.write(file_bytes)
+    Path(file_path).write_bytes(file_bytes)
     logger.debug(f"Finished downloading Google Drive image {drive_id}!")
     return True
 
