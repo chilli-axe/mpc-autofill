@@ -321,6 +321,44 @@ test.describe("CardSlot", () => {
     await expectCardbackSlotState(page, cardDocument1.name, 1, 2);
   });
 
+  test("changing the project cardback updates backs scrolled out of view", async ({
+    page,
+    network,
+  }) => {
+    network.use(
+      cardDocumentsThreeResults,
+      cardbacksTwoResults,
+      sourceDocumentsOneResult,
+      searchResultsThreeResults,
+      ...defaultHandlers
+    );
+    await loadPageWithDefaultBackend(page);
+    await importText(page, "60x my search query");
+    await toggleFace(page);
+
+    const middle = page.getByTestId("back-slot29");
+    await middle.scrollIntoViewIfNeeded();
+    await expectCardGridSlotState(page, 30, "back", cardDocument1.name, 1, 2);
+    await page.getByTestId("back-slot59").scrollIntoViewIfNeeded();
+    await expectCardGridSlotState(page, 60, "back", cardDocument1.name, 1, 2);
+    await expect(middle.locator(".card-select")).not.toBeAttached();
+
+    const cardback = page.getByTestId("common-cardback");
+    await cardback.getByText("❯").click();
+    await expectCardGridSlotState(page, 60, "back", cardDocument2.name, 2, 2);
+    await middle.scrollIntoViewIfNeeded();
+    await expectCardGridSlotState(page, 30, "back", cardDocument2.name, 2, 2);
+
+    await toggleFace(page);
+    await cardback.getByText("2 / 2").click();
+    const picker = page.getByTestId("cardback-grid-selector");
+    await picker.getByText("Compressed").click();
+    await picker.getByText("Option 1").click();
+    await expectCardbackSlotState(page, cardDocument1.name, 1, 2);
+    await toggleFace(page);
+    await expectCardGridSlotState(page, 30, "back", cardDocument1.name, 1, 2);
+  });
+
   test("CardSlot defaults to project cardback for backs with no search query", async ({
     page,
     network,

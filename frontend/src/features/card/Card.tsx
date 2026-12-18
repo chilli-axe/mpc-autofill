@@ -92,20 +92,31 @@ const useLocalFileImageSrc = (
   const { clientSearchService } = useClientSearchContext();
   const [blobURL, setBlobURL] = useState<string | undefined>(undefined);
   useEffect(() => {
-    (async () => {
-      if (cardDocument.sourceType === SourceType.LocalFile) {
-        const oramaCardDocument = await clientSearchService.getByID(
-          cardDocument?.identifier
-        );
-        if (oramaCardDocument?.params?.sourceType == SourceType.LocalFile) {
-          setImageState("loading-from-local-file");
-          const file = await oramaCardDocument.params.fileHandle.getFile();
-          const url = URL.createObjectURL(file);
-          setBlobURL(url);
-        }
-      }
-    })();
-  }, [cardDocument?.identifier, clientSearchService, setImageState]);
+    if (cardDocument.sourceType !== SourceType.LocalFile) return;
+
+    let cancelled = false;
+    let url: string | undefined;
+    const loadFile = async () => {
+      const card = await clientSearchService.getByID(cardDocument.identifier);
+      if (cancelled || card?.params?.sourceType !== SourceType.LocalFile)
+        return;
+      setImageState("loading-from-local-file");
+      const file = await card.params.fileHandle.getFile();
+      if (cancelled) return;
+      url = URL.createObjectURL(file);
+      setBlobURL(url);
+    };
+    loadFile();
+    return () => {
+      cancelled = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [
+    cardDocument.identifier,
+    cardDocument.sourceType,
+    clientSearchService,
+    setImageState,
+  ]);
   return blobURL;
 };
 

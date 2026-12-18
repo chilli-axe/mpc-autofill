@@ -31,10 +31,7 @@ import { ImportURL } from "@/features/import/ImportURL";
 import { ImportXML } from "@/features/import/ImportXML";
 import { SearchSettings } from "@/features/searchSettings/SearchSettings";
 import { Status } from "@/features/status/Status";
-import {
-  selectIsProjectEmpty,
-  selectProjectCardback,
-} from "@/store/slices/projectSlice";
+import { selectIsProjectEmpty } from "@/store/slices/projectSlice";
 
 import { RightPaddedIcon } from "./icon";
 import { NavBanner, NavBannerItem } from "./NavBanner";
@@ -91,7 +88,6 @@ const ChooseArtPanel = ({
 }: {
   setEditorPanel: (value: EditorPanel) => void;
 }) => {
-  const cardback = useAppSelector(selectProjectCardback);
   const isProjectEmpty = useAppSelector(selectIsProjectEmpty);
   return (
     <>
@@ -145,7 +141,7 @@ const ChooseArtPanel = ({
             )}
           </Row>
           <Col className="g-0 pt-2" lg={{ span: 8, offset: 2 }} md={12}>
-            <CommonCardback selectedImage={cardback} />
+            <CommonCardback />
           </Col>
         </OverflowCol>
       </Row>

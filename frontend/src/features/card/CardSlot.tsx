@@ -10,6 +10,7 @@ import { useSortable } from "@dnd-kit/react/sortable";
 import React, { memo, useState } from "react";
 import Dropdown from "react-bootstrap/Dropdown";
 
+import { Front } from "@/common/constants";
 import {
   areSearchQueriesEqual,
   doesSearchQueryFilterOnPrinting,
@@ -145,6 +146,8 @@ const CardGridContextMenu = ({
 
 export function CardSlot({ id, face, slot }: CardSlotProps) {
   const { ref, handleRef, isDragging } = useSortable({ id, index: slot });
+  const initialVisible = slot < 8;
+  const [showGridSelector, setShowGridSelector] = useState(false);
   return (
     <div
       ref={ref}
@@ -152,11 +155,19 @@ export function CardSlot({ id, face, slot }: CardSlotProps) {
       style={{ opacity: isDragging ? 0.7 : undefined }}
     >
       <RenderIfVisible
-        initialVisible={slot < 8}
+        initialVisible={initialVisible}
         defaultHeight="100%"
-        stayRendered
+        stayRendered={
+          face === Front || initialVisible || isDragging || showGridSelector
+        }
       >
-        <CardSlotContent face={face} slot={slot} handleRef={handleRef} />
+        <CardSlotContent
+          face={face}
+          slot={slot}
+          handleRef={handleRef}
+          showGridSelector={showGridSelector}
+          setShowGridSelector={setShowGridSelector}
+        />
       </RenderIfVisible>
     </div>
   );
@@ -166,10 +177,14 @@ function CardSlotContent({
   face,
   slot,
   handleRef,
+  showGridSelector,
+  setShowGridSelector,
 }: {
   face: Faces;
   slot: number;
   handleRef: (element: Element | null) => void;
+  showGridSelector: boolean;
+  setShowGridSelector: (show: boolean) => void;
 }) {
   const dispatch = useAppDispatch();
   const store = useAppStore();
@@ -188,12 +203,6 @@ function CardSlotContent({
       face
     )
   );
-
-  //# region state
-
-  const [showGridSelector, setShowGridSelector] = useState<boolean>(false);
-
-  //# endregion
 
   //# region callbacks
 

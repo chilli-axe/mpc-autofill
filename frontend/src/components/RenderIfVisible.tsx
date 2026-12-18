@@ -47,7 +47,7 @@ export const RenderIfVisible = ({
   const [rootHeight, setRootHeight] = useState(defaultHeight);
 
   useEffect(() => {
-    if (stayRendered) return;
+    if (stayRendered || typeof defaultHeight === "string") return;
     if (innerRef.current) {
       const localRef = innerRef.current;
       const resizeObserver = new ResizeObserver((entries) => {
@@ -69,22 +69,22 @@ export const RenderIfVisible = ({
       };
     }
     return () => {};
-  }, [stayRendered]);
+  }, [stayRendered, defaultHeight]);
 
+  const keepVisible = stayRendered && isVisible;
   useEffect(() => {
     const element = intersectionRef.current;
-    if (!element || (stayRendered && isVisible)) return;
+    if (!element || keepVisible) return;
     const observer = new IntersectionObserver(
       (entries) => {
         const visible = entries[entries.length - 1].isIntersecting;
-        if (stayRendered && visible) observer.disconnect();
         setIsVisible(visible);
       },
       { root, rootMargin: `${visibleOffset}px 0px` }
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [root, visibleOffset, stayRendered, isVisible]);
+  }, [root, visibleOffset, keepVisible]);
 
   const rootStyle = useMemo(() => ({ height: rootHeight }), [rootHeight]);
 
@@ -102,7 +102,7 @@ export const RenderIfVisible = ({
     {
       ref: intersectionRef,
       className: rootClasses,
-      style: stayRendered && isVisible ? undefined : rootStyle,
+      style: keepVisible ? undefined : rootStyle,
     },
     <div ref={innerRef}>
       {isVisible ? (

@@ -45,42 +45,14 @@ export const projectSlice = createAppSlice({
   name: "project",
   initialState,
   reducers: {
-    bulkReplaceSelectedImage: (
-      state,
-      action: PayloadAction<{
-        face: Faces;
-        currentImage: string;
-        selectedImage: string;
-      }>
-    ) => {
-      // identify all cards in the specified face which have selected the old image
-      // set all those images to the new image
+    replaceProjectCardback: (state, action: PayloadAction<string>) => {
+      const previous = state.cardback;
+      if (previous == null || previous === action.payload) return;
 
-      const mySet: Set<number> = new Set();
-      for (const [slot, projectMember] of state.members.entries()) {
-        if (
-          projectMember[action.payload.face] != null &&
-          projectMember[action.payload.face]!.selectedImage ===
-            action.payload.currentImage
-        ) {
-          // TODO: common cardback should also be filtered out here
-          mySet.add(slot);
-        }
-      }
-      for (const slot of mySet) {
-        // TODO: copied and pasted from above. this is pretty bad.
-        if (state.members[slot][action.payload.face] == null) {
-          state.members[slot][action.payload.face] = {
-            query: {
-              query: null,
-              cardType: Card,
-            },
-            selectedImage: action.payload.selectedImage,
-            selected: false,
-          };
-        } else {
-          state.members[slot][action.payload.face]!.selectedImage =
-            action.payload.selectedImage;
+      state.cardback = action.payload;
+      for (const { back } of state.members) {
+        if (back?.selectedImage === previous) {
+          back.selectedImage = action.payload;
         }
       }
     },
@@ -356,7 +328,7 @@ export const projectSlice = createAppSlice({
 
 export const {
   applySearchSelections,
-  bulkReplaceSelectedImage,
+  replaceProjectCardback,
   setSelectedImages,
   setQueries,
   clearQueries,

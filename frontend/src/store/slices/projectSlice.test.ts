@@ -1,6 +1,9 @@
 import { computeSearchQueryHashKey } from "@/common/processing";
 import { CardType, ThunkStatus } from "@/common/types";
-import { selectQueriesWithoutSearchResults } from "@/store/slices/projectSlice";
+import {
+  replaceProjectCardback,
+  selectQueriesWithoutSearchResults,
+} from "@/store/slices/projectSlice";
 import { fetchSearchResults } from "@/store/slices/searchResultsSlice";
 import { setupStore } from "@/store/store";
 
@@ -323,4 +326,32 @@ test("search results update all matching slots in one project change", () => {
   for (const member of store.getState().project.members) {
     expect(member.front?.selectedImage).toBe("image");
   }
+});
+
+test("replacing the project cardback only changes backs using its previous image", () => {
+  const query = { query: null, cardType: "CARD" as CardType };
+  const front = { query, selectedImage: "old", selected: false };
+  const back = { query, selectedImage: "old", selected: true };
+  const members = [
+    { id: "a", front, back },
+    { id: "b", front: null, back: { ...back, selectedImage: "custom" } },
+    { id: "c", front: null, back: null },
+  ];
+  const store = setupStore({
+    project: {
+      members,
+      cardback: "old",
+      nextMemberId: 3,
+      mostRecentlySelectedSlot: null,
+    },
+  });
+
+  store.dispatch(replaceProjectCardback("new"));
+
+  const project = store.getState().project;
+  expect(project.cardback).toBe("new");
+  expect(project.members[0].front).toBe(front);
+  expect(project.members[0].back).toEqual({ ...back, selectedImage: "new" });
+  expect(project.members[1]).toBe(members[1]);
+  expect(project.members[2]).toBe(members[2]);
 });
