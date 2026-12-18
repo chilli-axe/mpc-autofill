@@ -24,15 +24,15 @@ from typing import Optional, Union
 import click
 from wakepy import keepawake
 
-from src.constants import Browsers, ImageResizeMethods, TargetSites
+from src.constants import Browsers, TargetSites
 from src.exc import ValidationException
 from src.formatting import bold
 from src.http_driver import HttpDriver, default_browser
+from src.image_cdn import ImagePostProcessingConfig
 from src.io import DEFAULT_WORKING_DIRECTORY, create_image_directory_if_not_exists
 from src.logging import configure_loggers, logger
 from src.order import CardOrder, aggregate_and_split_orders
 from src.pdf_maker import PdfExporter
-from src.processing import ImagePostProcessingConfig
 from src.selenium_driver import SeleniumDriver
 from src.web_server import WebServer
 
@@ -107,27 +107,23 @@ def prompt_if_no_arguments(prompt: str) -> Union[str, bool]:
     "--image-post-processing/--no-image-post-processing",
     default=True,
     prompt=prompt_if_no_arguments(
-        "Should the tool post-process your images to reduce upload times? "
-        "By default, images will be downscaled to 800 DPI."
+        "Download optimised images from the MPC Autofill CDN to reduce upload times? "
+        "The defaults are 800 DPI and JPEG quality 95."
     ),
-    help="Post-process images to reduce file upload time.",
+    help="Download optimised images from the MPC Autofill CDN. Disable to download originals from Google Drive.",
     is_flag=True,
 )
 @click.option(
     "--max-dpi",
-    default=800,
+    default=ImagePostProcessingConfig.max_dpi,
     type=click.IntRange(100, 1200),
     help="Images above this DPI will be downscaled to it before being uploaded to the targeted site.",
 )
 @click.option(
-    "--downscale-alg",
-    default=ImageResizeMethods.LANCZOS.name,
-    type=click.Choice(sorted([str(x.name) for x in ImageResizeMethods])),
-    help=(
-        "The algorithm used when downscaling images to the max DPI. "
-        "See the link below for a performance comparison of each option: "
-        "\nhttps://pillow.readthedocs.io/en/latest/handbook/concepts.html#filters-comparison-table"
-    ),
+    "--jpeg-quality",
+    default=ImagePostProcessingConfig.jpeg_quality,
+    type=click.IntRange(1, 100),
+    help="JPEG quality for CDN downloads. Use 100 to preserve the source format where possible.",
 )
 @click.option(
     "--combine-orders/--no-combine-orders",
@@ -158,13 +154,6 @@ def prompt_if_no_arguments(prompt: str) -> Union[str, bool]:
     help="If True, debug logs about the tool's actions will be logged to autofill_log.txt in the tool's directory.",
     is_flag=True,
 )
-# @click.option(  # TODO: finish implementing jpeg conversion
-#     "--convert-to-jpeg",
-#     default=True,
-#     type=click.BOOL,
-#     help="If this flag is set, non-JPEG images will be converted to JPEG before being uploaded to the targeted site.",
-#     is_flag=True,
-# )
 @click.pass_context
 def main(
     context: click.Context,
@@ -179,11 +168,10 @@ def main(
     allowsleep: bool,
     image_post_processing: bool,
     max_dpi: int,
-    downscale_alg: str,
+    jpeg_quality: int,
     combine_orders: bool,
     log_level: str,
     write_debug_logs: bool,
-    # convert_to_jpeg: bool,
 ) -> None:
     working_directory: str = DEFAULT_WORKING_DIRECTORY
     if directory:
@@ -212,11 +200,11 @@ def main(
             if not allowsleep:
                 logger.info("System sleep is being prevented during this execution.")
             if image_post_processing:
-                logger.info("Images are being post-processed during this execution.")
+                logger.info(
+                    f"Downloading images from the MPC Autofill CDN at up to {max_dpi} DPI and JPEG quality {jpeg_quality}."
+                )
             post_processing_config = (
-                ImagePostProcessingConfig(max_dpi=max_dpi, downscale_alg=ImageResizeMethods[downscale_alg])
-                if image_post_processing
-                else None
+                ImagePostProcessingConfig(max_dpi=max_dpi, jpeg_quality=jpeg_quality) if image_post_processing else None
             )
             if exportpdf:
                 PdfExporter(order=CardOrder.from_xmls_in_folder(working_directory=working_directory)[0]).execute(

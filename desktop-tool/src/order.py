@@ -20,6 +20,7 @@ from src import constants
 from src.constants import PROJECT_MAX_SIZE, SourceType
 from src.exc import ValidationException
 from src.formatting import bold, text_to_set
+from src.image_cdn import ImagePostProcessingConfig, download_cdn_image
 from src.io import (
     download_google_drive_file,
     file_exists,
@@ -27,7 +28,6 @@ from src.io import (
     get_image_directory,
 )
 from src.logging import logger
-from src.processing import ImagePostProcessingConfig
 from src.utils import unpack_element
 
 
@@ -174,7 +174,7 @@ class CardImage:
 
     def download_image(
         self,
-        queue: Queue[tuple[str, bool]],
+        queue: Queue["CardImage"],
         download_bar: enlighten.Counter,
         post_processing_config: Optional[ImagePostProcessingConfig],
     ) -> None:
@@ -186,9 +186,13 @@ class CardImage:
                     logger.info(f"Local file '{bold(self.name)}' does not exist at path:\n{bold(self.drive_id)}\n")
             elif self.source_type == SourceType.GOOGLE_DRIVE:
                 if not self.file_exists() and not self.errored and self.file_path is not None:
-                    self.errored = not download_google_drive_file(
-                        drive_id=self.drive_id, file_path=self.file_path, post_processing_config=post_processing_config
-                    )
+                    cdn_path = None
+                    if post_processing_config is not None:
+                        cdn_path = download_cdn_image(self.drive_id, Path(self.file_path), post_processing_config)
+                    if cdn_path is not None:
+                        self.file_path = str(cdn_path)
+                    else:
+                        self.errored = not download_google_drive_file(self.drive_id, self.file_path)
 
                 if self.file_exists() and not self.errored:
                     self.downloaded = True
@@ -205,7 +209,7 @@ class CardImage:
                 f"Download link - {bold(f'https://drive.google.com/uc?id={self.drive_id}&export=download')}\n"
             )
         finally:
-            queue.put((self.drive_id, self.downloaded))
+            queue.put(self)
             download_bar.update()
             download_bar.refresh()
 
@@ -261,7 +265,7 @@ class CardImageCollection:
     """
 
     cards_by_id: dict[str, CardImage] = attr.ib(factory=dict)  # keyed by ID
-    queue: Queue[tuple[str, bool]] = attr.ib(default=attr.Factory(Queue))
+    queue: Queue[CardImage] = attr.ib(default=attr.Factory(Queue))
     num_slots: int = attr.ib(default=0)
     face: constants.Faces = attr.ib(default=constants.Faces.front)
 
@@ -354,6 +358,16 @@ class CardImageCollection:
         # postponing validation from post-init so we don't error for missing slots that `fill_image_id` would fill
         card_image_collection.validate()
         return card_image_collection
+
+    def next_download(self) -> Optional[CardImage]:
+        downloaded = self.queue.get()
+        if not downloaded.downloaded:
+            return None
+        # Appending to an order can offset the slots while the original image is still downloading.
+        image = self.cards_by_id[downloaded.drive_id]
+        image.file_path = downloaded.file_path
+        image.downloaded = True
+        return image
 
     def download_images(
         self,

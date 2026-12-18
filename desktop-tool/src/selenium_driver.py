@@ -373,8 +373,8 @@ class SeleniumDriver(AutofillDriver):
 
     def process_images(self, images: CardImageCollection) -> Iterator[bool]:
         for _ in images.cards_by_id:
-            drive_id, downloaded = images.queue.get()
-            yield downloaded and self.upload_and_insert_image(images.cards_by_id[drive_id])
+            image = images.next_download()
+            yield image is not None and self.upload_and_insert_image(image)
 
     # endregion
 
