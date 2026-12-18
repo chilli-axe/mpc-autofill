@@ -452,7 +452,6 @@ export function Card({
     <BSCard
       className={`mpccard ${highlight ? "mpccard-highlight" : "mpccard-hover"}`}
       onClick={cardOnClick}
-      style={{ contentVisibility: "auto" }}
     >
       {!compressed && (
         <BSCard.Header

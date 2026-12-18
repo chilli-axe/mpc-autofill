@@ -29,6 +29,7 @@ import {
   importText,
   loadPageWithDefaultBackend,
   selectSlot,
+  toggleFace,
 } from "./test-utils";
 
 test.describe("CardSlot", () => {
@@ -51,6 +52,39 @@ test.describe("CardSlot", () => {
     await page.getByTestId("front-slot29").scrollIntoViewIfNeeded();
     await expectCardGridSlotState(page, 30, "front", cardDocument2.name, 2, 3);
     await expect(page.getByLabel("front29-unchecked")).toBeVisible();
+  });
+
+  test("switching faces keeps the same slot in view after scrolling", async ({
+    page,
+    network,
+  }) => {
+    network.use(
+      cardDocumentsThreeResults,
+      sourceDocumentsOneResult,
+      searchResultsThreeResults,
+      ...defaultHandlers
+    );
+    await loadPageWithDefaultBackend(page);
+    await importText(page, "100x my search query");
+
+    for (const slot of [10, 20, 30, 40, 50]) {
+      const card = page.getByTestId(`front-slot${slot}`);
+      await card.scrollIntoViewIfNeeded();
+      await expect(card.getByText("1 / 3")).toBeVisible();
+    }
+
+    const front = page.getByTestId("front-slot50");
+    const back = page.getByTestId("back-slot50");
+    const top = await front.evaluate(
+      (element) => element.getBoundingClientRect().top
+    );
+    for (const card of [back, front, back]) {
+      await toggleFace(page);
+      await expect(card.locator(".card-select")).toBeInViewport();
+      expect(
+        await card.evaluate((element) => element.getBoundingClientRect().top)
+      ).toBeCloseTo(top, 0);
+    }
   });
 
   test("switching to the next image in a CardSlot", async ({

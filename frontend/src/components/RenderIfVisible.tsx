@@ -13,7 +13,7 @@ type Props = {
    */
   initialVisible?: boolean;
   /** An estimate of the element's height */
-  defaultHeight?: number;
+  defaultHeight?: number | string;
   /** How far outside the viewport in pixels should elements be considered visible?  */
   visibleOffset?: number;
   /** Should the element stay rendered after it becomes visible? */
@@ -44,7 +44,7 @@ export const RenderIfVisible = ({
   const intersectionRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
 
-  const [rootHeight, setRootHeight] = useState<number>(defaultHeight);
+  const [rootHeight, setRootHeight] = useState(defaultHeight);
 
   useEffect(() => {
     if (stayRendered) return;
@@ -86,10 +86,7 @@ export const RenderIfVisible = ({
     return () => observer.disconnect();
   }, [root, visibleOffset, stayRendered, isVisible]);
 
-  const rootStyle = useMemo(
-    () => ({ height: `${rootHeight}px` }),
-    [rootHeight]
-  );
+  const rootStyle = useMemo(() => ({ height: rootHeight }), [rootHeight]);
 
   const rootClasses = useMemo(
     () => `renderIfVisible ${rootElementClass}`,

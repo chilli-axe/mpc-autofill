@@ -5,7 +5,7 @@
 import { DragDropProvider, PointerSensor } from "@dnd-kit/react";
 import { isSortable } from "@dnd-kit/react/sortable";
 import styled from "@emotion/styled";
-import React, { useCallback } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import Modal from "react-bootstrap/Modal";
 import Row from "react-bootstrap/Row";
 import { shallowEqual } from "react-redux";
@@ -73,6 +73,25 @@ export function CardGrid() {
   const activeFace = useAppSelector(selectActiveFace);
   const ids = useAppSelector(selectProjectMemberIds, shallowEqual);
 
+  const grid = useRef<HTMLDivElement>(null);
+  const activeRow = useRef<HTMLDivElement>(null);
+  const firstId = ids[0];
+
+  // Keep placeholders and offscreen cards the same height on both faces.
+  useEffect(() => {
+    const container = grid.current;
+    const firstSlot = activeRow.current?.firstElementChild;
+    if (!container || !firstSlot) return;
+
+    const observer = new ResizeObserver(([entry]) => {
+      const { height } = entry.contentRect;
+      if (height > 0)
+        container.style.setProperty("--slot-height", `${height}px`);
+    });
+    observer.observe(firstSlot);
+    return () => observer.disconnect();
+  }, [activeFace, firstId]);
+
   //# endregion
 
   const handleDragEnd = useCallback(
@@ -92,7 +111,7 @@ export function CardGrid() {
   );
 
   return (
-    <>
+    <div ref={grid}>
       {isProjectEmpty && <CardGridDefault />}
       {[Front, Back].map((face) => (
         <DragDropProvider
@@ -101,12 +120,13 @@ export function CardGrid() {
           onDragEnd={handleDragEnd}
         >
           <Row
+            ref={face === activeFace ? activeRow : null}
             xxl={4}
             lg={3}
             md={2}
             sm={1}
             xs={1}
-            className="g-0"
+            className="card-slot-row g-0"
             style={{ display: activeFace === face ? "" : "none" }}
           >
             {ids.map((id, slot) => (
@@ -128,6 +148,6 @@ export function CardGrid() {
           <Spinner />
         </Modal.Body>
       </Modal>
-    </>
+    </div>
   );
 }

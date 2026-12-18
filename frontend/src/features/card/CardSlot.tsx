@@ -153,7 +153,7 @@ export function CardSlot({ id, face, slot }: CardSlotProps) {
     >
       <RenderIfVisible
         initialVisible={slot < 8}
-        defaultHeight={450}
+        defaultHeight="100%"
         stayRendered
       >
         <CardSlotContent face={face} slot={slot} handleRef={handleRef} />
