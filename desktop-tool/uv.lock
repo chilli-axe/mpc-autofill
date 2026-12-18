@@ -21,6 +21,19 @@ wheels = [
 ]
 
 [[package]]
+name = "beautifulsoup4"
+version = "4.15.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "soupsieve" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/43/65/318323f98dbee45d42dff61d8f047181bc6f2268a9068cfad035a46be5af/beautifulsoup4-4.15.0.tar.gz", hash = "sha256:288e3ca7d54b06f2ac191970bc275c1939cb46d450b255bf6718b04aa37ab4f7", size = 632571, upload-time = "2026-06-07T16:44:20.453Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/88/c6/92fcd42f1ba33e1184263f25bfabf3d27c383410470f169e4b8163bf9c17/beautifulsoup4-4.15.0-py3-none-any.whl", hash = "sha256:d6f88de62e1d4e38ecb1077eb9724cd0eff29d2a08ca16a401e9b9e93f117cf9", size = 109924, upload-time = "2026-06-07T16:44:21.566Z" },
+]
+
+[[package]]
 name = "blessed"
 version = "1.53.0"
 source = { registry = "https://pypi.org/simple" }
@@ -328,6 +341,24 @@ wheels = [
 ]
 
 [[package]]
+name = "greenlet"
+version = "3.5.6"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/3e/6e/0091f175ccd02b02bc8811bbcbcc6ac2e980be116e3b2f7a736ca322bf84/greenlet-3.5.6.tar.gz", hash = "sha256:8e67c43bdfc88d5fee6db0d3e40175b362fc95fb85f0412d233b9b203c53a575", size = 207653, upload-time = "2026-09-14T15:42:51.806Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f1/a1/e720a38852366c589e1a46cf570b886507ad2cf591050c203365638baab0/greenlet-3.5.6-cp313-cp313-macosx_11_0_universal2.whl", hash = "sha256:f96f0e30b5a95c7631b12bfe214cbc90ec8fe8cfa36920596c10514a65743519", size = 294627, upload-time = "2026-09-14T14:24:40.102Z" },
+    { url = "https://files.pythonhosted.org/packages/eb/c3/58187858df41354a11e6a55b421e7af9059798abdab3a384cc51b8567c38/greenlet-3.5.6-cp313-cp313-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:c75116c9de79949de23006e2d9b35ee82874c594fcf5c0311b439acaa14b8441", size = 614356, upload-time = "2026-09-14T15:12:03.399Z" },
+    { url = "https://files.pythonhosted.org/packages/ce/b9/3a7e67d5f05c9760b1ad411fa52264bd69cc08e22a2ebfb4018b90628ced/greenlet-3.5.6-cp313-cp313-manylinux_2_24_ppc64le.manylinux_2_28_ppc64le.whl", hash = "sha256:cad5782f93f7f738b62c6527b6f32a60694d924029f299a8b524758cfa53d815", size = 626756, upload-time = "2026-09-14T15:20:44.269Z" },
+    { url = "https://files.pythonhosted.org/packages/c6/7c/40400455f5b5a65bb83e94fde66d1be9e5ec518638113f8083ace746c309/greenlet-3.5.6-cp313-cp313-manylinux_2_24_s390x.manylinux_2_28_s390x.whl", hash = "sha256:a93ee7c6e8fd0f8a83525a51bd777be57ee17787e91d805bd8d6faf9dcada18e", size = 632632, upload-time = "2026-09-14T15:25:07.813Z" },
+    { url = "https://files.pythonhosted.org/packages/85/cb/ab0c123c514ed4e94c0dc9ee2e86362633e6b998cfc05de7fc9ac2eb9690/greenlet-3.5.6-cp313-cp313-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:f98e8215e172f567ce80eeaed9107fb4d32b6c44f26983d9b8334658136a205a", size = 623779, upload-time = "2026-09-14T14:36:01.104Z" },
+    { url = "https://files.pythonhosted.org/packages/f9/67/1f35cff30a6c51c3f23b63d4afcc7313ab4f97490ba3676fa78178984b27/greenlet-3.5.6-cp313-cp313-manylinux_2_39_riscv64.whl", hash = "sha256:7f731ebac68ea06d628658295cb2d217b10186329fcf9a3b6a149045059bf92e", size = 434933, upload-time = "2026-09-14T15:28:38.858Z" },
+    { url = "https://files.pythonhosted.org/packages/a5/26/fda8a5a06e7073333ccb038133c5893b9e0c4fe29d5992a17e83c241bc6e/greenlet-3.5.6-cp313-cp313-musllinux_1_2_aarch64.whl", hash = "sha256:df19e2d0b1620039af5102563fbd96e8938c7f5c3f5828528d641d9fc585525e", size = 1584930, upload-time = "2026-09-14T15:10:08.234Z" },
+    { url = "https://files.pythonhosted.org/packages/2f/37/50f8813163148d6234e08b23dcad6a9e37f01d148c8ec976e4c44ea2d918/greenlet-3.5.6-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:06c0e933290fba8ffe53ead4ae1b8044b0e9754b75cebf381aa2bc3e50d82fac", size = 1647590, upload-time = "2026-09-14T14:35:51.173Z" },
+    { url = "https://files.pythonhosted.org/packages/86/da/b7669b09586365654083a62bd0724cf06cb74bd5085a15cdd161271f992f/greenlet-3.5.6-cp313-cp313-win_amd64.whl", hash = "sha256:5b602b4201b965a8354d74e232364a66ff243dd142e350d035f46169bb36e13d", size = 324086, upload-time = "2026-09-14T14:23:48.428Z" },
+    { url = "https://files.pythonhosted.org/packages/e5/5d/c9663cfe84a2a9e0aa96f066f5b0594c227ea4c647511e087e2e11d4ac0a/greenlet-3.5.6-cp313-cp313-win_arm64.whl", hash = "sha256:876077e7ebb8c84ed068e2b23d4c62ebb010d60df84b9591af1be2f39010ffb2", size = 308211, upload-time = "2026-09-14T14:28:01.634Z" },
+]
+
+[[package]]
 name = "h11"
 version = "0.16.0"
 source = { registry = "https://pypi.org/simple" }
@@ -420,6 +451,7 @@ version = "0.0.0"
 source = { virtual = "." }
 dependencies = [
     { name = "attrs" },
+    { name = "beautifulsoup4" },
     { name = "click" },
     { name = "colorama" },
     { name = "defusedxml" },
@@ -431,6 +463,7 @@ dependencies = [
     { name = "inquirerpy" },
     { name = "oauth2client" },
     { name = "pillow" },
+    { name = "playwright" },
     { name = "ratelimit" },
     { name = "requests" },
     { name = "sanitize-filename" },
@@ -453,6 +486,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "attrs", specifier = "~=25.3.0" },
+    { name = "beautifulsoup4", specifier = "~=4.15.0" },
     { name = "click", specifier = "==8.5.1" },
     { name = "colorama", specifier = "~=0.4.6" },
     { name = "defusedxml", specifier = "~=0.7.1" },
@@ -464,6 +498,7 @@ requires-dist = [
     { name = "inquirerpy", specifier = "~=0.3.4" },
     { name = "oauth2client", specifier = "~=4.1.3" },
     { name = "pillow", specifier = "==11.0.0" },
+    { name = "playwright", specifier = "~=1.66.0" },
     { name = "ratelimit", specifier = "~=2.2.1" },
     { name = "requests", specifier = "~=2.32.5" },
     { name = "sanitize-filename", specifier = "~=1.2.0" },
@@ -591,6 +626,25 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/d6/b9/fb620dd47fc7cc9678af8f8bd8c772034ca4977237049287e99dda360b66/pillow-11.0.0-cp313-cp313t-win32.whl", hash = "sha256:607bbe123c74e272e381a8d1957083a9463401f7bd01287f50521ecb05a313f8", size = 2253197, upload-time = "2024-10-15T14:23:35.309Z" },
     { url = "https://files.pythonhosted.org/packages/df/86/25dde85c06c89d7fc5db17940f07aae0a56ac69aa9ccb5eb0f09798862a8/pillow-11.0.0-cp313-cp313t-win_amd64.whl", hash = "sha256:5c39ed17edea3bc69c743a8dd3e9853b7509625c2462532e62baa0732163a904", size = 2572169, upload-time = "2024-10-15T14:23:37.33Z" },
     { url = "https://files.pythonhosted.org/packages/51/85/9c33f2517add612e17f3381aee7c4072779130c634921a756c97bc29fb49/pillow-11.0.0-cp313-cp313t-win_arm64.whl", hash = "sha256:75acbbeb05b86bc53cbe7b7e6fe00fbcf82ad7c684b3ad82e3d711da9ba287d3", size = 2256828, upload-time = "2024-10-15T14:23:39.826Z" },
+]
+
+[[package]]
+name = "playwright"
+version = "1.66.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "greenlet" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/0f/a8/a59cea22dfb51f0d57fe3c346a01838787bf1ea4be2e7c7aa469e4cc5478/playwright-1.66.1.tar.gz", hash = "sha256:c9a5b33627171be1ad3c917b3712d6fa6d0a8bc18b43159c362da115ee79c231", size = 10316818, upload-time = "2026-12-18T15:23:22.429Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5e/95/68843e42572d0ff91cec511cde39a33c164abca3c74d25f7e6e1346c017d/playwright-1.66.1-py3-none-macosx_10_13_x86_64.whl", hash = "sha256:eaa9ede6f1b3f2c8382717284e5380d0cca778bce853f2226f797a69fc48d1e1", size = 50556292, upload-time = "2026-12-18T15:22:54.444Z" },
+    { url = "https://files.pythonhosted.org/packages/83/95/b4dcab5f199128fe8fadd86e9c28bffdd4125f81a380d1e6da8a9f422980/playwright-1.66.1-py3-none-macosx_11_0_arm64.whl", hash = "sha256:b39d82771387f78de4e8af24663dfe2f521951c0438e2d99288e0a4d4c7585a3", size = 48985742, upload-time = "2026-12-18T15:22:58.442Z" },
+    { url = "https://files.pythonhosted.org/packages/72/57/2ae47f1c7b450c7adba8bb8211c60a191b3f37b32aa78f5c60692350ff81/playwright-1.66.1-py3-none-macosx_11_0_universal2.whl", hash = "sha256:2d92ed205953b6b32005e1a75a1dd73c3a29963ae319bd110e0222bf91c787a5", size = 50556292, upload-time = "2026-12-18T15:23:01.647Z" },
+    { url = "https://files.pythonhosted.org/packages/0b/55/27d1c79fe0f0b9d4049fa74913ae5f27cf5ffddb71d2416b17f532aed987/playwright-1.66.1-py3-none-manylinux1_x86_64.whl", hash = "sha256:e7914239af3b60589b8f6c19ee6fb04a9d65ee094d1be30e7e839f5e71440aa7", size = 54767847, upload-time = "2026-12-18T15:23:05.302Z" },
+    { url = "https://files.pythonhosted.org/packages/8d/32/e331728501b29e696e158c7c98b252c552acbd6080dc504da9f8412207a8/playwright-1.66.1-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:097918a80904f811c6a7c1f192b6e43c08a9dbd1aa9e9a1c47c0e281659ddc46", size = 53951834, upload-time = "2026-12-18T15:23:08.921Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/72/cbe01c48985b1a22719509b02fbda244f20b0c58412f8b5b63a08caf9c0c/playwright-1.66.1-py3-none-win32.whl", hash = "sha256:19f094b84d1fd6f111e388112013211113a30033a77805d5041663f476f78785", size = 42943587, upload-time = "2026-12-18T15:23:12.303Z" },
+    { url = "https://files.pythonhosted.org/packages/87/ce/8e0ad92509795caa7114e1111afeb4b50ed78d3fbf7481b83c38044663a3/playwright-1.66.1-py3-none-win_amd64.whl", hash = "sha256:da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db", size = 42943590, upload-time = "2026-12-18T15:23:16.421Z" },
+    { url = "https://files.pythonhosted.org/packages/3c/fb/2a3140b761b0705684b0d7132bd515acfd5ffc206ae0abc71a8ed34af6f3/playwright-1.66.1-py3-none-win_arm64.whl", hash = "sha256:5946c85d1bc1181fc87098c03314e75cb0db9039938f7b2bd10df3146f36ad8e", size = 38398343, upload-time = "2026-12-18T15:23:19.489Z" },
 ]
 
 [[package]]
@@ -822,6 +876,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/e8/c4/ba2f8066cceb6f23394729afe52f3bf7adec04bf9ed2c820b39e19299111/sortedcontainers-2.4.0.tar.gz", hash = "sha256:25caa5a06cc30b6b83d11423433f65d1f9d76c4c6a0c90e3379eaa43b9bfdb88", size = 30594, upload-time = "2021-05-16T22:03:42.897Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/32/46/9cb0e58b2deb7f82b84065f37f3bffeb12413f947f9388e4cac22c4621ce/sortedcontainers-2.4.0-py2.py3-none-any.whl", hash = "sha256:a163dcaede0f1c021485e957a39245190e74249897e2ae4b2aa38595db237ee0", size = 29575, upload-time = "2021-05-16T22:03:41.177Z" },
+]
+
+[[package]]
+name = "soupsieve"
+version = "4.1.6"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/57/81/cca525e61310a48ce0e1e52e91e6decd9dbdf3c2c349ff650a97fb401378/soupsieve-4.1.6.tar.gz", hash = "sha256:7bf8e1f92ffd3fffa5ed6e6bea5522ffebb7ea54e1d50e53552f3f5973bd6290", size = 206795, upload-time = "2026-12-19T16:47:36.533Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/68/61/738a07f9d9db838bb0b81d3c99f3e0c812cbff141863174fcd6d5dea5517/soupsieve-4.1.6-py3-none-any.whl", hash = "sha256:85558f511c7d71e6695637939f3ff5997d54100abeca44df0d02903fe9368808", size = 66010, upload-time = "2026-12-19T16:47:35.489Z" },
 ]
 
 [[package]]

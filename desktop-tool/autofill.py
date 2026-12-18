@@ -25,14 +25,15 @@ import click
 from wakepy import keepawake
 
 from src.constants import Browsers, ImageResizeMethods, TargetSites
-from src.driver import AutofillDriver
 from src.exc import ValidationException
 from src.formatting import bold
+from src.http_driver import HttpDriver, default_browser
 from src.io import DEFAULT_WORKING_DIRECTORY, create_image_directory_if_not_exists
 from src.logging import configure_loggers, logger
 from src.order import CardOrder, aggregate_and_split_orders
 from src.pdf_maker import PdfExporter
 from src.processing import ImagePostProcessingConfig
+from src.selenium_driver import SeleniumDriver
 from src.web_server import WebServer
 
 # https://stackoverflow.com/questions/12492810/python-how-can-i-make-the-ansi-escape-codes-to-work-also-in-windows
@@ -48,6 +49,7 @@ def prompt_if_no_arguments(prompt: str) -> Union[str, bool]:
 
 
 @click.command(context_settings={"show_default": True})
+@click.option("--driver", type=click.Choice(["http", "selenium"]), default="selenium")
 @click.option("-d", "--directory", default=None, help="The directory to search for order XML files.")
 @click.option(
     "-b",
@@ -163,7 +165,10 @@ def prompt_if_no_arguments(prompt: str) -> Union[str, bool]:
 #     help="If this flag is set, non-JPEG images will be converted to JPEG before being uploaded to the targeted site.",
 #     is_flag=True,
 # )
+@click.pass_context
 def main(
+    context: click.Context,
+    driver: str,
     auto_save: bool,
     auto_save_threshold: int,
     browser: str,
@@ -191,9 +196,9 @@ def main(
     os.chdir(working_directory)
     create_image_directory_if_not_exists(working_directory=working_directory)
 
-    if binary_location and not os.path.isdir(binary_location):
+    if binary_location and not os.path.isfile(binary_location):
         raise Exception(
-            f"Binary location was specified but is not a directory (or it doesn't exist): {bold(binary_location)}"
+            f"Binary location was specified but is not a file (or it doesn't exist): {bold(binary_location)}"
         )
 
     configure_loggers(
@@ -224,13 +229,20 @@ def main(
                     target_site=target_site,
                     combine_orders=combine_orders,
                 )
-                web_server = WebServer()
-                AutofillDriver(
-                    browser=Browsers[browser],
+                driver_type = HttpDriver if driver == "http" else SeleniumDriver
+                web_server = WebServer() if driver == "selenium" else None
+                selected_browser = Browsers[browser]
+                if driver == "http" and context.get_parameter_source("browser") == click.core.ParameterSource.DEFAULT:
+                    selected_browser = default_browser()
+                autofill = driver_type(
+                    browser=selected_browser,
                     target_site=target_site,
                     binary_location=binary_location,
-                    starting_url=web_server.server_url(),
-                ).execute_orders(
+                    starting_url=web_server.server_url() if web_server else "data:",
+                )
+                if isinstance(autofill, HttpDriver):
+                    context.call_on_close(autofill.close)
+                autofill.execute_orders(
                     orders=card_orders,
                     auto_save_threshold=auto_save_threshold if auto_save else None,
                     post_processing_config=post_processing_config,
@@ -238,7 +250,7 @@ def main(
                 input(
                     f"If this software has brought you joy and you'd like to throw a few bucks my way,\n"
                     f"you can find my tip jar here: {bold('https://www.buymeacoffee.com/chilli.axe')} Thank you!\n\n"
-                    f"Press {bold('Enter')} to close this window - your browser window will remain open.\n"
+                    f"Press {bold('Enter')} to exit.\n"
                 )
     except ValidationException as e:
         input(f"There was a problem with your order file:\n\n{bold(e)}\n\nPress Enter to exit.")

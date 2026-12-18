@@ -17,7 +17,7 @@ from src.formatting import bold
 from src.logging import logger
 
 if TYPE_CHECKING:  # necessary to avoid circular import
-    from src.driver import AutofillDriver
+    from src.selenium_driver import SeleniumDriver
 
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -37,7 +37,7 @@ def alert_handler(func: F) -> F:
     """
 
     def wrapper(*args: Any, **kwargs: dict[str, Any]) -> Optional[F]:
-        autofill_driver: "AutofillDriver" = args[0]
+        autofill_driver: "SeleniumDriver" = args[0]
         try:
             alert = autofill_driver.driver.switch_to.alert
             alert.accept()
