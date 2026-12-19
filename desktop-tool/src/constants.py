@@ -1,9 +1,6 @@
-from enum import Enum, StrEnum, member
-from functools import partial
+from enum import Enum, StrEnum
 
 import attr
-
-import src.webdrivers as wd
 
 
 class SourceType:
@@ -29,7 +26,6 @@ class States(StrEnum):
     initialising = "Initialising"
     initialised = "Initialised"
     defining_order = "Defining Order"
-    paging_to_fronts = "Paging to Fronts"
     paging_to_backs = "Paging to Backs"
     paging_to_review = "Paging to Review"
     inserting_fronts = "Inserting Fronts"
@@ -72,11 +68,10 @@ class CardTags(StrEnum):
     query = "query"
 
 
-class Browsers(Enum):
-    chrome = member(partial(wd.get_chrome_driver))
-    brave = member(partial(wd.get_brave_driver))
-    edge = member(partial(wd.get_edge_driver))
-    # TODO: add support for firefox
+class Browsers(StrEnum):
+    chrome = "chrome"
+    brave = "brave"
+    edge = "edge"
 
 
 # Google Drive API constants
@@ -105,14 +100,10 @@ class TargetSite:
     supports_foil: bool = attr.ib(default=True)
     quantity_dropdown_element_id: str = attr.ib(default="dro_choosesize")
     cardstock_dropdown_element_id: str = attr.ib(default="dro_paper_type")
-    print_type_dropdown_element_id: str = attr.ib(default="dro_product_effect")
     foil_dropdown_element_value: str = attr.ib(default="EF_055")
     cardstock_site_name_mapping: dict[Cardstocks, str] = attr.ib(
         default={cardstock: cardstock.value for cardstock in Cardstocks}
     )
-    # endregion
-    # region save states
-    saved_successfully_text: str = attr.ib(default="Saved successfully")
     # endregion
 
     def format_url(self, url: str) -> str:
@@ -173,7 +164,6 @@ class TargetSites(Enum):
         base_url="https://www.printerstudio.de",
         starting_url_route="machen/blanko-spielkarten-63x88mm-personalisieren.html",
         supports_foil=False,
-        saved_successfully_text="Speicherung erfolgreich",
         cardstock_site_name_mapping={
             Cardstocks.S30: "Standard (glatt)",
             Cardstocks.S33: "Super (glatt)",
@@ -185,7 +175,6 @@ class TargetSites(Enum):
         base_url="https://www.printerstudio.es",
         starting_url_route="personalizado/tarjetas-personalizadas-en-blanco.html",
         supports_foil=False,
-        saved_successfully_text="Guardado satisfactoriamente",
         cardstock_site_name_mapping={
             Cardstocks.S30: "Estándar (suave)",
             Cardstocks.S33: "Superior (suave)",
@@ -197,7 +186,6 @@ class TargetSites(Enum):
         base_url="https://www.printerstudio.fr",
         starting_url_route="personnalise/cartes-de-jeu-sur-mesure-cartes-blanches.html",
         supports_foil=False,
-        saved_successfully_text="Enregistré avec succès",
         cardstock_site_name_mapping={
             Cardstocks.S30: "Standard (lisse)",
             Cardstocks.S33: "Supérieur (lisse)",
@@ -209,5 +197,3 @@ class TargetSites(Enum):
 
 PROJECT_MAX_SIZE = 612  # shared between target sites
 THREADS = 5  # shared between CardImageCollections
-
-POST_LAUNCH_HTML_FILENAME = "post-launch.html"

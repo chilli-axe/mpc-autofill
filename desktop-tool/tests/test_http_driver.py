@@ -4,11 +4,9 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
-from uuid import uuid4
 
 import pytest
 from bs4 import BeautifulSoup
-from PIL import Image
 
 from src.constants import THREADS, Faces, OrderFulfilmentMethod, SourceType, States
 from src.http_driver import HttpDriver, ProjectFace, bracket, project_id
@@ -194,15 +192,16 @@ def test_refused_project_write_stops_save(driver):
 
 
 @pytest.mark.skipif(os.environ.get("MPC_LIVE_TEST") != "1", reason="Creates a guest project and uploads images to MPC")
-def test_guest_project_in_separate_session(tmp_path: Path):
-    fronts = CardImageCollection(face=Faces.front, num_slots=THREADS)
-    backs = CardImageCollection(face=Faces.back, num_slots=THREADS)
-    for slot in range(THREADS):
-        path = tmp_path / f"{slot}.png"
-        Image.new("RGB", (816, 1110), uuid4().int % (1 << 24)).save(path)
+def test_guest_project_in_separate_session():
+    cards = Path(__file__).parent / "cards"
+    paths = [cards / "test_image.png", cards / "Simple Lotus.png"]
+    fronts = CardImageCollection(face=Faces.front, num_slots=len(paths))
+    backs = CardImageCollection(face=Faces.back, num_slots=len(paths))
+    for slot, path in enumerate(paths):
         fronts.append(CardImage(str(path), SourceType.LOCAL_FILE, {slot}, path.name, str(path)))
-    backs.append(CardImage(str(path), SourceType.LOCAL_FILE, set(range(THREADS)), path.name, str(path)))
-    order = CardOrder("Guest test", Details(THREADS), fronts, backs)
+    back_path = paths[0]
+    backs.append(CardImage(str(back_path), SourceType.LOCAL_FILE, {0, 1}, back_path.name, str(back_path)))
+    order = CardOrder("Guest test", Details(len(paths)), fronts, backs)
     driver = HttpDriver(headless=True)
     try:
         driver.execute_order(order, OrderFulfilmentMethod.new_project, None, None)
@@ -216,8 +215,8 @@ def test_guest_project_in_separate_session(tmp_path: Path):
         front = reader.runner.run(reader.load_face("front"))
         back = reader.runner.run(reader.load_face("back"))
         assert [slot[0]["SourceID"] for slot in front.slots] == [image.pid for image in fronts.cards_by_id.values()]
-        assert back.slots[0][0]["SourceID"] == backs.cards_by_id[str(path)].pid
+        assert back.slots[0][0]["SourceID"] == backs.cards_by_id[str(back_path)].pid
         preview = reader.runner.run(reader.get_page(reader.url("design/dn_preview_layout.aspx")))
-        assert len(preview.select("a[href*=dn_preview_quality] img")) == 2 * THREADS
+        assert len(preview.select("a[href*=dn_preview_quality] img")) == 2 * len(paths)
     finally:
         reader.close()
