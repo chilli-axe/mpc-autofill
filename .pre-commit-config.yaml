@@ -30,7 +30,6 @@ repos:
             # typing
             "django-stubs[compatible-mypy]",
             "types-Markdown",
-            "types-selenium",
             "types-requests",
             "types-chardet",
             # shared between desktop tool and backend

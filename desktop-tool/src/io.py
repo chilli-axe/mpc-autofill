@@ -148,22 +148,6 @@ def file_exists(file_path: Optional[str]) -> bool:
     return file_path is not None and file_path != "" and os.path.isfile(file_path) and os.path.getsize(file_path) > 0
 
 
-def remove_directories(directory_list: list[str]) -> None:
-    for directory in directory_list:
-        try:
-            os.rmdir(directory)
-        except Exception:  # TODO: investigate which exceptions `os.rmdir` can raise and handle specifically them
-            pass
-
-
-def remove_files(file_list: list[str]) -> None:
-    for file in file_list:
-        try:
-            os.remove(file)
-        except Exception:  # TODO: investigate which exceptions `os.remove` can raise and handle specifically them
-            pass
-
-
 # endregion
 
 # region mixed network and file IO

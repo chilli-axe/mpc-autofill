@@ -1,4 +1,5 @@
 import os
+import re
 import textwrap
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -9,18 +10,15 @@ from xml.etree import ElementTree
 
 import pytest
 from enlighten import Counter
-from PIL import Image
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support import expected_conditions as EC
-from selenium.webdriver.support.wait import WebDriverWait
 
 import src
 import src.constants as constants
 from src.constants import OrderFulfilmentMethod, SourceType
 from src.exc import ValidationException
 from src.formatting import text_to_set
+from src.http_driver import HttpDriver
 from src.image_cdn import ImagePostProcessingConfig
-from src.io import get_google_drive_file_name, remove_directories, remove_files
+from src.io import get_google_drive_file_name
 from src.order import (
     CardImage,
     CardImageCollection,
@@ -28,8 +26,6 @@ from src.order import (
     Details,
     aggregate_and_split_orders,
 )
-from src.pdf_maker import PdfExporter
-from src.selenium_driver import SeleniumDriver
 
 DEFAULT_POST_PROCESSING = ImagePostProcessingConfig()
 
@@ -554,6 +550,15 @@ def test_generate_file_path_infer_local_file(image_element_local_file_inferred_t
     assert image.source_type == SourceType.LOCAL_FILE
 
 
+def jpeg_height(file_path: str) -> int:
+    with open(file_path, "rb") as image:
+        assert image.read(2) == b"\xff\xd8"
+        # Baseline and progressive JPEG frames store the height after the sample precision.
+        frame = re.search(rb"\xff[\xc0\xc2]...(.{2})", image.read(), re.DOTALL)
+        assert frame is not None
+        return int.from_bytes(frame[1], "big")
+
+
 def test_download_google_drive_image_default_post_processing(
     image_valid_google_drive: CardImage, counter: Counter, queue: Queue[CardImage]
 ):
@@ -562,9 +567,7 @@ def test_download_google_drive_image_default_post_processing(
     )
     assert image_valid_google_drive.file_exists() is True
     assert image_valid_google_drive.errored is False
-    with Image.open(image_valid_google_drive.file_path) as image:
-        assert image.format == "JPEG"
-        assert image.height <= 2960
+    assert jpeg_height(image_valid_google_drive.file_path) <= 2960
 
 
 def test_download_local_file_is_no_op(image_local_file: CardImage, counter: Counter, queue: Queue[CardImage]):
@@ -586,9 +589,7 @@ def test_download_google_drive_image_downscaled(
     )
     assert image_valid_google_drive.file_exists() is True
     assert image_valid_google_drive.errored is False
-    with Image.open(image_valid_google_drive.file_path) as image:
-        assert image.format == "JPEG"
-        assert image.height <= 370
+    assert jpeg_height(image_valid_google_drive.file_path) <= 370
 
 
 def test_download_google_drive_image_no_post_processing(
@@ -1379,134 +1380,16 @@ def test_aggregate_and_split_orders(
 
 # endregion
 
-# region test PdfExporter
 
-
-def test_pdf_export_complete_3_cards_single_file(monkeypatch, card_order_valid):
-    def do_nothing(_):
-        return None
-
-    monkeypatch.setattr("src.pdf_maker.PdfExporter.ask_questions", do_nothing)
-    card_order_valid.name = "test_order.xml"
-    pdf_exporter = PdfExporter(order=card_order_valid)
-    pdf_exporter.execute(post_processing_config=DEFAULT_POST_PROCESSING)
-
-    expected_generated_files = [
-        "export/test_order/1.pdf",
-    ]
-
-    for file_path in expected_generated_files:
-        assert os.path.exists(file_path)
-    remove_files(expected_generated_files)
-    remove_directories(["export/test_order", "export"])
-
-
-def test_pdf_export_complete_3_cards_separate_files(monkeypatch, card_order_valid):
-    def do_nothing(_):
-        return None
-
-    monkeypatch.setattr("src.pdf_maker.PdfExporter.ask_questions", do_nothing)
-    card_order_valid.name = "test_order.xml"
-    pdf_exporter = PdfExporter(order=card_order_valid, number_of_cards_per_file=1)
-    pdf_exporter.execute(post_processing_config=DEFAULT_POST_PROCESSING)
-
-    expected_generated_files = ["export/test_order/1.pdf", "export/test_order/2.pdf", "export/test_order/3.pdf"]
-
-    for file_path in expected_generated_files:
-        assert os.path.exists(file_path)
-    remove_files(expected_generated_files)
-    remove_directories(["export/test_order", "export"])
-
-
-def test_pdf_export_complete_separate_faces(monkeypatch, card_order_valid):
-    def do_nothing(_):
-        return None
-
-    monkeypatch.setattr("src.pdf_maker.PdfExporter.ask_questions", do_nothing)
-    card_order_valid.name = "test_order.xml"
-    pdf_exporter = PdfExporter(order=card_order_valid, separate_faces=True, number_of_cards_per_file=1)
-    pdf_exporter.execute(post_processing_config=DEFAULT_POST_PROCESSING)
-
-    expected_generated_files = [
-        "export/test_order/backs/1.pdf",
-        "export/test_order/backs/2.pdf",
-        "export/test_order/backs/3.pdf",
-        "export/test_order/fronts/1.pdf",
-        "export/test_order/fronts/2.pdf",
-        "export/test_order/fronts/3.pdf",
-    ]
-
-    for file_path in expected_generated_files:
-        assert os.path.exists(file_path)
-    remove_files(expected_generated_files)
-    remove_directories(["export/test_order/backs", "export/test_order/fronts", "export/test_order", "export"])
-
-
-# endregion
-
-# region test driver.py
-
-
-@pytest.mark.flaky(retries=3, delay=1)
-@pytest.mark.parametrize("browser", [constants.Browsers.chrome])  # , constants.Browsers.edge
-@pytest.mark.parametrize(
-    "site",
-    [
-        constants.TargetSites.MakePlayingCards,
-        constants.TargetSites.PrinterStudio,
-        constants.TargetSites.PrinterStudioDE,
-        constants.TargetSites.PrinterStudioUK,
-        constants.TargetSites.PrinterStudioES,
-        constants.TargetSites.PrinterStudioFR,
-    ],
-)
-def test_card_order_complete_run_single_cardback(browser, site, input_enter, card_order_valid):
-    autofill_driver = SeleniumDriver(browser=browser, target_site=site, headless=True)
-    autofill_driver.execute_order(
-        order=card_order_valid,
-        fulfilment_method=OrderFulfilmentMethod.new_project,
-        auto_save_threshold=None,
-        post_processing_config=DEFAULT_POST_PROCESSING,
-    )
-    assert (
-        len(
-            WebDriverWait(autofill_driver.driver, 30).until(
-                EC.presence_of_all_elements_located((By.CLASS_NAME, "m-itemside"))
-            )
-        )
-        == 3
-    )
-
-
-@pytest.mark.flaky(retries=3, delay=1)
-@pytest.mark.parametrize("browser", [constants.Browsers.chrome])  # , constants.Browsers.edge
-@pytest.mark.parametrize(
-    "site",
-    [
-        constants.TargetSites.MakePlayingCards,
-        constants.TargetSites.PrinterStudio,
-        constants.TargetSites.PrinterStudioDE,
-        constants.TargetSites.PrinterStudioUK,
-        constants.TargetSites.PrinterStudioES,
-        constants.TargetSites.PrinterStudioFR,
-    ],
-)
-def test_card_order_complete_run_multiple_cardbacks(browser, site, input_enter, card_order_multiple_cardbacks):
-    autofill_driver = SeleniumDriver(browser=browser, target_site=site, headless=True)
-    autofill_driver.execute_order(
-        order=card_order_multiple_cardbacks,
-        fulfilment_method=OrderFulfilmentMethod.new_project,
-        auto_save_threshold=None,
-        post_processing_config=DEFAULT_POST_PROCESSING,
-    )
-    assert (
-        len(
-            WebDriverWait(autofill_driver.driver, 30).until(
-                EC.presence_of_all_elements_located((By.CLASS_NAME, "m-itemside"))
-            )
-        )
-        == 4
-    )
-
-
-# endregion
+@pytest.mark.skipif(os.environ.get("MPC_LIVE_TEST") != "1", reason="Creates guest projects and uploads images")
+@pytest.mark.parametrize("site", constants.TargetSites)
+@pytest.mark.parametrize("order_fixture", ["card_order_valid", "card_order_multiple_cardbacks"])
+def test_card_order_complete_run(request, site, order_fixture):
+    order = request.getfixturevalue(order_fixture)
+    driver = HttpDriver(target_site=site, headless=True)
+    try:
+        driver.execute_order(order, OrderFulfilmentMethod.new_project, None, DEFAULT_POST_PROCESSING)
+        preview = driver.runner.run(driver.get_page(driver.url("design/dn_preview_layout.aspx")))
+        assert len(preview.select("a[href*=dn_preview_quality] img")) == 2 * order.details.quantity
+    finally:
+        driver.close()

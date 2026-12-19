@@ -1,18 +1,9 @@
 # nuitka-project: --mode=onefile
 # nuitka-project: --include-data-files=client_secrets.json=client_secrets.json
-# nuitka-project: --include-data-files=post-launch.html=post-launch.html
 # nuitka-project: --noinclude-pytest-mode=nofollow
 # nuitka-project: --windows-icon-from-ico=favicon.ico
-# nuitka-project-if: {OS} == "Windows":
-#    nuitka-project: --noinclude-data-files=selenium/webdriver/common/macos/selenium-manager
-#    nuitka-project: --noinclude-data-files=selenium/webdriver/common/linux/selenium-manager
-# nuitka-project-if: {OS} == "Darwin":
-#    nuitka-project: --noinclude-data-files=selenium/webdriver/common/windows/selenium-manager.exe
-#    nuitka-project: --noinclude-data-files=selenium/webdriver/common/linux/selenium-manager
 # nuitka-project-if: {OS} == "Linux":
 #    nuitka-project: --include-module=wakepy._linux._jeepney_dbus
-#    nuitka-project: --noinclude-data-files=selenium/webdriver/common/windows/selenium-manager.exe
-#    nuitka-project: --noinclude-data-files=selenium/webdriver/common/macos/selenium-manager
 
 
 import logging
@@ -32,9 +23,6 @@ from src.image_cdn import ImagePostProcessingConfig
 from src.io import DEFAULT_WORKING_DIRECTORY, create_image_directory_if_not_exists
 from src.logging import configure_loggers, logger
 from src.order import CardOrder, aggregate_and_split_orders
-from src.pdf_maker import PdfExporter
-from src.selenium_driver import SeleniumDriver
-from src.web_server import WebServer
 
 # https://stackoverflow.com/questions/12492810/python-how-can-i-make-the-ansi-escape-codes-to-work-also-in-windows
 os.system("")  # enables ansi escape characters in terminal
@@ -49,15 +37,14 @@ def prompt_if_no_arguments(prompt: str) -> Union[str, bool]:
 
 
 @click.command(context_settings={"show_default": True})
-@click.option("--driver", type=click.Choice(["http", "selenium"]), default="selenium")
 @click.option("-d", "--directory", default=None, help="The directory to search for order XML files.")
 @click.option(
     "-b",
     "--browser",
-    prompt=prompt_if_no_arguments("Which web browser should the tool run on?"),
-    default=Browsers.chrome.name,
+    prompt=prompt_if_no_arguments("Which web browser should the tool use for sign-in?"),
+    default=lambda: default_browser().name,
     type=click.Choice(sorted([browser.name for browser in Browsers]), case_sensitive=False),
-    help="The web browser to run the tool on.",
+    help="The web browser to use for sign-in and saved projects.",
 )
 @click.option(
     "--binary-location",
@@ -90,12 +77,6 @@ def prompt_if_no_arguments(prompt: str) -> Union[str, bool]:
     type=click.IntRange(1, None),
     default=5,
     help="Controls how often the project should be saved in terms of the number of cards uploaded.",
-)
-@click.option(
-    "--exportpdf",
-    default=False,
-    help="Create a PDF export of the card images instead of creating a project with a printing site.",
-    is_flag=True,
 )
 @click.option(
     "--allowsleep/--disallow-sleep",
@@ -157,14 +138,12 @@ def prompt_if_no_arguments(prompt: str) -> Union[str, bool]:
 @click.pass_context
 def main(
     context: click.Context,
-    driver: str,
     auto_save: bool,
     auto_save_threshold: int,
     browser: str,
     directory: Optional[str],
     binary_location: Optional[str],
     site: str,
-    exportpdf: bool,
     allowsleep: bool,
     image_post_processing: bool,
     max_dpi: int,
@@ -206,40 +185,28 @@ def main(
             post_processing_config = (
                 ImagePostProcessingConfig(max_dpi=max_dpi, jpeg_quality=jpeg_quality) if image_post_processing else None
             )
-            if exportpdf:
-                PdfExporter(order=CardOrder.from_xmls_in_folder(working_directory=working_directory)[0]).execute(
-                    post_processing_config=post_processing_config
-                )
-            else:
-                target_site = TargetSites[site]
-                card_orders = aggregate_and_split_orders(
-                    orders=CardOrder.from_xmls_in_folder(working_directory=working_directory),
-                    target_site=target_site,
-                    combine_orders=combine_orders,
-                )
-                driver_type = HttpDriver if driver == "http" else SeleniumDriver
-                web_server = WebServer() if driver == "selenium" else None
-                selected_browser = Browsers[browser]
-                if driver == "http" and context.get_parameter_source("browser") == click.core.ParameterSource.DEFAULT:
-                    selected_browser = default_browser()
-                autofill = driver_type(
-                    browser=selected_browser,
-                    target_site=target_site,
-                    binary_location=binary_location,
-                    starting_url=web_server.server_url() if web_server else "data:",
-                )
-                if isinstance(autofill, HttpDriver):
-                    context.call_on_close(autofill.close)
-                autofill.execute_orders(
-                    orders=card_orders,
-                    auto_save_threshold=auto_save_threshold if auto_save else None,
-                    post_processing_config=post_processing_config,
-                )
-                input(
-                    f"If this software has brought you joy and you'd like to throw a few bucks my way,\n"
-                    f"you can find my tip jar here: {bold('https://www.buymeacoffee.com/chilli.axe')} Thank you!\n\n"
-                    f"Press {bold('Enter')} to exit.\n"
-                )
+            target_site = TargetSites[site]
+            card_orders = aggregate_and_split_orders(
+                orders=CardOrder.from_xmls_in_folder(working_directory=working_directory),
+                target_site=target_site,
+                combine_orders=combine_orders,
+            )
+            autofill = HttpDriver(
+                browser=Browsers[browser],
+                target_site=target_site,
+                binary_location=binary_location,
+            )
+            context.call_on_close(autofill.close)
+            autofill.execute_orders(
+                orders=card_orders,
+                auto_save_threshold=auto_save_threshold if auto_save else None,
+                post_processing_config=post_processing_config,
+            )
+            input(
+                f"If this software has brought you joy and you'd like to throw a few bucks my way,\n"
+                f"you can find my tip jar here: {bold('https://www.buymeacoffee.com/chilli.axe')} Thank you!\n\n"
+                f"Press {bold('Enter')} to exit.\n"
+            )
     except ValidationException as e:
         input(f"There was a problem with your order file:\n\n{bold(e)}\n\nPress Enter to exit.")
         sys.exit(0)
