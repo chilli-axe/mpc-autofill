@@ -1,0 +1,322 @@
+package src
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"html"
+	"io"
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/go-rod/rod/lib/cdp"
+)
+
+type tab struct {
+	replies chan []byte
+	url     string
+	updated bool
+}
+
+func (tab *tab) Read() ([]byte, error) {
+	data, ok := <-tab.replies
+	if !ok {
+		return nil, io.EOF
+	}
+	return data, nil
+}
+
+func (tab *tab) Send(data []byte) error {
+	var request struct {
+		ID     int
+		Method string
+		Params map[string]any
+	}
+	if err := json.Unmarshal(data, &request); err != nil {
+		return err
+	}
+	var result any = map[string]any{}
+	switch request.Method {
+	case "Page.navigate":
+		tab.url = request.Params["url"].(string)
+	case "Runtime.evaluate":
+		state := pageState{Origin: Sites[0].BaseURL, Logout: tab.url != ""}
+		if strings.HasSuffix(tab.url, "dn_temporary_designes.aspx") {
+			state.SSID = "saved"
+		}
+		result = map[string]any{"result": map[string]any{"value": state}}
+	case "Network.getAllCookies":
+		result = map[string]any{"cookies": []browserCookie{{Name: "account", Value: "abc", Domain: ".makeplayingcards.com", Path: "/", Secure: true, HTTPOnly: true}, {Name: "ignored", Value: "xyz", Domain: "elsewhere.test", Path: "/"}}}
+	case "Network.setCookie":
+		tab.updated = request.Params["name"] == "account" && request.Params["value"] == "changed"
+		result = map[string]bool{"success": tab.updated}
+	default:
+		return fmt.Errorf("unexpected CDP method %s", request.Method)
+	}
+	reply, err := json.Marshal(map[string]any{"id": request.ID, "result": result})
+	if err != nil {
+		return err
+	}
+	tab.replies <- reply
+	return nil
+}
+
+func testDriver(t *testing.T) (*HTTPDriver, *tab) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	t.Cleanup(cancel)
+	d := NewDriver(ctx, Sites[0])
+	tab := &tab{replies: make(chan []byte)}
+	t.Cleanup(func() { close(tab.replies) })
+	d.browser = &browser{client: cdp.New().Start(tab)}
+	return d, tab
+}
+
+func TestSelectProject(t *testing.T) {
+	d, tab := testDriver(t)
+	if err := d.authenticate(AppendProject); err != nil {
+		t.Fatal(err)
+	}
+	if tab.url != "about:blank" || d.ssid != "saved" {
+		t.Fatal("failed to select saved project")
+	}
+	for _, host := range []string{"www.makeplayingcards.com", "cd2.makeplayingcards.com", "elsewhere.test"} {
+		cookies := d.client.Jar.Cookies(&url.URL{Scheme: "https", Host: host, Path: "/"})
+		if host == "elsewhere.test" && len(cookies) != 0 || host != "elsewhere.test" && (len(cookies) != 1 || cookies[0].Value != "abc") {
+			t.Fatal(host, cookies)
+		}
+	}
+}
+
+func editor(layer string, n int) string {
+	data, _ := json.Marshal(map[string]any{"Base": projectFace{Layer: layer, DesignCount: n, TotalCount: 2, UserName: "user", UnpickInfo: `[{"Width":100,"Height":120,"Resolution":300,"ApplyMask":0,"AutoDirection":1}]`}})
+	return `<input id="hdParameter" value="` + html.EscapeString(string(data)) + `">`
+}
+
+func TestAuthenticatedOrder(t *testing.T) {
+	d, tab := testDriver(t)
+	d.SaveThreshold = 2
+	d.CDN.Directory = "../../tests/cards"
+	card := CardImage{ID: "test_image.png", Source: "Local File"}
+	o := CardOrder{Name: "Example", Details: Details{Quantity: 2, Stock: "(S30) Standard Smooth", Foil: true}, Fronts: []CardImage{card, card}, Backs: []CardImage{card, card}}
+	pid, err := imagePID(filepath.Join(d.CDN.Directory, card.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var uploads, saves, writes int
+	var previous string
+	d.client.Transport = transport(func(r *http.Request) (*http.Response, error) {
+		path := filepath.Base(r.URL.Path)
+		cookie, err := r.Cookie("account")
+		if err != nil || cookie.Value == "" {
+			t.Error("missing authentication", path)
+		}
+		last := previous
+		previous = path
+		switch path {
+		case "custom-blank-card.html":
+			return response(r, `<input id="hidd_itemid" value="item"><select id="dro_paper_type"><option value="s">(S30) Standard Smooth</option></select><select id="dro_choosesize"><option value="36"></option><option value="18"></option></select>`), nil
+		case "pro_item_process_flow.aspx":
+			q := r.URL.Query()
+			if q.Get("pcs") != "18" || q.Get("producteffectno") != "EF_055" || q.Get("attachno") != "s" {
+				t.Error(q)
+			}
+			resp := response(r, "")
+			resp.Header.Set("Location", "/editor?ssid=abc")
+			resp.StatusCode = 302
+			return resp, nil
+		case "editor":
+			return response(r, ""), nil
+		case "dn_playingcards_mode_nf.aspx", "dn_playingcards_mode_nb.aspx":
+			if r.Method == "GET" {
+				return response(r, `<input type="hidden" name="hidd_packing_condition_info" value='{"AttachNo":"a","PackingNo":"b"}'><select id="dro_total_count"><option value="18">18</option></select>`), nil
+			}
+			if r.FormValue("hidd_totalcount") != "2" || strings.HasSuffix(path, "nb.aspx") && r.FormValue("hidd_design_count") != "1" {
+				t.Error(r.Form)
+			}
+			return response(r, ""), nil
+		case "dn_playingcards_front_dynamic.aspx":
+			return response(r, editor("front", 2)), nil
+		case "dn_playingcards_back_dynamic.aspx":
+			return response(r, editor("back", 1)), nil
+		case "ck_product.ashx":
+			if r.FormValue("co") != pid {
+				t.Error("wrong PID")
+			}
+			return response(r, "missing"), nil
+		case "up_product.aspx":
+			uploads++
+			file, h, err := r.FormFile("fileData")
+			if err != nil {
+				return nil, err
+			}
+			file.Close()
+			if h.Filename != card.ID || r.FormValue("un") != "user" {
+				t.Error("invalid multipart fields")
+			}
+			return response(r, `<input id="hidd_image_info" value='{"ID":"`+pid+`"}'>`), nil
+		case "dn_product_analysis_photo.aspx":
+			if r.FormValue("dpi") != "300" || r.FormValue("photoindex") != "0" {
+				t.Error(r.Form)
+			}
+			return response(r, `<Values><Value>{"CropInfo":{"SourceID":"`+pid+`"}}</Value></Values>`), nil
+		case "dn_keep_transition_data.aspx":
+			writes++
+			if strings.Count(r.FormValue("frontCropInfo"), pid) != 2 && strings.Count(r.FormValue("backCropInfo"), pid) != 1 {
+				t.Error("missing crops", r.Form)
+			}
+		case "dn_project_save.aspx":
+			if last != "dn_keep_transition_data.aspx" || !strings.HasPrefix(r.FormValue("name"), "Example ") {
+				t.Error("incorrect save sequence")
+			}
+			saves++
+		default:
+			return nil, fmt.Errorf("unexpected request %s", path)
+		}
+		resp := response(r, "<Values><Value>SUCCESS</Value></Values>")
+		if saves == 1 && path == "dn_project_save.aspx" {
+			resp.Header.Add("Set-Cookie", "account=changed; Path=/; HttpOnly; Secure")
+		}
+		return resp, nil
+	})
+	if err = d.ExecuteOrder(o, NewProject); err != nil {
+		t.Fatal(err)
+	}
+	if uploads != 2 || writes != 4 || saves != 2 || !tab.updated || !strings.HasSuffix(tab.url, "dn_preview_layout.aspx?ssid=abc") {
+		t.Fatal(uploads, writes, saves, tab)
+	}
+}
+
+func TestRefusedWriteStopsSave(t *testing.T) {
+	d, _ := testDriver(t)
+	d.face = &projectFace{Layer: "front"}
+	d.client.Transport = transport(func(r *http.Request) (*http.Response, error) {
+		if !strings.Contains(r.URL.Path, "keep_transition_data") {
+			t.Error("unexpected save")
+		}
+		return response(r, "<Values><Value>ERROR</Value></Values>"), nil
+	})
+	if d.persist(true) == nil {
+		t.Fatal("accepted refused write")
+	}
+}
+
+func TestRetriesAndReuse(t *testing.T) {
+	d, _ := testDriver(t)
+	d.face = &projectFace{Layer: "front", slots: [][]imageInfo{{{"SourceID": "old", "Rotate": 90}}, {nil}, {nil}}, images: map[string]imageInfo{}, layout: imageInfo{}}
+	var calls atomic.Int32
+	d.client.Transport = transport(func(r *http.Request) (*http.Response, error) {
+		calls.Add(1)
+		resp := response(r, "")
+		resp.StatusCode = 520
+		return resp, nil
+	})
+	images := make(chan downloadedImage, 3)
+	for i, pid := range []string{"old", "new", "other"} {
+		images <- downloadedImage{PID: pid, Slots: []int{i}}
+	}
+	close(images)
+	if err := d.processImages(images); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 6 || d.uploadLimit != 1 || d.face.slots[0][0]["Rotate"] != 90 {
+		t.Fatal(calls.Load(), d.uploadLimit)
+	}
+}
+
+func TestExpandSharedBack(t *testing.T) {
+	d, _ := testDriver(t)
+	d.face = &projectFace{Layer: "front"}
+	loads := 0
+	d.client.Transport = transport(func(r *http.Request) (*http.Response, error) {
+		switch filepath.Base(r.URL.Path) {
+		case "dn_keep_transition_data.aspx":
+			return response(r, "<Values><Value>SUCCESS</Value></Values>"), nil
+		case "dn_playingcards_back_dynamic.aspx":
+			loads++
+			if loads == 1 {
+				value := `{"Base":{"Layer":"back","DesignCount":1,"CropInfo":"[[{\"SourceID\":\"old\"}]]","ImageInfo":"[{\"ID\":\"old\"}]"}}`
+				return response(r, `<input id="hdParameter" value="`+html.EscapeString(value)+`">`), nil
+			}
+			return response(r, editor("back", 3)), nil
+		case "dn_playingcards_mode_nb.aspx":
+			if r.Method == "POST" && r.FormValue("hidd_design_count") != "3" {
+				t.Error("expected different backs")
+			}
+			return response(r, ""), nil
+		default:
+			return nil, fmt.Errorf("unexpected request %s", r.URL)
+		}
+	})
+	order := CardOrder{Details: Details{Quantity: 3}, Backs: []CardImage{{}, {}, {ID: "new"}}}
+	if err := d.pageToBacks(order); err != nil {
+		t.Fatal(err)
+	}
+	if d.face.slots[1][0]["SourceID"] != "old" || d.face.images["old"] == nil {
+		t.Fatal("lost original back")
+	}
+}
+
+func TestGuestOrder(t *testing.T) {
+	d := NewDriver(context.Background(), Sites[0])
+	d.CDN.Directory = "../../tests/cards"
+	card := CardImage{ID: "test_image.png", Source: "Local File"}
+	order := CardOrder{Name: "Guest", Details: Details{Quantity: 1, Stock: "(S30) Standard Smooth"}, Fronts: []CardImage{card}, Backs: []CardImage{card}}
+	pid, err := imagePID(filepath.Join(d.CDN.Directory, card.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writes := 0
+	d.client.Transport = transport(func(r *http.Request) (*http.Response, error) {
+		switch filepath.Base(r.URL.Path) {
+		case "custom-blank-card.html":
+			return response(r, `<input id="hidd_itemid" value="i"><select id="dro_paper_type"><option value="a">(S30) Standard Smooth</option></select><select id="dro_choosesize"><option value="18"></option></select>`), nil
+		case "pro_item_process_flow.aspx":
+			resp := response(r, "")
+			resp.StatusCode = 302
+			resp.Header.Set("Location", "/editor?ssid=guest")
+			resp.Header.Add("Set-Cookie", "sid=project; Path=/")
+			return resp, nil
+		case "editor":
+			if _, err := r.Cookie("sid"); err != nil {
+				t.Error("missing guest cookie")
+			}
+			return response(r, ""), nil
+		case "dn_playingcards_mode_nf.aspx", "dn_playingcards_mode_nb.aspx":
+			return response(r, `<input type="hidden" name="hidd_packing_condition_info" value='{"AttachNo":"a","PackingNo":"b"}'><select id="dro_total_count"><option value="18"></option></select>`), nil
+		case "dn_playingcards_front_dynamic.aspx":
+			return response(r, editor("front", 1)), nil
+		case "dn_playingcards_back_dynamic.aspx":
+			return response(r, editor("back", 1)), nil
+		case "ck_product.ashx":
+			return response(r, `{"ID":"`+pid+`"}`), nil
+		case "dn_product_analysis_photo.aspx":
+			return response(r, `<Values><Value>{"CropInfo":{"SourceID":"`+pid+`"}}</Value></Values>`), nil
+		case "dn_keep_transition_data.aspx":
+			writes++
+			if !strings.Contains(r.FormValue("frontCropInfo")+r.FormValue("backCropInfo"), pid) {
+				t.Error("missing guest image")
+			}
+			return response(r, "<Values><Value>SUCCESS</Value></Values>"), nil
+		default:
+			return nil, fmt.Errorf("unexpected request %s", r.URL)
+		}
+	})
+	d.openReview = func(link string) error {
+		if !strings.HasSuffix(link, "?ssid=guest") {
+			t.Fatal(link)
+		}
+		return nil
+	}
+	if err = d.ExecuteOrder(order, NewProject); err != nil {
+		t.Fatal(err)
+	}
+	if d.browser != nil || writes != 2 {
+		t.Fatal("unexpected guest flow")
+	}
+}
