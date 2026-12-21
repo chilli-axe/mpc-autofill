@@ -110,14 +110,14 @@ func (d *HTTPDriver) prepareImage(image downloadedImage, source imageInfo) uploa
 }
 
 func (d *HTTPDriver) processImages(downloads <-chan downloadedImage) error {
-	info.Printf("Inserting %s images", d.face.Layer)
+	p := d.Progress
 	worker := *d
 	ctx, cancel := context.WithCancel(d.ctx)
 	worker.ctx = ctx
 	jobs := map[string]*uploadJob{}
 	var queue []*uploadJob
 	results := make(chan uploadResult, threads)
-	active, changes, processed := 0, 0, 0
+	active, changes := 0, 0
 	defer func() {
 		cancel()
 		for active > 0 {
@@ -131,6 +131,7 @@ func (d *HTTPDriver) processImages(downloads <-chan downloadedImage) error {
 			queue = queue[1:]
 			job.attempts++
 			active++
+			p.setState(p.state, fmt.Sprintf("Uploading %q", job.image.Name))
 			go func(image downloadedImage, source imageInfo) { results <- worker.prepareImage(image, source) }(job.image, d.face.images[job.image.PID])
 		}
 		select {
@@ -141,17 +142,22 @@ func (d *HTTPDriver) processImages(downloads <-chan downloadedImage) error {
 				downloads = nil
 				continue
 			}
+			p.downloaded++
+			p.draw()
 			if image.Err != nil {
 				d.skipped++
-				warning.Printf("Skipping %v", image.Err)
+				warning.Printf("%v", image.Err)
+				p.completeImage()
 				continue
 			}
 			debug.Printf("Ready for upload: %s", image.Path)
 			image.Slots = d.face.changedSlots(image)
 			if len(image.Slots) == 0 {
+				p.completeImage()
 				continue
 			}
 			if other := jobs[image.PID]; other != nil {
+				p.completeImage()
 				other.image.Slots = append(other.image.Slots, image.Slots...)
 				continue
 			}
@@ -164,7 +170,7 @@ func (d *HTTPDriver) processImages(downloads <-chan downloadedImage) error {
 			if errors.Is(r.err, statusError(520)) {
 				d.uploadLimit = max(1, d.uploadLimit-1)
 				d.successes = 0
-				warning.Printf("HTTP 520. Limiting concurrent uploads to %d", d.uploadLimit)
+				warning.Printf("HTTP 520 from uploader. Limiting concurrent uploads to %d.", d.uploadLimit)
 			} else if r.uploaded {
 				d.successes++
 				if d.successes == 10 {
@@ -173,22 +179,22 @@ func (d *HTTPDriver) processImages(downloads <-chan downloadedImage) error {
 				}
 			}
 			if r.err != nil && job.attempts < 3 {
-				warning.Printf("Retrying %s: %v", job.image.Path, r.err)
+				warning.Printf("Retrying %s: %v", job.image.Name, r.err)
 				queue = append(queue, job)
 				continue
 			}
 			delete(jobs, r.pid)
+			p.completeImage()
 			if r.err != nil {
 				d.skipped++
-				warning.Printf("Skipping %s at slots %v after three attempts: %v", job.image.Path, job.image.Slots, r.err)
+				warning.Printf("Skipping %s after three attempts: %v", job.image.Name, r.err)
 				continue
 			}
 			d.face.images[r.pid] = r.source
 			for _, i := range job.image.Slots {
 				d.face.slots[i] = []imageInfo{r.crop}
 			}
-			processed += len(job.image.Slots)
-			info.Printf("%s: updated %d slots (%s)", d.face.Layer, processed, filepath.Base(job.image.Path))
+
 			changes++
 			if changes == d.SaveThreshold {
 				if err := d.persist(true); err != nil {

@@ -26,20 +26,14 @@ repos:
     hooks:
       - id: mypy
         args: [--config-file, mypy.ini, desktop-tool/, MPCAutofill/]
-        additional_dependencies: [
-            # typing
+        additional_dependencies:
+          [
             "django-stubs[compatible-mypy]",
             "types-Markdown",
             "types-requests",
             "types-chardet",
-            # shared between desktop tool and backend
             "pytest~=7.3",
             "ratelimit~=2.2",
-            # desktop tool
-            "attrs~=23.1",
-            "click==8.0.4",
-            "enlighten~=1.11",
-            # backend
             "Django~=4.2.3",
             "django-cors-headers~=3.14.0",
             "django-elasticsearch-dsl~=7.3.0",

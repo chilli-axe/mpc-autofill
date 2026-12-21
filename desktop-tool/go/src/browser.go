@@ -2,20 +2,30 @@ package src
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
-
-	"github.com/go-rod/rod/lib/cdp"
 )
+
+var Browsers = []string{"brave", "chrome", "edge", "firefox"}
+
+type browserSession interface {
+	connect(context.Context, string) error
+	navigate(context.Context, string) error
+	state(context.Context) (pageState, error)
+	cookies(context.Context) ([]browserCookie, error)
+	updateCookie(context.Context, cookieChange) error
+	quit()
+}
+
+var errNavigation = errors.New("page changed during navigation")
+
+const pageExpression = `({origin:location.origin,ssid:new URL(location.href).searchParams.get("ssid"),logout:Array.from(document.links).some(a=>a.href===location.origin+"/logout.aspx")})`
 
 func DefaultBrowser() string {
 	var cmd *exec.Cmd
@@ -37,7 +47,7 @@ func DefaultBrowser() string {
 			}
 		}
 	}
-	for _, browser := range []string{"brave", "edge"} {
+	for _, browser := range Browsers {
 		if strings.Contains(name, browser) {
 			return browser
 		}
@@ -49,19 +59,23 @@ func browserPath(name string) (string, error) {
 	var paths []string
 	switch runtime.GOOS {
 	case "windows":
-		suffix := map[string]string{"chrome": `Google\Chrome\Application\chrome.exe`, "brave": `BraveSoftware\Brave-Browser\Application\brave.exe`, "edge": `Microsoft\Edge\Application\msedge.exe`}[name]
+		suffix := map[string]string{"firefox": `Mozilla Firefox\firefox.exe`, "chrome": `Google\Chrome\Application\chrome.exe`, "brave": `BraveSoftware\Brave-Browser\Application\brave.exe`, "edge": `Microsoft\Edge\Application\msedge.exe`}[name]
 		for _, key := range []string{"ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"} {
 			if dir := os.Getenv(key); dir != "" {
 				paths = append(paths, filepath.Join(dir, suffix))
 			}
 		}
 	case "darwin":
-		app := map[string]string{"chrome": "Google Chrome", "brave": "Brave Browser", "edge": "Microsoft Edge"}[name]
+		app := map[string]string{"firefox": "Firefox", "chrome": "Google Chrome", "brave": "Brave Browser", "edge": "Microsoft Edge"}[name]
+		executable := app
+		if name == "firefox" {
+			executable = "firefox"
+		}
 		for _, dir := range []string{"/Applications", filepath.Join(os.Getenv("HOME"), "Applications")} {
-			paths = append(paths, filepath.Join(dir, app+".app", "Contents", "MacOS", app))
+			paths = append(paths, filepath.Join(dir, app+".app", "Contents", "MacOS", executable))
 		}
 	default:
-		paths = map[string][]string{"chrome": {"google-chrome", "google-chrome-stable", "chromium", "chromium-browser"}, "brave": {"brave-browser", "brave"}, "edge": {"microsoft-edge", "microsoft-edge-stable"}}[name]
+		paths = map[string][]string{"firefox": {"firefox", "firefox-esr", "/snap/bin/firefox"}, "chrome": {"google-chrome", "google-chrome-stable", "chromium", "chromium-browser"}, "brave": {"brave-browser", "brave"}, "edge": {"microsoft-edge", "microsoft-edge-stable"}}[name]
 	}
 	for _, path := range paths {
 		if binary, err := exec.LookPath(path); err == nil {
@@ -86,7 +100,7 @@ type browser struct {
 	cmd     *exec.Cmd
 	profile string
 	done    chan struct{}
-	client  *cdp.Client
+	browserSession
 }
 
 func launchBrowser(ctx context.Context, name, binary string) (*browser, error) {
@@ -97,27 +111,43 @@ func launchBrowser(ctx context.Context, name, binary string) (*browser, error) {
 			return nil, err
 		}
 	}
-	dir, err := os.MkdirTemp("", "mpc-autofill-*")
+	var root string
+	if name == "firefox" && runtime.GOOS == "linux" {
+		// Snap Firefox has a private /tmp, but can access non-hidden paths in home.
+		root, err = os.UserHomeDir()
+		if err != nil {
+			return nil, err
+		}
+	}
+	dir, err := os.MkdirTemp(root, "mpc-autofill-*")
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(binary, "--user-data-dir="+dir, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "about:blank")
+	args := []string{"--user-data-dir=" + dir, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "about:blank"}
+	var session browserSession = &chromium{}
+	if name == "firefox" {
+		session = &firefox{}
+		args = []string{"-no-remote", "-profile", dir, "--remote-debugging-port=0", "about:blank"}
+	}
+	cmd := exec.Command(binary, args...)
 	if err = cmd.Start(); err != nil {
 		os.RemoveAll(dir)
 		return nil, err
 	}
-	b := &browser{cmd: cmd, profile: dir, done: make(chan struct{})}
+	b := &browser{browserSession: session, cmd: cmd, profile: dir, done: make(chan struct{})}
 	go func() { cmd.Wait(); close(b.done) }()
 	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if err = b.connect(startup); err != nil {
+	if err = b.startSession(startup); err != nil {
 		b.close()
 		return nil, fmt.Errorf("starting %s: %w", name, err)
 	}
 	return b, nil
 }
 
-func (b *browser) connect(ctx context.Context) error {
+var errNotReady = errors.New("browser is starting")
+
+func (b *browser) startSession(ctx context.Context) error {
 	poll := time.NewTicker(100 * time.Millisecond)
 	defer poll.Stop()
 	for {
@@ -128,52 +158,15 @@ func (b *browser) connect(ctx context.Context) error {
 			return fmt.Errorf("browser exited before opening a tab")
 		case <-poll.C:
 		}
-		data, err := os.ReadFile(filepath.Join(b.profile, "DevToolsActivePort"))
-		if err != nil {
-			continue
-		}
-		line, _, _ := strings.Cut(string(data), "\n")
-		port, err := strconv.Atoi(strings.TrimSpace(line))
-		if err != nil {
-			continue
-		}
-		host := "127.0.0.1:" + strconv.Itoa(port)
-		req, err := http.NewRequestWithContext(ctx, "GET", "http://"+host+"/json/list", nil)
-		if err != nil {
+		err := b.connect(ctx, b.profile)
+		if !errors.Is(err, os.ErrNotExist) && !errors.Is(err, errNotReady) {
 			return err
-		}
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			continue
-		}
-		var targets []struct{ ID, Type, URL string }
-		err = json.NewDecoder(resp.Body).Decode(&targets)
-		resp.Body.Close()
-		if err != nil {
-			return err
-		}
-		for _, target := range targets {
-			if target.Type != "page" || target.URL != "about:blank" {
-				continue
-			}
-			ws := new(cdp.WebSocket)
-			if err = ws.Connect(ctx, "ws://"+host+"/devtools/page/"+target.ID, nil); err != nil {
-				return err
-			}
-			b.client = cdp.New().Start(ws)
-			go func() {
-				for range b.client.Event() {
-				}
-			}()
-			return nil
 		}
 	}
 }
 
 func (b *browser) close() {
-	if b.client != nil {
-		_ = b.call(context.Background(), "Browser.close", nil, nil)
-	}
+	b.quit()
 	select {
 	case <-b.done:
 	case <-time.After(3 * time.Second):
@@ -185,43 +178,9 @@ func (b *browser) close() {
 	}
 }
 
-func (b *browser) call(ctx context.Context, method string, params map[string]any, out any) error {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if params == nil {
-		params = map[string]any{}
-	}
-	data, err := b.client.Call(ctx, "", method, params)
-	if err != nil {
-		return fmt.Errorf("%s: %w", method, err)
-	}
-	if out == nil {
-		return nil
-	}
-	return json.Unmarshal(data, out)
-}
-
-func (b *browser) navigate(ctx context.Context, endpoint string) error {
-	var response struct{ ErrorText string }
-	if err := b.call(ctx, "Page.navigate", map[string]any{"url": endpoint}, &response); err != nil {
-		return err
-	}
-	if response.ErrorText != "" {
-		return errors.New(response.ErrorText)
-	}
-	return nil
-}
-
 type pageState struct {
 	Origin, SSID string
 	Logout       bool
-}
-
-func (b *browser) state(ctx context.Context) (pageState, error) {
-	var result struct{ Result struct{ Value pageState } }
-	expression := `({origin:location.origin,ssid:new URL(location.href).searchParams.get("ssid"),logout:Array.from(document.links).some(a=>a.href===location.origin+"/logout.aspx")})`
-	err := b.call(ctx, "Runtime.evaluate", map[string]any{"expression": expression, "returnByValue": true}, &result)
-	return result.Result.Value, err
 }
 
 func (b *browser) wait(ctx context.Context, ready func(pageState) bool) (pageState, error) {
@@ -235,7 +194,7 @@ func (b *browser) wait(ctx context.Context, ready func(pageState) bool) (pageSta
 			return pageState{}, fmt.Errorf("browser closed")
 		case <-poll.C:
 			p, err := b.state(ctx)
-			if errors.Is(err, cdp.ErrCtxDestroyed) || errors.Is(err, cdp.ErrCtxNotFound) {
+			if errors.Is(err, errNavigation) {
 				continue
 			}
 			if err != nil || ready(p) {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"time"
 )
@@ -22,6 +23,7 @@ const (
 )
 
 type HTTPDriver struct {
+	Progress               *Progress
 	site                   TargetSite
 	ctx                    context.Context
 	client                 *http.Client
@@ -39,8 +41,8 @@ type HTTPDriver struct {
 func NewDriver(ctx context.Context, site TargetSite) *HTTPDriver {
 	return &HTTPDriver{
 		ctx: ctx, site: site,
-		client:     &http.Client{Timeout: 120 * time.Second, Jar: newJar()},
-		openReview: openURL, uploadLimit: threads,
+		client:   &http.Client{Timeout: 120 * time.Second, Jar: newJar()},
+		Progress: NewProgress(0, 1), openReview: openURL, uploadLimit: threads,
 	}
 }
 
@@ -207,6 +209,10 @@ func (d *HTTPDriver) pageToBacks(o CardOrder) error {
 func (d *HTTPDriver) ExecuteOrder(order CardOrder, method Method) error {
 	start := time.Now()
 	d.skipped = 0
+	p := d.Progress
+	p.start(order)
+	defer p.stop()
+
 	name := []rune(order.Name)
 	if len(name) > 21 {
 		name = append(name[:18], '.', '.', '.')
@@ -221,6 +227,9 @@ func (d *HTTPDriver) ExecuteOrder(order CardOrder, method Method) error {
 	} else {
 		d.client.Jar = newJar()
 	}
+	Info.Printf("Auto-filling %s", order.Name)
+	Info.Println("  " + order.Overview())
+	p.setState("Defining Order", "N/A")
 	if method == NewProject {
 		d.ssid, err = d.createProject(order)
 		if err != nil {
@@ -232,6 +241,7 @@ func (d *HTTPDriver) ExecuteOrder(order CardOrder, method Method) error {
 			return err
 		}
 		order, err = order.AppendTo(front.TotalCount)
+		p.totalImages = imageCount(order.Fronts) + imageCount(order.Backs)
 		if err != nil {
 			return err
 		}
@@ -242,30 +252,43 @@ func (d *HTTPDriver) ExecuteOrder(order CardOrder, method Method) error {
 	if err = d.configureFace("front", order.Quantity, false); err != nil {
 		return err
 	}
+	p.setState("Inserting Fronts", "N/A")
 	if err = d.processImages(fronts); err != nil {
 		return err
 	}
+	p.setState("Paging to Backs", "N/A")
 	backs := d.CDN.downloadImages(ctx, order.Backs)
 	if err = d.pageToBacks(order); err != nil {
 		return err
 	}
+	p.setState("Inserting Backs", "N/A")
 	if err = d.processImages(backs); err != nil {
 		return err
 	}
+	p.setState("Paging to Review", "N/A")
 	if err = d.persist(false); err != nil {
 		return err
 	}
+	output := progressWriter{p, os.Stdout}
 	if d.skipped > 0 {
-		fmt.Printf("Warning: %d images were skipped. Review missing slots before ordering.\n", d.skipped)
+		fmt.Fprintf(output, "Warning: %d images were skipped. Review missing slots before ordering.\n", d.skipped)
 	}
 	review := d.url("design/dn_preview_layout.aspx")
-	fmt.Printf("Review your project (anyone with this link can edit it): %s\n", review)
-	info.Printf("Finished in %v. Check both faces before finalising your project.", time.Since(start).Round(time.Second))
+	fmt.Fprintf(output, "Review or share your project (anyone with the link can edit it): %s\n", review)
+
 	if authenticated {
 		if err = d.syncBrowser(); err != nil {
 			return err
 		}
-		return d.browser.navigate(d.ctx, review)
+		err = d.browser.navigate(d.ctx, review)
+	} else {
+		err = d.openReview(review)
 	}
-	return d.openReview(review)
+	if err != nil {
+		return err
+	}
+	p.finish()
+	Info.Println(elapsedTime(time.Since(start)))
+	Info.Printf("\nPlease review your project and ensure everything has been uploaded correctly before finalising with\n%s. If any images failed to download, links to download them will have been printed\nabove. If you need to make any changes to your order, you can do so by adding it to your Saved Projects\nand editing in your normal browser.\n", d.site.Name)
+	return nil
 }

@@ -21,6 +21,7 @@ type ImageCDN struct {
 }
 
 type downloadedImage struct {
+	Name      string
 	Path, PID string
 	Slots     []int
 	Err       error
@@ -70,7 +71,11 @@ func (cdn ImageCDN) resolve(ctx context.Context, card CardImage) (string, error)
 			return path, nil
 		}
 	}
-	return downloadCDNImage(ctx, endpoint, dir, stem)
+	path, err := downloadCDNImage(ctx, endpoint, dir, stem)
+	if err != nil {
+		return "", fmt.Errorf("%w\nDownload link - %s", err, endpoint)
+	}
+	return path, nil
 }
 
 func downloadCDNImage(ctx context.Context, endpoint, dir, stem string) (string, error) {
@@ -169,13 +174,16 @@ func (cdn ImageCDN) downloadImages(ctx context.Context, cards []CardImage) <-cha
 				if ctx.Err() != nil {
 					return
 				}
-				image := downloadedImage{Slots: slots[card.ID]}
+				image := downloadedImage{Name: card.Name, Slots: slots[card.ID]}
+				if image.Name == "" {
+					image.Name = filepath.Base(card.ID)
+				}
 				image.Path, image.Err = cdn.resolve(ctx, card)
 				if image.Err == nil {
 					image.PID, image.Err = imagePID(image.Path)
 				}
 				if image.Err != nil {
-					image.Err = fmt.Errorf("%s for slots %v: %w", card.ID, image.Slots, image.Err)
+					image.Err = fmt.Errorf("Failed to download '%s' - allocated to slot/s %v.\n%w", image.Name, image.Slots, image.Err)
 				}
 				results <- image
 			}

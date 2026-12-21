@@ -11,11 +11,11 @@ import (
 
 var (
 	debug   = log.New(io.Discard, "[DEBUG] ", log.LstdFlags)
-	info    = log.New(os.Stdout, "", 0)
+	Info    = log.New(os.Stdout, "", 0)
 	warning = log.New(os.Stderr, "[WARNING] ", 0)
 )
 
-func ConfigureLogs(dir, level string, write bool) (func(), error) {
+func (p *Progress) ConfigureLogs(dir, level string, write bool) (func(), error) {
 	var file io.Writer = io.Discard
 	closeLog := func() {}
 	if write {
@@ -27,17 +27,17 @@ func ConfigureLogs(dir, level string, write bool) (func(), error) {
 		closeLog = func() { f.Close() }
 	}
 	debug.SetOutput(file)
-	info.SetOutput(file)
+	Info.SetOutput(file)
 	warning.SetOutput(file)
 	switch strings.ToUpper(level) {
 	case "DEBUG", "NOTSET":
-		debug.SetOutput(io.MultiWriter(os.Stdout, file))
+		debug.SetOutput(io.MultiWriter(progressWriter{p, os.Stdout}, file))
 		fallthrough
 	case "INFO":
-		info.SetOutput(io.MultiWriter(os.Stdout, file))
+		Info.SetOutput(io.MultiWriter(progressWriter{p, os.Stdout}, file))
 		fallthrough
 	case "WARNING", "WARN":
-		warning.SetOutput(io.MultiWriter(os.Stderr, file))
+		warning.SetOutput(io.MultiWriter(progressWriter{p, os.Stderr}, file))
 	case "ERROR", "FATAL", "CRITICAL":
 	default:
 		closeLog()

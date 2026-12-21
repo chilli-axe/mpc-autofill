@@ -73,7 +73,7 @@ func testDriver(t *testing.T) (*HTTPDriver, *tab) {
 	d := NewDriver(ctx, Sites[0])
 	tab := &tab{replies: make(chan []byte)}
 	t.Cleanup(func() { close(tab.replies) })
-	d.browser = &browser{client: cdp.New().Start(tab)}
+	d.browser = &browser{browserSession: &chromium{client: cdp.New().Start(tab)}}
 	return d, tab
 }
 
@@ -187,6 +187,9 @@ func TestAuthenticatedOrder(t *testing.T) {
 	if err = d.ExecuteOrder(o, NewProject); err != nil {
 		t.Fatal(err)
 	}
+	if p := d.Progress; p.totalImages != 2 || p.downloaded != 2 || p.uploaded != 2 || p.projects != 1 || p.state != "Finished" {
+		t.Fatal(p.progressStatus)
+	}
 	if uploads != 2 || writes != 4 || saves != 2 || !tab.updated || !strings.HasSuffix(tab.url, "dn_preview_layout.aspx?ssid=abc") {
 		t.Fatal(uploads, writes, saves, tab)
 	}
@@ -223,6 +226,9 @@ func TestRetriesAndReuse(t *testing.T) {
 	close(images)
 	if err := d.processImages(images); err != nil {
 		t.Fatal(err)
+	}
+	if p := d.Progress; p.downloaded != 3 || p.uploaded != 3 {
+		t.Fatal(p.progressStatus)
 	}
 	if calls.Load() != 6 || d.uploadLimit != 1 || d.face.slots[0][0]["Rotate"] != 90 {
 		t.Fatal(calls.Load(), d.uploadLimit)
