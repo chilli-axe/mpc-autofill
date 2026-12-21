@@ -1,0 +1,140 @@
+package src
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-rod/rod/lib/cdp"
+)
+
+type chromium struct{ client *cdp.Client }
+
+func (b *chromium) connect(ctx context.Context, profile string) error {
+	data, err := os.ReadFile(filepath.Join(profile, "DevToolsActivePort"))
+	if err != nil {
+		return err
+	}
+	line, _, _ := strings.Cut(string(data), "\n")
+	port, err := strconv.Atoi(strings.TrimSpace(line))
+	if err != nil {
+		return errNotReady
+	}
+	host := "127.0.0.1:" + strconv.Itoa(port)
+	req, err := http.NewRequestWithContext(ctx, "GET", "http://"+host+"/json/list", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return errNotReady
+	}
+	var targets []struct{ ID, Type, URL string }
+	err = json.NewDecoder(resp.Body).Decode(&targets)
+	resp.Body.Close()
+	if err != nil {
+		return err
+	}
+	for _, target := range targets {
+		if target.Type != "page" || target.URL != "about:blank" {
+			continue
+		}
+		ws := new(cdp.WebSocket)
+		if err = ws.Connect(ctx, "ws://"+host+"/devtools/page/"+target.ID, nil); err != nil {
+			return err
+		}
+		b.client = cdp.New().Start(ws)
+		go func() {
+			for range b.client.Event() {
+			}
+		}()
+		return nil
+	}
+	return errNotReady
+}
+
+func (b *chromium) quit() {
+	if b.client != nil {
+		_ = b.call(context.Background(), "Browser.close", nil, nil)
+	}
+}
+
+func (b *chromium) call(ctx context.Context, method string, params map[string]any, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if params == nil {
+		params = map[string]any{}
+	}
+	data, err := b.client.Call(ctx, "", method, params)
+	if err != nil {
+		return fmt.Errorf("%s: %w", method, err)
+	}
+	if out == nil {
+		return nil
+	}
+	return json.Unmarshal(data, out)
+}
+
+func (b *chromium) navigate(ctx context.Context, endpoint string) error {
+	var response struct{ ErrorText string }
+	if err := b.call(ctx, "Page.navigate", map[string]any{"url": endpoint}, &response); err != nil {
+		return err
+	}
+	if response.ErrorText != "" {
+		return errors.New(response.ErrorText)
+	}
+	return nil
+}
+
+func (b *chromium) state(ctx context.Context) (pageState, error) {
+	var result struct{ Result struct{ Value pageState } }
+	err := b.call(ctx, "Runtime.evaluate", map[string]any{"expression": pageExpression, "returnByValue": true}, &result)
+	if errors.Is(err, cdp.ErrCtxDestroyed) || errors.Is(err, cdp.ErrCtxNotFound) {
+		return pageState{}, errNavigation
+	}
+	return result.Result.Value, err
+}
+
+func (b *chromium) cookies(ctx context.Context) ([]browserCookie, error) {
+	var response struct{ Cookies []browserCookie }
+	err := b.call(ctx, "Network.getAllCookies", nil, &response)
+	return response.Cookies, err
+}
+
+func (b *chromium) updateCookie(ctx context.Context, change cookieChange) error {
+	c := change.cookie
+	params := map[string]any{"name": c.Name, "url": change.origin.String()}
+	if c.Domain != "" {
+		params["domain"] = c.Domain
+	}
+	if c.Path != "" {
+		params["path"] = c.Path
+	}
+	if change.expired() {
+		return b.call(ctx, "Network.deleteCookies", params, nil)
+	}
+	params["value"] = c.Value
+	params["secure"] = c.Secure
+	params["httpOnly"] = c.HttpOnly
+	if !c.Expires.IsZero() {
+		params["expires"] = c.Expires.Unix()
+	}
+	if policy := change.sameSite(); policy != "" {
+		params["sameSite"] = policy
+	}
+	var result struct{ Success bool }
+	if err := b.call(ctx, "Network.setCookie", params, &result); err != nil {
+		return err
+	}
+	if !result.Success {
+		return fmt.Errorf("browser refused session update")
+	}
+	return nil
+}

@@ -33,7 +33,7 @@ type CardOrder struct {
 	Fronts, Backs []CardImage
 }
 
-func parseFace(entries []cardEntry, quantity int, fill string) ([]CardImage, error) {
+func parseFace(face string, entries []cardEntry, quantity int, fill string) ([]CardImage, error) {
 	slots := make([]CardImage, quantity)
 	for _, card := range entries {
 		card.ID = strings.Trim(card.ID, " \t\r\n\"")
@@ -62,10 +62,10 @@ func parseFace(entries []cardEntry, quantity int, fill string) ([]CardImage, err
 		}
 	}
 	if len(missing) == quantity {
-		return nil, fmt.Errorf("no images")
+		return nil, fmt.Errorf("%s has no images!", face)
 	}
 	if len(missing) > 0 {
-		warning.Printf("Empty slots: %v", missing)
+		Info.Printf("Warning - the following slots are empty in your order for the %s face: %v", face, missing)
 	}
 	return slots, nil
 }
@@ -83,7 +83,7 @@ func ReadOrder(path string, site TargetSite) (CardOrder, error) {
 		return CardOrder{}, err
 	}
 	if err = xml.Unmarshal(data, &raw); err != nil {
-		return CardOrder{}, err
+		return CardOrder{}, fmt.Errorf("Your XML file contains a syntax error so it can't be processed. Press Enter to exit.")
 	}
 	o := CardOrder{Name: strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)), Details: raw.Details}
 	if o.Quantity < 1 || o.Quantity > 1_000_000 {
@@ -92,18 +92,21 @@ func ReadOrder(path string, site TargetSite) (CardOrder, error) {
 	if o.Stock == "" {
 		o.Stock = "(S30) Standard Smooth"
 	}
-	if site.Stocks[o.Stock] == "" || (o.Stock == "(P10) Plastic" && o.Foil) {
-		return o, fmt.Errorf("unsupported stock %q (foil %t) for %s", o.Stock, o.Foil, site.Name)
+	if site.Stocks[o.Stock] == "" {
+		return o, fmt.Errorf("Order cardstock %s not supported!", o.Stock)
 	}
-	o.Fronts, err = parseFace(raw.Fronts, o.Quantity, "")
+	if o.Stock == "(P10) Plastic" && o.Foil {
+		return o, fmt.Errorf("Order cardstock %s is not supported in foil!", o.Stock)
+	}
+	o.Fronts, err = parseFace("Front", raw.Fronts, o.Quantity, "")
 	if err != nil {
-		return o, fmt.Errorf("fronts: %w", err)
+		return o, err
 	}
-	o.Backs, err = parseFace(raw.Backs, o.Quantity, strings.Trim(raw.Cardback, " \t\r\n\""))
-	if err != nil {
-		return o, fmt.Errorf("backs: %w", err)
+	if raw.Cardback == "" {
+		Info.Println("Warning: Your order file did not contain a common cardback image.")
 	}
-	return o, nil
+	o.Backs, err = parseFace("Back", raw.Backs, o.Quantity, strings.Trim(raw.Cardback, " \t\r\n\""))
+	return o, err
 }
 
 func (o CardOrder) AppendTo(count int) (CardOrder, error) {
@@ -111,7 +114,7 @@ func (o CardOrder) AppendTo(count int) (CardOrder, error) {
 		return o, fmt.Errorf("cannot append to project of size %d", count)
 	}
 	if o.Quantity+count > ProjectMaxSize {
-		warning.Printf("Ignoring %d cards beyond project limit", o.Quantity+count-ProjectMaxSize)
+		warning.Printf("Cards beyond the project limit of %d will be ignored.", ProjectMaxSize)
 	}
 	n := min(o.Quantity, ProjectMaxSize-count)
 	o.Quantity = count + n
@@ -120,7 +123,7 @@ func (o CardOrder) AppendTo(count int) (CardOrder, error) {
 	return o, nil
 }
 
-func AggregateAndSplitOrders(orders []CardOrder, combine bool, sizes func(int) ([]int, error)) ([]CardOrder, error) {
+func AggregateAndSplitOrders(orders []CardOrder, combine bool, sizes func(Details) ([]int, error)) ([]CardOrder, error) {
 	var groups, projects []CardOrder
 	for _, order := range orders {
 		var group *CardOrder
@@ -150,7 +153,7 @@ func AggregateAndSplitOrders(orders []CardOrder, combine bool, sizes func(int) (
 			projects = append(projects, order)
 			continue
 		}
-		parts, err := sizes(order.Quantity)
+		parts, err := sizes(order.Details)
 		if err != nil {
 			return nil, err
 		}
@@ -181,4 +184,12 @@ func AggregateAndSplitOrders(orders []CardOrder, combine bool, sizes func(int) (
 		return a.Quantity < b.Quantity
 	})
 	return projects, nil
+}
+
+func (o CardOrder) Overview() string {
+	finish := "nonfoil"
+	if o.Foil {
+		finish = "foil"
+	}
+	return fmt.Sprintf("Total of %d cards. %s cardstock (%s).", o.Quantity, o.Stock, finish)
 }

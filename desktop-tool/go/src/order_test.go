@@ -35,7 +35,7 @@ func TestCombineSplitAppend(t *testing.T) {
 	for i := range orders {
 		orders[i] = o
 	}
-	parts, err := AggregateAndSplitOrders(orders, true, func(total int) ([]int, error) { return []int{610, 5}, nil })
+	parts, err := AggregateAndSplitOrders(orders, true, func(total Details) ([]int, error) { return []int{610, 5}, nil })
 	if err != nil {
 		t.Fatal(err)
 	}
