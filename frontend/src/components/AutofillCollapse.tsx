@@ -15,6 +15,40 @@ interface AutofillCollapseProps {
   pad?: number;
 }
 
+export function AutofillCollapseHeader({
+  expanded,
+  onClick,
+  title,
+  subtitle,
+  zIndex = 0,
+  sticky = false,
+}: Omit<AutofillCollapseProps, "children" | "pad">) {
+  return (
+    <Card.Header
+      className={`border-light${sticky ? " sticky-top" : ""}`}
+      onClick={onClick}
+      style={{
+        backgroundColor: "#4E5D6B",
+        zIndex: zIndex + 1,
+        cursor: "pointer",
+      }}
+    >
+      <Stack direction="horizontal" gap={2} className="d-flex px-0">
+        {title}
+        {subtitle && (
+          <h6 className="text-primary prevent-select">{subtitle}</h6>
+        )}
+        <button className="ms-auto bg-transparent border-0">
+          <h5
+            className={`bi bi-chevron-left rotate-${expanded ? "" : "neg"}90`}
+            style={{ transition: "all 0.25s 0s", color: "white" }}
+          />
+        </button>
+      </Stack>
+    </Card.Header>
+  );
+}
+
 /**
  * bit of a shitty component name sorry
  * @param children Children to render in the body of this collapsible man
@@ -39,30 +73,14 @@ export function AutofillCollapse({
   return (
     <>
       <Card style={{ position: "relative", zIndex }}>
-        <Card.Header
-          className={`border-light${sticky ? " sticky-top" : ""}`}
+        <AutofillCollapseHeader
+          expanded={expanded}
           onClick={onClick}
-          style={{
-            backgroundColor: "#4E5D6B",
-            zIndex: zIndex + 1,
-            cursor: "pointer",
-          }}
-        >
-          <Stack direction="horizontal" gap={2} className="d-flex px-0">
-            {title}
-            {subtitle && (
-              <h6 className="text-primary prevent-select">{subtitle}</h6>
-            )}
-            <button className="ms-auto bg-transparent border-0">
-              <h5
-                className={`bi bi-chevron-left rotate-${
-                  expanded ? "" : "neg"
-                }90`}
-                style={{ transition: "all 0.25s 0s", color: "white" }}
-              />
-            </button>
-          </Stack>
-        </Card.Header>
+          title={title}
+          subtitle={subtitle}
+          zIndex={zIndex}
+          sticky={sticky}
+        />
         <Card.Body className={`p-0 m-0`}>
           <Collapse in={expanded}>
             {/* https://react-bootstrap.netlify.app/docs/utilities/transitions/#collapse */}

@@ -75,9 +75,11 @@ export async function expectCardSlotToExist(page: Page, slot: number) {
   await expect(page.getByTestId(`front-slot${slot - 1}`)).toContainText(
     `Slot ${slot}`
   );
+  await toggleFace(page);
   await expect(page.getByTestId(`back-slot${slot - 1}`)).toContainText(
     `Slot ${slot}`
   );
+  await toggleFace(page);
 }
 
 export async function expectCardSlotToNotExist(page: Page, slot: number) {
@@ -124,9 +126,15 @@ export const expectCardGridSlotState = async (
   selectedImage?: number,
   totalImages?: number
 ) => {
+  const otherFace = face === "front" ? "back" : "front";
+  const switchFaces = await page
+    .getByTestId(`${otherFace}-slot${slot - 1}`)
+    .isVisible();
+  if (switchFaces) await toggleFace(page);
   const testId = `${face}-slot${slot - 1}`;
   await expect(page.getByTestId(testId)).toContainText(`Slot ${slot}`);
   await expectCardSlotState(page, testId, cardName, selectedImage, totalImages);
+  if (switchFaces) await toggleFace(page);
 };
 
 type CardSlotAssertion = {
@@ -141,10 +149,7 @@ export const getToggleFaceButton = async (page: Page) =>
 
 export const toggleFace = async (page: Page) => {
   const btn = await getToggleFaceButton(page);
-  // it seems like sometimes the import XML modal doesn't dismiss properly
-  // so to avoid the modal intercepting click events, just force the click
-  // yes this is hacky. you're more than welcome to try fixing this.
-  await btn.click({ force: true });
+  await btn.click();
 };
 
 export const expectCardGridSlotStates = async (
@@ -177,7 +182,7 @@ export const openImportCSVModal = async (page: Page) => {
 export const importCSV = async (page: Page, fileContents: string) => {
   await openImportCSVModal(page);
   const fileInput = page
-    .getByLabel("import-csv")
+    .getByTestId("import-csv")
     .locator('input[type="file"]')
     .first();
 
@@ -301,11 +306,10 @@ export const selectSlot = async (
   } else {
     await element.click();
   }
+  await expect(element).toHaveClass(/bi-check-square/);
   if (face === "back") {
     await toggleFace(page);
   }
-
-  await expect(element).toHaveClass(/bi-check-square/);
 };
 
 export const deselectSlot = async (

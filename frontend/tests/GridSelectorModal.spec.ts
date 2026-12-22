@@ -1,7 +1,15 @@
 import { expect } from "@playwright/test";
+import { http, HttpResponse } from "msw";
 
-import { sourceDocument1, sourceDocument2 } from "@/common/test-constants";
-import { cardDocument1, cardDocument2 } from "@/common/test-constants";
+import { Card } from "@/common/constants";
+import { computeSearchQueryHashKey } from "@/common/processing";
+import {
+  cardDocument1,
+  cardDocument2,
+  localBackendURL,
+  sourceDocument1,
+  sourceDocument2,
+} from "@/common/test-constants";
 import {
   cardDocumentsThreeResults,
   cardDocumentsTwoSources,
@@ -41,7 +49,99 @@ const threeCardSetup = {
 // Tests
 // ---------------------------------------------------------------------------
 
+test("both grids follow CSS column widths without a window resize", async ({
+  page,
+  network,
+}) => {
+  network.use(...threeCardSetup.handlers());
+  await loadPageWithDefaultBackend(page);
+  await importText(page, "6x my search query");
+  const editorRow = page.locator(".card-slot-row").first();
+  const modal = await openCardSlotGridSelector(page, 1, "front", 1, 3);
+  const resultRow = modal.locator(".card-result-row").first();
+
+  for (const columns of [2, 3]) {
+    await page.addStyleTag({
+      content: `
+        [data-testid="left-panel"] .row[class*="row-cols-"] > *,
+        [data-testid="grid-selector-results"] .row[class*="row-cols-"] > * {
+          width: ${100 / columns}%;
+        }
+      `,
+    });
+    await expect(editorRow.locator(":scope > *")).toHaveCount(columns);
+    await expect(resultRow.locator(":scope > *")).toHaveCount(columns);
+  }
+});
+
 test.describe("GridSelectorModal – FacetBy / grouping", () => {
+  test("large result sets unmount distant rows and keep the active source heading", async ({
+    page,
+    network,
+  }) => {
+    const identifiers = Array.from(
+      { length: 500 },
+      (_, index) => `version-${index}`
+    );
+    const query = "my search query";
+    const key = computeSearchQueryHashKey({ query, cardType: Card });
+    network.use(
+      http.post(`${localBackendURL}/3/editorSearch`, () =>
+        HttpResponse.json({ results: { [key]: identifiers } })
+      ),
+      http.post(`${localBackendURL}/2/cards`, () =>
+        HttpResponse.json({
+          results: Object.fromEntries(
+            identifiers.map((identifier, index) => [
+              identifier,
+              { ...cardDocument1, identifier, name: `Version ${index + 1}` },
+            ])
+          ),
+        })
+      ),
+      sourceDocumentsOneResult,
+      ...defaultHandlers
+    );
+    await loadPageWithDefaultBackend(page);
+    await importText(page, query);
+    const modal = await openCardSlotGridSelector(page, 1, "front", 1, 500);
+    const results = modal.getByTestId("grid-selector-results");
+    await modal.getByText("Compressed").click();
+    const first = results.getByText("Option 1", { exact: true });
+    const last = results.getByText("Option 500", { exact: true });
+    await expect(first).toBeInViewport();
+    await expect(last).not.toBeAttached();
+    await results.evaluate((node) => {
+      node.scrollTop = node.scrollHeight;
+    });
+    await expect(last).toBeInViewport();
+    await expect(first).not.toBeAttached();
+
+    await selectDropdownOption(
+      modal.locator(".react-dropdown-tree-select").first(),
+      "Source"
+    );
+    const heading = results.getByRole("heading", {
+      name: sourceDocument1.name,
+      exact: true,
+    });
+    await expect(heading).toBeVisible();
+    await results.evaluate((node) => {
+      node.scrollTop = node.scrollHeight / 2;
+    });
+    await expect(last).not.toBeAttached();
+    await expect(heading).toBeInViewport();
+    await heading.click();
+    await expect(results.locator(".mpccard")).toHaveCount(0);
+    await heading.click();
+    await expect(first).toBeInViewport();
+    await results.evaluate((node) => {
+      node.scrollTop = node.scrollHeight;
+    });
+    await last.click();
+    await expectCardGridSlotState(page, 1, "front", "Version 500", 500, 500);
+  });
+
   test("switching to 'Source' grouping shows source headings", async ({
     page,
     network,
@@ -398,6 +498,48 @@ test.describe("GridSelectorModal – no-results state", () => {
       gridSelector.getByText("Your filters didn't match any results.")
     ).toBeVisible();
   });
+});
+
+test("sorting and filtering work with local and server cards together", async ({
+  page,
+  network,
+}) => {
+  network.use(...threeCardSetup.handlers());
+  await loadPageWithDefaultBackend(page);
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const folder = await root.getDirectoryHandle("Artwork", { create: true });
+    const file = await folder.getFileHandle("my search query.png", {
+      create: true,
+    });
+    const canvas = new OffscreenCanvas(800, 1110);
+    canvas.getContext("2d");
+    const writer = await file.createWritable();
+    await writer.write(await canvas.convertToBlob());
+    await writer.close();
+    Object.assign(window, { showDirectoryPicker: async () => folder });
+  });
+
+  await page.getByLabel("configure-server-btn").click();
+  const sources = page.getByTestId("backend-offcanvas");
+  await sources.getByRole("button", { name: "Choose Folder" }).click();
+  await expect(sources).toContainText("1 images indexed");
+  await sources.getByRole("button", { name: "Close" }).click();
+
+  await importText(page, "my search query");
+  const modal = await openCardSlotGridSelector(page, 1, "front", 1, 4);
+  const results = modal.getByTestId("grid-selector-results");
+  await modal.getByText("Compressed").click();
+  const firstCard = results.locator(".mpccard").first();
+  await expect(firstCard).toContainText("Artwork");
+  await selectDropdownOption(
+    modal.locator(".react-dropdown-tree-select").nth(1),
+    "Date Created (Oldest-Newest)"
+  );
+  await expect(firstCard).toContainText("1200 DPI");
+  await modal.getByRole("slider").nth(1).fill("600");
+  await expect(results.locator(".mpccard")).toHaveCount(1);
+  await expect(firstCard).toContainText("Artwork");
 });
 
 test.describe("GridSelectorModal – source filter", () => {

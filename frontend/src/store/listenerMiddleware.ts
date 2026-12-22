@@ -31,14 +31,18 @@ import {
   setFavoriteRender,
   toggleFavoriteRender,
 } from "@/store/slices/favoritesSlice";
-import { recordInvalidIdentifier } from "@/store/slices/invalidIdentifiersSlice";
+import {
+  InvalidIdentifier,
+  recordInvalidIdentifiers,
+} from "@/store/slices/invalidIdentifiersSlice";
 import {
   addMembers,
+  applySearchSelections,
   bulkRemovePrintingFilter,
   selectProjectCardback,
   setQueries,
   setSelectedCardback,
-  setSelectedImages,
+  SlotImageUpdate,
 } from "@/store/slices/projectSlice";
 import {
   clearSearchResults,
@@ -147,8 +151,9 @@ startAppListening({
 startAppListening({
   predicate: (action, currentState, previousState) => {
     return (
+      currentState.searchSettings !== previousState.searchSettings &&
       JSON.stringify(currentState.searchSettings) !==
-      JSON.stringify(previousState.searchSettings)
+        JSON.stringify(previousState.searchSettings)
     );
   },
   /**
@@ -237,7 +242,8 @@ startAppListening({
     const favoriteIdentifiersSet = selectFavoriteIdentifiersSet(state);
 
     const { slots }: { slots: Array<[Faces, number]> } = action.payload;
-    for (const [_, [face, slot]] of slots.entries()) {
+    const updates: SlotImageUpdate[] = [];
+    for (const [face, slot] of slots) {
       const searchQuery = state.project.members[slot][face]?.query;
       const searchResultsForQueryOrDefault =
         selectSearchResultsForQueryOrDefault(
@@ -256,14 +262,10 @@ startAppListening({
             )
           : undefined;
       if (newSelectedImage != null) {
-        dispatch(
-          setSelectedImages({
-            slots: [[face, slot]],
-            selectedImage: newSelectedImage,
-          })
-        );
+        updates.push({ face, slot, selectedImage: newSelectedImage });
       }
     }
+    if (updates.length) dispatch(applySearchSelections(updates));
   },
 });
 
@@ -277,6 +279,8 @@ startAppListening({
     const state = getState();
     const projectCardback = selectProjectCardback(state);
     const favoriteIdentifiersSet = selectFavoriteIdentifiersSet(state);
+    const updates: SlotImageUpdate[] = [];
+    const invalid: InvalidIdentifier[] = [];
     for (const [slot, slotProjectMember] of state.project.members.entries()) {
       for (const face of [Front, Back]) {
         const projectMember = slotProjectMember[face];
@@ -300,14 +304,12 @@ startAppListening({
               !searchResultsForQueryOrDefault.includes(mutatedSelectedImage)
             ) {
               if (searchResultsForQueryOrDefault.length > 0) {
-                dispatch(
-                  recordInvalidIdentifier({
-                    slot,
-                    face,
-                    searchQuery,
-                    identifier: mutatedSelectedImage,
-                  })
-                );
+                invalid.push({
+                  slot,
+                  face,
+                  searchQuery,
+                  identifier: mutatedSelectedImage,
+                });
               }
               mutatedSelectedImage = undefined;
             }
@@ -327,16 +329,15 @@ startAppListening({
               }
             }
 
-            dispatch(
-              setSelectedImages({
-                slots: [[face, slot]],
-                selectedImage: mutatedSelectedImage,
-              })
-            );
+            if (mutatedSelectedImage !== projectMember.selectedImage) {
+              updates.push({ face, slot, selectedImage: mutatedSelectedImage });
+            }
           }
         }
       }
     }
+    if (invalid.length) dispatch(recordInvalidIdentifiers(invalid));
+    if (updates.length) dispatch(applySearchSelections(updates));
   },
 });
 

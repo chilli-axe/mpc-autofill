@@ -1,7 +1,7 @@
 import { Remote, wrap } from "comlink";
 import { DispatchWithoutAction } from "react";
 
-import { Printing, QueryTags } from "@/common/constants";
+import { QueryTags } from "@/common/constants";
 import {
   SearchQuery,
   SearchSettings,
@@ -194,23 +194,11 @@ export class ClientSearchService {
 
   // search stuff below
 
-  public async filterGridSelectorIdentifiers(
-    cards: Array<CardDocument>,
-    searchSettings: SearchSettings,
-    sortBy: SortBy | undefined,
-    artists: Array<string>,
-    printings: Array<Printing>
-  ): Promise<Array<string>> {
+  public async createGridSelectorIndex(cards: Array<CardDocument>) {
     if (this.worker === undefined) {
       throw new Error("clientSearchService was not initialised!");
     }
-    return this.worker.filterGridSelectorIdentifiers(
-      cards,
-      searchSettings,
-      sortBy,
-      artists,
-      printings
-    );
+    return this.worker.createGridSelectorIndex(cards);
   }
 
   public async retrieveCardIdentifiers(

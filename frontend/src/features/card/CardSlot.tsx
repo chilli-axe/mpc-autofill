@@ -19,6 +19,7 @@ import {
   SearchQuery,
   useAppDispatch,
   useAppSelector,
+  useAppStore,
 } from "@/common/types";
 import { wrapIndex } from "@/common/utils";
 import { RightPaddedIcon } from "@/components/icon";
@@ -42,7 +43,7 @@ import { selectSearchResultsForQueryOrDefault } from "@/store/slices/searchResul
 
 interface CardSlotProps {
   id: string;
-  searchQuery: SearchQuery | undefined;
+  translate?: string;
   face: Faces;
   slot: number;
 }
@@ -93,11 +94,10 @@ export const MemoizedCardSlotGridSelector = memo(CardSlotGridSelector);
 //# endregion
 
 const CardGridContextMenu = ({
-  id,
   searchQuery,
   face,
   slot,
-}: CardSlotProps) => {
+}: Pick<CardSlotProps, "face" | "slot"> & { searchQuery?: SearchQuery }) => {
   const dispatch = useAppDispatch();
   const handleShowChangeSelectedImageQueriesModal = () => {
     dispatch(
@@ -143,11 +143,19 @@ const CardGridContextMenu = ({
 
 //# region card slot
 
-export function CardSlot({ id, searchQuery, face, slot }: CardSlotProps) {
-  //# region queries and hooks
-
+export function CardSlot({ id, face, slot, translate }: CardSlotProps) {
+  const { ref, handleRef, isDragging } = useSortable({
+    id,
+    index: slot,
+  });
+  const [showGridSelector, setShowGridSelector] = useState(false);
   const dispatch = useAppDispatch();
-  const { ref, handleRef, isDragging } = useSortable({ id, index: slot });
+  const store = useAppStore();
+  const projectMember = useAppSelector((state) =>
+    selectProjectMember(state, face, slot)
+  );
+  const searchQuery = projectMember?.query;
+  const selectedImage = projectMember?.selectedImage;
   const searchResultsForQueryOrDefault = useAppSelector((state) =>
     selectSearchResultsForQueryOrDefault(
       state,
@@ -158,29 +166,6 @@ export function CardSlot({ id, searchQuery, face, slot }: CardSlotProps) {
       face
     )
   );
-  const projectMember = useAppSelector((state) =>
-    selectProjectMember(state, face, slot)
-  );
-  const selectedImage = projectMember?.selectedImage;
-  const selectedSlots = useAppSelector(selectSelectedSlots);
-  const selectedQuery = useAppSelector((state) =>
-    selectAllSelectedProjectMembersHaveTheSameQuery(state, selectedSlots)
-  );
-  const modifySelectedSlots =
-    selectedSlots.length > 1 &&
-    projectMember?.selected &&
-    areSearchQueriesEqual(selectedQuery, searchQuery);
-  const slotsToModify: Array<[Faces, number]> = modifySelectedSlots
-    ? selectedSlots
-    : [[face, slot]];
-
-  //# endregion
-
-  //# region state
-
-  const [showGridSelector, setShowGridSelector] = useState<boolean>(false);
-
-  //# endregion
 
   //# region callbacks
 
@@ -219,9 +204,18 @@ export function CardSlot({ id, searchQuery, face, slot }: CardSlotProps) {
   };
 
   const setSelectedImageFromIdentifier = (selectedImage: string) => {
+    const state = store.getState();
+    const slots = selectSelectedSlots(state);
+    const changeSelection =
+      projectMember?.selected &&
+      slots.length > 1 &&
+      areSearchQueriesEqual(
+        selectAllSelectedProjectMembersHaveTheSameQuery(state, slots),
+        searchQuery
+      );
     dispatch(
       setSelectedImages({
-        slots: slotsToModify,
+        slots: changeSelection ? slots : [[face, slot]],
         selectedImage,
         deselect: true,
       })
@@ -258,20 +252,13 @@ export function CardSlot({ id, searchQuery, face, slot }: CardSlotProps) {
         aria-label={`select-${face}${slot}`}
       >
         <i
-          className={`bi bi${
-            projectMember?.selected ?? false ? "-check" : ""
-          }-square`}
+          className={`bi bi${projectMember?.selected ? "-check" : ""}-square`}
           aria-label={`${face}${slot}-${
-            projectMember?.selected ?? false ? "" : "un"
+            projectMember?.selected ? "" : "un"
           }checked`}
         ></i>
       </button>
-      <CardGridContextMenu
-        id={id}
-        searchQuery={searchQuery}
-        face={face}
-        slot={slot}
-      />
+      <CardGridContextMenu searchQuery={searchQuery} face={face} slot={slot} />
     </>
   );
   const cardFooter = (
@@ -292,21 +279,23 @@ export function CardSlot({ id, searchQuery, face, slot }: CardSlotProps) {
       data-testid={`${face}-slot${slot}`}
       style={{ opacity: isDragging ? 0.7 : undefined }}
     >
-      <MemoizedEditorCard
-        imageIdentifier={selectedImage}
-        previousImageIdentifier={previousImage}
-        nextImageIdentifier={nextImage}
-        cardHeaderTitle={cardHeaderTitle}
-        cardFooter={cardFooter}
-        cardHeaderButtons={cardHeaderButtons}
-        handleRef={handleRef}
-        searchQuery={searchQuery}
-        nameOnClick={handleShowChangeSelectedImageQueriesModal}
-        noResultsFound={
-          searchResultsForQueryOrDefault != null &&
-          searchResultsForQueryOrDefault.length === 0
-        }
-      />
+      <div className="card-slot-preview" style={{ translate }}>
+        <MemoizedEditorCard
+          imageIdentifier={selectedImage}
+          previousImageIdentifier={previousImage}
+          nextImageIdentifier={nextImage}
+          cardHeaderTitle={cardHeaderTitle}
+          cardFooter={cardFooter}
+          cardHeaderButtons={cardHeaderButtons}
+          handleRef={handleRef}
+          searchQuery={searchQuery}
+          nameOnClick={handleShowChangeSelectedImageQueriesModal}
+          noResultsFound={
+            searchResultsForQueryOrDefault != null &&
+            searchResultsForQueryOrDefault.length === 0
+          }
+        />
+      </div>
 
       {searchResultsForQuery.length > 1 && showGridSelector && (
         <MemoizedCardSlotGridSelector

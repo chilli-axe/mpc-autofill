@@ -80,16 +80,10 @@ const fetchCardDocuments = createAppAsyncThunk(
     const state = getState() as RootState;
 
     const allIdentifiers = selectUniqueCardIdentifiers(state);
-    const identifiersWithKnownData = new Set(
-      Object.keys(state.cardDocuments.cardDocuments)
+    const identifiersToSearch = Array.from(allIdentifiers).filter(
+      (id) => state.cardDocuments.cardDocuments[id] == null
     );
-    const identifiersToSearch = Array.from(
-      new Set(
-        Array.from(allIdentifiers).filter(
-          (item) => !identifiersWithKnownData.has(item)
-        )
-      )
-    );
+    if (identifiersToSearch.length === 0) return {};
 
     const backendURL = state.backend.url;
     const localResultsPromise: Promise<CardDocuments> =
@@ -146,7 +140,7 @@ export const cardDocumentsSlice = createAppSlice({
       })
       .addCase(fetchCardDocuments.fulfilled, (state, action) => {
         state.status = "succeeded";
-        state.cardDocuments = { ...state.cardDocuments, ...action.payload };
+        Object.assign(state.cardDocuments, action.payload);
       })
       .addCase(fetchCardDocuments.rejected, (state, action) => {
         state.status = "failed";
@@ -175,12 +169,14 @@ export const selectCardDocumentByIdentifier = createSelector(
 );
 
 export const selectCardDocumentsByIdentifiers = createSelector(
-  (state: RootState, identifiers: Array<string>) => identifiers,
-  (state: RootState, identifiers: Array<string>) =>
-    state.cardDocuments.cardDocuments,
+  (state: RootState, identifiers: Array<string> | Set<string>) => identifiers,
+  (state: RootState) => state.cardDocuments.cardDocuments,
   (identifiers, cardDocuments) =>
     Object.fromEntries(
-      identifiers.map((identifier) => [identifier, cardDocuments[identifier]])
+      Array.from(identifiers, (identifier) => [
+        identifier,
+        cardDocuments[identifier],
+      ])
     )
 );
 
@@ -209,9 +205,7 @@ export const selectCardSizesByIdentifier = createSelector(
 export function useCardDocumentsByIdentifier(): {
   [identifier: string]: CardDocument;
 } {
-  const identifiers = Array.from(
-    useAppSelector(selectProjectMemberIdentifiers)
-  );
+  const identifiers = useAppSelector(selectProjectMemberIdentifiers);
   return useAppSelector((state) =>
     selectCardDocumentsByIdentifiers(state, identifiers)
   );

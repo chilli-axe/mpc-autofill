@@ -22,7 +22,7 @@ import { Spinner } from "@/components/Spinner";
 import { useGetDFCPairsQuery, useGetImportSitesQuery } from "@/store/api";
 import { api } from "@/store/api";
 import { useProjectName } from "@/store/slices/backendSlice";
-import { addMembers, selectProjectSize } from "@/store/slices/projectSlice";
+import { addMembers } from "@/store/slices/projectSlice";
 import { selectFuzzySearch } from "@/store/slices/searchSettingsSlice";
 import { setNotification } from "@/store/slices/toastsSlice";
 
@@ -38,7 +38,6 @@ export function ImportURL({ onImportComplete, inputRef }: ImportURLProps) {
   const [triggerFn] = api.endpoints.queryImportSite.useLazyQuery();
   const projectName = useProjectName();
   const fuzzySearch = useAppSelector(selectFuzzySearch);
-  const projectSize = useAppSelector(selectProjectSize);
 
   const [urlValue, setUrlValue] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
@@ -60,10 +59,7 @@ export function ImportURL({ onImportComplete, inputRef }: ImportURLProps) {
           );
           dispatch(
             addMembers({
-              members: convertLinesIntoSlotProjectMembers(
-                processedLines,
-                projectSize
-              ),
+              members: convertLinesIntoSlotProjectMembers(processedLines),
             })
           );
           setUrlValue("");
@@ -88,7 +84,6 @@ export function ImportURL({ onImportComplete, inputRef }: ImportURLProps) {
       dispatch,
       urlValue,
       dfcPairsQuery.data,
-      projectSize,
       triggerFn,
       fuzzySearch,
       onImportComplete,

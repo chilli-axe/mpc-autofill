@@ -101,6 +101,7 @@ export const fetchSearchResults = createAppAsyncThunk(
 
     const searchSettings = selectSearchSettings(state);
     const queriesToSearch = selectQueriesWithoutSearchResults(state); // TODO: is there an edge case here when a local directory is added?
+    if (queriesToSearch.length === 0) return {};
     return doSearch(
       state,
       queriesToSearch,
@@ -153,7 +154,7 @@ export const searchResultsSlice = createAppSlice({
       })
       .addCase(fetchSearchResults.fulfilled, (state, action) => {
         state.status = "succeeded";
-        state.searchResults = { ...state.searchResults, ...action.payload };
+        Object.assign(state.searchResults, action.payload);
       })
       .addCase(fetchSearchResults.rejected, (state, action) => {
         state.status = "failed";

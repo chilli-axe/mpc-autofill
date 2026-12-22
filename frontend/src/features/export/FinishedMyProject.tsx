@@ -317,7 +317,7 @@ export function FinishedMyProject({ isVisible }: { isVisible: boolean }) {
           <Tab.Pane eventKey="mpc">
             <MakePlayingCardsInstructions />
           </Tab.Pane>
-          <Tab.Pane eventKey="pdf">
+          <Tab.Pane eventKey="pdf" mountOnEnter>
             <PDFGenerator
               heightDelta={
                 NavPillButtonHeight + NavUnderlineButtonHeight + NavbarHeight

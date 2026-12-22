@@ -1,5 +1,5 @@
 import { create, getByID, insertMultiple, search } from "@orama/orama";
-import { expose } from "comlink";
+import { expose, proxy } from "comlink";
 
 import { Printing, Unknown } from "@/common/constants";
 import { computeSearchQueryHashKey, toSearchable } from "@/common/processing";
@@ -286,13 +286,7 @@ export class ClientSearchService {
     );
   }
 
-  public async filterGridSelectorIdentifiers(
-    cards: Array<CardDocument>,
-    searchSettings: SearchSettings,
-    sortBy: SortBy | undefined,
-    artists: Array<string>,
-    printings: Array<Printing>
-  ): Promise<Array<string>> {
+  public async createGridSelectorIndex(cards: Array<CardDocument>) {
     const oramaDb = await create({
       schema: OramaSchema,
       sort: {
@@ -311,8 +305,15 @@ export class ClientSearchService {
     });
     await insertMultiple(
       oramaDb,
-      cards.map(
-        (card): OramaCardDocument => ({
+      cards.map((card): OramaCardDocument => {
+        if (card.sourceId === -1) {
+          const indexedCard = this.getByID(card.identifier);
+          if (indexedCard) return indexedCard;
+        }
+
+        const lastModified = parseDjangoDate(card.dateModified);
+        const created = parseDjangoDate(card.dateCreated);
+        return {
           id: card.identifier,
           cardType: card.cardType,
           name: card.name,
@@ -325,10 +326,10 @@ export class ClientSearchService {
           size: card.size,
           language: card.language,
           tags: card.tags,
-          lastModified: parseDjangoDate(card.dateModified),
-          lastModifiedNumber: parseDjangoDate(card.dateModified).valueOf(),
-          created: parseDjangoDate(card.dateCreated),
-          createdNumber: parseDjangoDate(card.dateCreated).valueOf(),
+          lastModified,
+          lastModifiedNumber: lastModified.valueOf(),
+          created,
+          createdNumber: created.valueOf(),
           params: {
             identifier: card.identifier,
             sourceType: SourceType.GoogleDrive,
@@ -337,31 +338,38 @@ export class ClientSearchService {
           expansionCode: card.canonicalCard?.expansionCode ?? Unknown,
           collectorNumber: card.canonicalCard?.collectorNumber ?? Unknown,
           artist: card.canonicalArtist?.name ?? Unknown,
-        })
-      )
+        };
+      })
     );
     const oramaIndex: OramaIndex = { oramaDb, size: cards.length };
 
-    const results = this.searchOramaIndex(
-      oramaIndex,
-      searchSettings,
-      undefined,
-      [],
-      sortBy,
-      undefined,
-      undefined,
-      printings,
-      artists
-    );
-    if (sortBy !== undefined) {
-      return results?.hits.map((hit) => hit.id) ?? [];
-    } else {
-      // honour the ordering of `cards`
-      const resultsSet = new Set(results?.hits.map((hit) => hit.id));
-      return cards
-        .map((card) => card.identifier)
-        .filter((identifier) => resultsSet.has(identifier));
-    }
+    const identifiers = cards.map((card) => card.identifier);
+
+    return proxy({
+      filter: (
+        searchSettings: SearchSettings,
+        sortBy: SortBy | undefined,
+        artists: Array<string>,
+        printings: Array<Printing>
+      ) => {
+        const results = this.searchOramaIndex(
+          oramaIndex,
+          searchSettings,
+          undefined,
+          [],
+          sortBy,
+          oramaIndex.size,
+          undefined,
+          printings,
+          artists
+        );
+        const matches = results?.hits.map((hit) => hit.id) ?? [];
+        if (sortBy !== undefined) return matches;
+
+        const matchedIds = new Set(matches);
+        return identifiers.filter((id) => matchedIds.has(id));
+      },
+    });
   }
 
   public retrieveCardIdentifiers(

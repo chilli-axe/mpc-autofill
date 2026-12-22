@@ -5,7 +5,6 @@ import Form from "react-bootstrap/Form";
 import Row from "react-bootstrap/Row";
 
 import {
-  ProjectMaxSize,
   ReversedCardTypePrefixes,
   SelectedImageSeparator,
 } from "@/common/constants";
@@ -16,7 +15,7 @@ import {
 import { CardDocument, useAppDispatch, useAppSelector } from "@/common/types";
 import { RightPaddedIcon } from "@/components/icon";
 import { useGetDFCPairsQuery } from "@/store/api";
-import { addMembers, selectProjectSize } from "@/store/slices/projectSlice";
+import { addMembers } from "@/store/slices/projectSlice";
 import { selectFuzzySearch } from "@/store/slices/searchSettingsSlice";
 import { setNotification } from "@/store/slices/toastsSlice";
 
@@ -29,9 +28,6 @@ export function AddCardToProjectForm({
   const dfcPairsQuery = useGetDFCPairsQuery();
   const fuzzySearch = useAppSelector(selectFuzzySearch);
 
-  const projectSize = useAppSelector(selectProjectSize);
-  const maxQuantity = ProjectMaxSize - projectSize;
-  const atMaxCapacity = maxQuantity === 0;
   const [quantity, setQuantity] = useState<number>(1);
   const handleAddToProject = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); // to prevent reloading the page
@@ -42,7 +38,7 @@ export function AddCardToProjectForm({
 
     dispatch(
       addMembers({
-        members: convertLinesIntoSlotProjectMembers([line], projectSize),
+        members: convertLinesIntoSlotProjectMembers([line]),
       })
     );
     dispatch(
@@ -69,9 +65,7 @@ export function AddCardToProjectForm({
             pattern="[0-9]*"
             placeholder="1"
             min={1}
-            max={maxQuantity}
-            value={atMaxCapacity ? 0 : quantity}
-            disabled={atMaxCapacity}
+            value={quantity}
             alt="Quantity of card to add to project"
             onChange={(event) => {
               if (event.target.value) {
@@ -82,7 +76,7 @@ export function AddCardToProjectForm({
         </Col>
         <Col lg={10} md={9}>
           <div className="d-grid gap-0">
-            <Button variant="success" type="submit" disabled={atMaxCapacity}>
+            <Button variant="success" type="submit">
               <RightPaddedIcon bootstrapIconName="plus-circle" /> Add to Project
             </Button>
           </div>

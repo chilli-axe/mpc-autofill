@@ -1,4 +1,7 @@
+import { releaseProxy } from "comlink";
 import { useEffect, useState } from "react";
+
+import { CardDocument } from "@/common/types";
 
 import { useClientSearchContext } from "./clientSearchContext";
 
@@ -47,3 +50,32 @@ export const useGoogleDriveIndexSize = (): number | undefined => {
   }, [clientSearchService, forceUpdateValue]);
   return googleDriveIndexSize;
 };
+
+export function useGridSelectorIndex(cards: Array<CardDocument> | undefined) {
+  const { clientSearchService } = useClientSearchContext();
+  type Index = Awaited<
+    ReturnType<typeof clientSearchService.createGridSelectorIndex>
+  >;
+  const [ready, setReady] = useState<{
+    cards: Array<CardDocument>;
+    index: Index | null;
+  }>();
+
+  useEffect(() => {
+    if (!cards) return;
+    let disposed = false;
+    const pending = clientSearchService
+      .createGridSelectorIndex(cards)
+      .catch(() => null);
+    pending.then((index) => {
+      if (!disposed) setReady({ cards, index });
+    });
+    return () => {
+      disposed = true;
+      setReady(undefined);
+      pending.then((index) => index?.[releaseProxy]());
+    };
+  }, [clientSearchService, cards]);
+
+  return ready && ready.cards === cards ? ready.index : undefined;
+}

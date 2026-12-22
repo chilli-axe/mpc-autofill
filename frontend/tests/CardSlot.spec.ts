@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, Page } from "@playwright/test";
 
 import { FaceSeparator, SelectedImageSeparator } from "@/common/constants";
 import {
@@ -29,9 +29,111 @@ import {
   importText,
   loadPageWithDefaultBackend,
   selectSlot,
+  toggleFace,
 } from "./test-utils";
 
+async function scrollToSlot(page: Page, slot: number) {
+  const panel = page.getByTestId("left-panel");
+  const top = await panel
+    .locator(".card-slot-row")
+    .first()
+    .evaluate((row, slot) => {
+      const index = Math.floor(slot / row.childElementCount);
+      return index * row.getBoundingClientRect().height;
+    }, slot);
+  await panel.evaluate((element, top) => {
+    element.scrollTop = top;
+  }, top);
+}
+
 test.describe("CardSlot", () => {
+  test("paging a selection includes cards outside the viewport", async ({
+    page,
+    network,
+  }) => {
+    network.use(
+      cardDocumentsThreeResults,
+      sourceDocumentsOneResult,
+      searchResultsThreeResults,
+      ...defaultHandlers
+    );
+    await loadPageWithDefaultBackend(page);
+    await importText(page, "30x my search query");
+    await expectCardGridSlotState(page, 1, "front", cardDocument1.name, 1, 3);
+    await selectSlot(page, 1, "front");
+    await selectSlot(page, 1, "front", "double");
+    await page.getByTestId("front-slot0").getByText("❯").click();
+    await scrollToSlot(page, 29);
+    await expectCardGridSlotState(page, 30, "front", cardDocument2.name, 2, 3);
+    await expect(page.getByLabel("front29-unchecked")).toBeVisible();
+  });
+
+  test("switching faces keeps the same slot in view after scrolling", async ({
+    page,
+    network,
+  }) => {
+    network.use(
+      cardDocumentsThreeResults,
+      sourceDocumentsOneResult,
+      searchResultsThreeResults,
+      ...defaultHandlers
+    );
+    await loadPageWithDefaultBackend(page);
+    await importText(page, "100x my search query");
+
+    await expectCardGridSlotState(page, 1, "front", cardDocument1.name, 1, 3);
+    await expect(page.getByTestId("front-slot50")).not.toBeAttached();
+    await scrollToSlot(page, 50);
+    await expect(page.getByTestId("front-slot0")).not.toBeAttached();
+
+    const front = page.getByTestId("front-slot50");
+    const back = page.getByTestId("back-slot50");
+    await expect(front.locator(".card-select")).toBeInViewport();
+    const top = await front.evaluate(
+      (element) => element.getBoundingClientRect().top
+    );
+    for (const card of [back, front, back]) {
+      await toggleFace(page);
+      await expect(card.locator(".card-select")).toBeInViewport();
+      expect(
+        await card.evaluate((element) => element.getBoundingClientRect().top)
+      ).toBeCloseTo(top, 0);
+    }
+  });
+
+  test("reordering after scrolling uses project slot numbers", async ({
+    page,
+    network,
+  }) => {
+    network.use(
+      cardDocumentsThreeResults,
+      sourceDocumentsOneResult,
+      searchResultsThreeResults,
+      ...defaultHandlers
+    );
+    await loadPageWithDefaultBackend(page);
+    await importText(page, "100x my search query");
+    await expectCardGridSlotState(page, 1, "front", cardDocument1.name, 1, 3);
+    await scrollToSlot(page, 48);
+    const source = page.getByTestId("front-slot48");
+    const target = page.getByTestId("front-slot49");
+    await selectSlot(page, 49, "front");
+    await source.locator(".card-header").hover();
+    const start = await source.locator(".card-header").boundingBox();
+    const box = await target.locator(".card-header").boundingBox();
+    if (!start || !box) throw new Error("Drag handle is missing");
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, {
+      steps: 12,
+    });
+    await expect
+      .poll(async () => (await target.locator(".card-header").boundingBox())?.x)
+      .toBeCloseTo(start.x, 0);
+    await page.mouse.up();
+    await expect(page.getByLabel("front49-checked")).toBeVisible();
+    await expect(page.getByLabel("front48-unchecked")).toBeVisible();
+  });
+
   test("switching to the next image in a CardSlot", async ({
     page,
     network,
@@ -264,6 +366,45 @@ test.describe("CardSlot", () => {
     await importText(page, "my search query");
     await expectCardGridSlotState(page, 1, "back", cardDocument1.name, 1, 2);
     await expectCardbackSlotState(page, cardDocument1.name, 1, 2);
+  });
+
+  test("changing the project cardback updates backs scrolled out of view", async ({
+    page,
+    network,
+  }) => {
+    network.use(
+      cardDocumentsThreeResults,
+      cardbacksTwoResults,
+      sourceDocumentsOneResult,
+      searchResultsThreeResults,
+      ...defaultHandlers
+    );
+    await loadPageWithDefaultBackend(page);
+    await importText(page, "60x my search query");
+    await toggleFace(page);
+
+    await expectCardGridSlotState(page, 1, "back", cardDocument1.name, 1, 2);
+    const middle = page.getByTestId("back-slot29");
+    await scrollToSlot(page, 29);
+    await expectCardGridSlotState(page, 30, "back", cardDocument1.name, 1, 2);
+    await scrollToSlot(page, 59);
+    await expectCardGridSlotState(page, 60, "back", cardDocument1.name, 1, 2);
+    await expect(middle.locator(".card-select")).not.toBeAttached();
+
+    const cardback = page.getByTestId("common-cardback");
+    await cardback.getByText("❯").click();
+    await expectCardGridSlotState(page, 60, "back", cardDocument2.name, 2, 2);
+    await scrollToSlot(page, 29);
+    await expectCardGridSlotState(page, 30, "back", cardDocument2.name, 2, 2);
+
+    await toggleFace(page);
+    await cardback.getByText("2 / 2").click();
+    const picker = page.getByTestId("cardback-grid-selector");
+    await picker.getByText("Compressed").click();
+    await picker.getByText("Option 1").click();
+    await expectCardbackSlotState(page, cardDocument1.name, 1, 2);
+    await toggleFace(page);
+    await expectCardGridSlotState(page, 30, "back", cardDocument1.name, 1, 2);
   });
 
   test("CardSlot defaults to project cardback for backs with no search query", async ({

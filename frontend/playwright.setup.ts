@@ -5,9 +5,16 @@ interface Fixtures {
   network: NetworkFixture;
 }
 
-export const test = testBase.extend<Fixtures>({
-  // Create a fixture that will control the network in your tests.
-  network: createNetworkFixture({
-    initialHandlers: [],
-  }),
+const testWithNetwork = testBase.extend<Fixtures>({
+  network: createNetworkFixture(),
+});
+
+export const test = testWithNetwork.extend<Fixtures>({
+  network: async ({ page, network }, use) => {
+    await page.route("https://img.mpcautofill.com/**", (route) =>
+      route.fulfill({ path: "public/blank.png" })
+    );
+    await use(network);
+    await page.unrouteAll({ behavior: "wait" });
+  },
 });

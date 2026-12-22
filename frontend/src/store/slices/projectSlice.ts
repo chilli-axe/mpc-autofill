@@ -5,7 +5,7 @@
 import { createSelector, PayloadAction } from "@reduxjs/toolkit";
 
 import { Card, Cardback } from "@/common/constants";
-import { Back, Front, ProjectMaxSize } from "@/common/constants";
+import { Back, Front } from "@/common/constants";
 import {
   areSearchQueriesEqual,
   computeSearchQueryHashKey,
@@ -23,7 +23,6 @@ import {
   SlotProjectMembers,
   Slots,
 } from "@/common/types";
-import { getCardSizesByIdentifier } from "@/store/slices/cardDocumentsSlice";
 import { selectActiveFace } from "@/store/slices/viewSettingsSlice";
 import { RootState } from "@/store/store";
 
@@ -36,47 +35,34 @@ const initialState: Project = {
   mostRecentlySelectedSlot: null,
 };
 
+export interface SlotImageUpdate {
+  face: Faces;
+  slot: number;
+  selectedImage: string | undefined;
+}
+
 export const projectSlice = createAppSlice({
   name: "project",
   initialState,
   reducers: {
-    bulkReplaceSelectedImage: (
-      state,
-      action: PayloadAction<{
-        face: Faces;
-        currentImage: string;
-        selectedImage: string;
-      }>
-    ) => {
-      // identify all cards in the specified face which have selected the old image
-      // set all those images to the new image
+    replaceProjectCardback: (state, action: PayloadAction<string>) => {
+      const previous = state.cardback;
+      if (previous == null || previous === action.payload) return;
 
-      const mySet: Set<number> = new Set();
-      for (const [slot, projectMember] of state.members.entries()) {
-        if (
-          projectMember[action.payload.face] != null &&
-          projectMember[action.payload.face]!.selectedImage ===
-            action.payload.currentImage
-        ) {
-          // TODO: common cardback should also be filtered out here
-          mySet.add(slot);
+      state.cardback = action.payload;
+      for (const { back } of state.members) {
+        if (back?.selectedImage === previous) {
+          back.selectedImage = action.payload;
         }
       }
-      for (const slot of mySet) {
-        // TODO: copied and pasted from above. this is pretty bad.
-        if (state.members[slot][action.payload.face] == null) {
-          state.members[slot][action.payload.face] = {
-            query: {
-              query: null,
-              cardType: Card,
-            },
-            selectedImage: action.payload.selectedImage,
-            selected: false,
-          };
-        } else {
-          state.members[slot][action.payload.face]!.selectedImage =
-            action.payload.selectedImage;
-        }
+    },
+    applySearchSelections: (
+      state,
+      action: PayloadAction<SlotImageUpdate[]>
+    ) => {
+      for (const { face, slot, selectedImage } of action.payload) {
+        const member = state.members[slot][face];
+        if (member) member.selectedImage = selectedImage;
       }
     },
     setSelectedImages: (
@@ -144,18 +130,11 @@ export const projectSlice = createAppSlice({
     ) => {
       state.cardback = action.payload.selectedImage;
     },
-    /**
-     * ProjectMaxSize (612 cards at time of writing) is primarily enforced at this layer.
-     */
     addMembers: (
       state,
       action: PayloadAction<{ members: Array<Omit<SlotProjectMembers, "id">> }>
     ) => {
-      const newMembers = action.payload.members.slice(
-        0,
-        ProjectMaxSize - state.members.length
-      );
-      for (const member of newMembers) {
+      for (const member of action.payload.members) {
         state.members.push({ ...member, id: `member-${state.nextMemberId++}` });
       }
     },
@@ -341,7 +320,8 @@ export const projectSlice = createAppSlice({
 });
 
 export const {
-  bulkReplaceSelectedImage,
+  applySearchSelections,
+  replaceProjectCardback,
   setSelectedImages,
   setQueries,
   clearQueries,
@@ -373,25 +353,27 @@ const getProjectMember = (
   slot: number
 ) => (members[slot] ?? {})[face];
 
-export const selectProjectMember = createSelector(
-  (state: RootState, face: Faces, slot: number) => state.project.members,
-  (state: RootState, face: Faces, slot: number) => face,
-  (state: RootState, face: Faces, slot: number) => slot,
-  getProjectMember
+export const selectProjectMember = (
+  state: RootState,
+  face: Faces,
+  slot: number
+) => state.project.members[slot]?.[face];
+
+export const selectProjectMemberIds = createSelector(
+  selectProjectMembers,
+  (members) => members.map(({ id }) => id)
 );
 
-const getProjectMemberIdentifiers = (members: Array<SlotProjectMembers>) =>
-  new Set(
-    members.flatMap((x: SlotProjectMembers) =>
-      (x.front?.selectedImage != null ? [x.front.selectedImage] : []).concat(
-        x.back?.selectedImage != null ? [x.back.selectedImage] : []
-      )
-    )
-  );
-
 export const selectProjectMemberIdentifiers = createSelector(
-  (state: RootState) => state.project.members,
-  getProjectMemberIdentifiers
+  selectProjectMembers,
+  (members) => {
+    const identifiers = new Set<string>();
+    for (const { front, back } of members) {
+      if (front?.selectedImage != null) identifiers.add(front.selectedImage);
+      if (back?.selectedImage != null) identifiers.add(back.selectedImage);
+    }
+    return identifiers;
+  }
 );
 
 export const selectAllSlotsForActiveFace = createSelector(
@@ -427,21 +409,21 @@ export const selectUniqueCardIdentifiers = createSelector(
   (state: RootState) => state.project.members,
   (state: RootState) => state.searchResults.searchResults,
   (state: RootState) => state.cardbacks.cardbacks,
-  (projectMembers, searchResults, cardbacks) =>
-    new Set(
-      projectMembers
-        .flatMap((slotProjectMembers) =>
-          [Front, Back].flatMap((face) => {
-            const searchQuery = slotProjectMembers[face]?.query;
-            if (!searchQuery?.query) {
-              return [];
-            }
-            const hashKey = computeSearchQueryHashKey(searchQuery);
-            return searchResults[hashKey] ?? [];
-          })
-        )
-        .concat(cardbacks)
-    )
+  (projectMembers, searchResults, cardbacks) => {
+    const queries = new Set<string>();
+    for (const member of projectMembers) {
+      for (const face of [Front, Back]) {
+        const query = member[face]?.query;
+        if (query?.query) queries.add(computeSearchQueryHashKey(query));
+      }
+    }
+    const identifiers = new Set<string>();
+    for (const key of queries) {
+      for (const id of searchResults[key] ?? []) identifiers.add(id);
+    }
+    for (const id of cardbacks) identifiers.add(id);
+    return identifiers;
+  }
 );
 /**
  * Return the unique card IDs currently selected in `slots`.
@@ -465,20 +447,12 @@ export const selectProjectSize = (state: RootState): number =>
   state.project.members.length;
 
 export const selectProjectFileSize = createSelector(
-  (state: RootState) => state.project.members,
+  selectProjectMemberIdentifiers,
   (state: RootState) => state.cardDocuments.cardDocuments,
-  (members, cardDocuments): number => {
-    const cardSizesByIdentifier: { [identifier: string]: number } =
-      getCardSizesByIdentifier(
-        Array.from(getProjectMemberIdentifiers(members)),
-        cardDocuments
-      );
-    return Object.keys(cardSizesByIdentifier).reduce(
-      (accumulator: number, identifier: string) => {
-        return accumulator + (cardSizesByIdentifier[identifier] ?? 0);
-      },
-      0
-    );
+  (identifiers, cardDocuments) => {
+    let size = 0;
+    for (const id of identifiers) size += cardDocuments[id]?.size ?? 0;
+    return size;
   }
 );
 

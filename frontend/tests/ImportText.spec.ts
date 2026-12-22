@@ -470,7 +470,7 @@ test.describe("ImportText", () => {
     await importText(page, "my search query");
 
     // a card slot should have been created
-    expectCardSlotToExist(page, 1);
+    await expectCardSlotToExist(page, 1);
 
     // open the window again and assert that the textbox is empty
     await openImportTextModal(page);

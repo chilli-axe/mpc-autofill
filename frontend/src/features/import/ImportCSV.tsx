@@ -22,7 +22,7 @@ import { useAppDispatch, useAppSelector } from "@/common/types";
 import { AutofillTable } from "@/components/AutofillTable";
 import { RightPaddedIcon } from "@/components/icon";
 import { useGetDFCPairsQuery } from "@/store/api";
-import { addMembers, selectProjectSize } from "@/store/slices/projectSlice";
+import { addMembers } from "@/store/slices/projectSlice";
 import { selectFuzzySearch } from "@/store/slices/searchSettingsSlice";
 import { setNotification } from "@/store/slices/toastsSlice";
 
@@ -99,7 +99,6 @@ export function ImportCSV({ onImportComplete }: ImportCSVProps) {
   const dispatch = useAppDispatch();
   const dfcPairsQuery = useGetDFCPairsQuery();
   const fuzzySearch = useAppSelector(selectFuzzySearch);
-  const projectSize = useAppSelector(selectProjectSize);
 
   const parseCSVFile = (fileContents: string | ArrayBuffer | null) => {
     if (typeof fileContents !== "string") {
@@ -125,10 +124,7 @@ export function ImportCSV({ onImportComplete }: ImportCSVProps) {
     );
     dispatch(
       addMembers({
-        members: convertLinesIntoSlotProjectMembers(
-          processedLines,
-          projectSize
-        ),
+        members: convertLinesIntoSlotProjectMembers(processedLines),
       })
     );
     onImportComplete?.();

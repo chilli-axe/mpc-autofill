@@ -1,4 +1,4 @@
-import { Ref } from "react";
+import { memo, Ref } from "react";
 import Container from "react-bootstrap/Container";
 
 import { Printing } from "@/common/constants";
@@ -44,7 +44,7 @@ interface GridSelectorFiltersProps {
   projectFilter: FilterSettings | undefined; // TODO: terrible name for this.
 }
 
-export const GridSelectorFilters = ({
+export const GridSelectorFilters = memo(function GridSelectorFilters({
   imageIdentifiers,
   focusRef,
   selectImage,
@@ -59,7 +59,7 @@ export const GridSelectorFilters = ({
   sourceSettings,
   setSourceSettings,
   projectFilter,
-}: GridSelectorFiltersProps) => {
+}: GridSelectorFiltersProps) {
   // TODO:
   // constrain languages according to gloabl search settings
   // do the same for tags
@@ -140,4 +140,4 @@ export const GridSelectorFilters = ({
       </AutofillCollapse>
     </Container>
   );
-};
+});

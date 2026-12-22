@@ -36,7 +36,7 @@ import { useAppDispatch, useAppSelector } from "@/common/types";
 import { toTitleCase } from "@/common/utils";
 import { RightPaddedIcon } from "@/components/icon";
 import { useGetDFCPairsQuery, useGetSampleCardsQuery } from "@/store/api";
-import { addMembers, selectProjectSize } from "@/store/slices/projectSlice";
+import { addMembers } from "@/store/slices/projectSlice";
 import { selectFuzzySearch } from "@/store/slices/searchSettingsSlice";
 
 interface ImportTextProps {
@@ -56,7 +56,6 @@ export function ImportText({
   const sampleCardsQuery = useGetSampleCardsQuery();
   const dfcPairsQuery = useGetDFCPairsQuery();
   const fuzzySearch = useAppSelector(selectFuzzySearch);
-  const projectSize = useAppSelector(selectProjectSize);
 
   const [internalTextValue, setInternalTextValue] = useState<string>("");
   const textValue = controlledTextValue ?? internalTextValue;
@@ -73,10 +72,7 @@ export function ImportText({
     );
     dispatch(
       addMembers({
-        members: convertLinesIntoSlotProjectMembers(
-          processedLines,
-          projectSize
-        ),
+        members: convertLinesIntoSlotProjectMembers(processedLines),
       })
     );
     setTextValue("");

@@ -135,7 +135,7 @@ export function CardDetailedViewModal({
                       : "Unknown",
                   ],
                   [
-                    "Canonical Aritst",
+                    "Canonical Artist",
                     cardDocument.canonicalArtist?.name ?? "Unknown",
                   ],
                 ]}
