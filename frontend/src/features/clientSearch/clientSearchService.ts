@@ -5,6 +5,7 @@ import { QueryTags } from "@/common/constants";
 import {
   SearchQuery,
   SearchSettings,
+  SortBy,
   SourceType,
   Tag,
 } from "@/common/schema_types";
@@ -15,6 +16,7 @@ import {
   GoogleDriveDoc,
   LocalFileHandleParams,
   OramaCardDocument,
+  OramaSearchResults,
   SearchResults,
 } from "@/common/types";
 import { api } from "@/store/api";
@@ -192,23 +194,19 @@ export class ClientSearchService {
 
   // search stuff below
 
-  public async search(
-    searchSettings: SearchSettings,
-    query: string | undefined,
-    cardTypes: Array<CardType>,
-    limit?: number
-  ): Promise<Array<{ id: string; document: OramaCardDocument }> | undefined> {
+  public async createGridSelectorIndex(cards: Array<CardDocument>) {
     if (this.worker === undefined) {
       throw new Error("clientSearchService was not initialised!");
     }
-    return this.worker.search(searchSettings, query, cardTypes, limit);
+    return this.worker.createGridSelectorIndex(cards);
   }
 
   public async retrieveCardIdentifiers(
     searchSettings: SearchSettings,
     query: string | undefined,
     cardTypes: Array<CardType>,
-    limit?: number
+    limit?: number,
+    offset?: number
   ): Promise<Array<string> | undefined> {
     if (this.worker === undefined) {
       throw new Error("clientSearchService was not initialised!");
@@ -217,11 +215,12 @@ export class ClientSearchService {
       searchSettings,
       query,
       cardTypes,
-      limit
+      limit,
+      offset
     );
   }
+
   public async editorSearch(
-    // TODO: rename lmao
     searchSettings: SearchSettings,
     searchQueries: Array<SearchQuery>
   ): Promise<SearchResults> {
@@ -229,6 +228,27 @@ export class ClientSearchService {
       throw new Error("clientSearchService was not initialised!");
     }
     return this.worker.editorSearch(searchSettings, searchQueries);
+  }
+
+  public async exploreSearch(
+    sortBy: SortBy,
+    query: string | undefined,
+    cardTypes: Array<CardType>,
+    searchSettings: SearchSettings,
+    pageStart: number,
+    pageSize: number
+  ): Promise<{ cards: Array<CardDocument>; count: number }> {
+    if (this.worker === undefined) {
+      throw new Error("clientSearchService was not initialised!");
+    }
+    return this.worker.exploreSearch(
+      sortBy,
+      query,
+      cardTypes,
+      searchSettings,
+      pageStart,
+      pageSize
+    );
   }
 
   public async searchCardbacks(

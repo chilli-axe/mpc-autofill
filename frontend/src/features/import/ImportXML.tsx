@@ -16,47 +16,34 @@ import Modal from "react-bootstrap/Modal";
 import Toggle from "react-bootstrap-toggle";
 
 import {
+  Back,
   Cardback,
   Cardstocks,
-  ProjectMaxSize,
+  Front,
   ProjectName,
   ToggleButtonHeight,
 } from "@/common/constants";
 import { TextFileDropzone } from "@/common/dropzone";
-import { processPrefix } from "@/common/processing";
+import { processSearchQuery } from "@/common/processing";
 import { useAppDispatch, useAppSelector } from "@/common/types";
 import { Cardstock, SlotProjectMembers } from "@/common/types";
 import { RightPaddedIcon } from "@/components/icon";
 import { MakePlayingCardsLink } from "@/components/MakePlayingCardsLink";
 import { setCardstock, setFoil } from "@/store/slices/finishSettingsSlice";
-import {
-  addMembers,
-  selectProjectCardback,
-  selectProjectSize,
-} from "@/store/slices/projectSlice";
+import { addMembers, selectProjectCardback } from "@/store/slices/projectSlice";
 
-export function ImportXML() {
-  //# region queries and hooks
+interface ImportXMLProps {
+  onImportComplete?: () => void;
+}
 
+export function ImportXML({ onImportComplete }: ImportXMLProps) {
   const dispatch = useAppDispatch();
   const projectCardback = useAppSelector(selectProjectCardback);
-  const projectSize = useAppSelector(selectProjectSize);
 
-  //# endregion
-
-  //# region state
-
-  const [showXMLModal, setShowXMLModal] = useState<boolean>(false);
   const [useXMLCardback, setUseXMLCardback] = useState<boolean>(true);
   const [useXMLFinishSettings, setUseXMLFinishSettings] =
     useState<boolean>(false);
 
-  //# endregion
-
-  //# region callbacks
-
-  const handleCloseXMLModal = () => setShowXMLModal(false);
-  const handleShowXMLModal = () => setShowXMLModal(true);
   const parseXMLFile = (fileContents: string | ArrayBuffer | null) => {
     if (typeof fileContents !== "string") {
       alert("invalid CSV file uploaded");
@@ -73,96 +60,54 @@ export function ImportXML() {
     const stock = detailsElement.getElementsByTagName("stock")[0]?.textContent;
     const foil =
       detailsElement.getElementsByTagName("foil")[0]?.textContent === "true";
-    const frontsElement = rootElement.getElementsByTagName("fronts")[0];
-    const backsElement = rootElement.getElementsByTagName("backs")[0];
-
-    const frontCardElements = frontsElement.getElementsByTagName("card");
-    const backCardElements =
-      backsElement != null
-        ? backsElement.getElementsByTagName("card")
-        : undefined;
-
     const xmlCardback =
       rootElement.getElementsByTagName("cardback")[0]?.textContent ??
       projectCardback;
 
-    // `newMembers` is initialised with the maximum length it might need to contain all cards
-    // the project can hold, then is truncated later according to `lastNonNullSlot`
-    let lastNonNullSlot = 0;
-    const newMembers: Array<SlotProjectMembers> = Array.from(
-      { length: ProjectMaxSize - projectSize },
-      () => {
-        return { front: null, back: null };
-      }
-    );
-
-    // it's actually important that we iterate over the backs before the fronts
-    // this way, we can determine if each card needs to be given the project cardback or not
-    if (backCardElements != null) {
-      // TODO: avoid copy/pasting this stuff?
-      for (const backCardElement of backCardElements) {
+    const membersBySlot: Array<Omit<SlotProjectMembers, "id"> | undefined> = [];
+    for (const face of [Front, Back]) {
+      const cardElements = rootElement
+        .getElementsByTagName(`${face}s`)[0]
+        ?.getElementsByTagName("card");
+      for (const cardElement of cardElements ?? []) {
         const slotsText =
-          backCardElement.getElementsByTagName("slots")[0]?.textContent;
+          cardElement.getElementsByTagName("slots")[0]?.textContent;
         if (slotsText == null) {
           continue;
         }
-        const searchQuery = processPrefix(
-          backCardElement.getElementsByTagName("query")[0].textContent ?? ""
+        const searchQuery = processSearchQuery(
+          cardElement.getElementsByTagName("query")[0].textContent ?? ""
         );
-        slotsText
-          .split(",")
-          .map((slotText) => parseInt(slotText))
-          .forEach((slot) => {
-            newMembers[slot].back = {
-              query: searchQuery,
-              selectedImage:
-                backCardElement.getElementsByTagName("id")[0].textContent ??
-                undefined,
-              selected: false,
-            };
-
-            lastNonNullSlot = Math.max(lastNonNullSlot, slot);
-          });
-      }
-    }
-
-    for (const frontCardElement of frontCardElements) {
-      const slotsText =
-        frontCardElement.getElementsByTagName("slots")[0].textContent;
-      if (slotsText == null) {
-        continue;
-      }
-      const searchQuery = processPrefix(
-        frontCardElement.getElementsByTagName("query")[0].textContent ?? ""
-      );
-
-      slotsText
-        .split(",")
-        .map((slotText) => parseInt(slotText))
-        .forEach((slot) => {
-          newMembers[slot].front = {
+        const selectedImage =
+          cardElement.getElementsByTagName("id")[0].textContent ?? undefined;
+        for (const slotText of slotsText.split(",")) {
+          const slot = parseInt(slotText);
+          if (!Number.isInteger(slot) || slot < 0 || slot >= 2 ** 32 - 1) {
+            alert("Invalid slot number in XML file");
+            return;
+          }
+          const member = (membersBySlot[slot] ??= { front: null, back: null });
+          member[face] = {
             query: searchQuery,
-            selectedImage:
-              frontCardElement.getElementsByTagName("id")[0].textContent ??
-              undefined,
+            selectedImage,
             selected: false,
           };
 
-          // apply the uploaded XML's cardback if the card doesn't have a matching back
-          // and if the user wants to retain the XML's cardback
-          // otherwise, default to the project's cardback
-          if (newMembers[slot].back == null) {
-            newMembers[slot].back = {
+          if (face === Front && member.back == null) {
+            member.back = {
               query: { query: null, cardType: Cardback },
               selectedImage: useXMLCardback ? xmlCardback : undefined,
               selected: false,
             };
           }
-
-          lastNonNullSlot = Math.max(lastNonNullSlot, slot);
-        });
+        }
+      }
     }
-    dispatch(addMembers({ members: newMembers.slice(0, lastNonNullSlot + 1) }));
+    const members = Array.from(
+      membersBySlot,
+      (member) => member ?? { front: null, back: null }
+    );
+    dispatch(addMembers({ members }));
 
     if (
       useXMLFinishSettings &&
@@ -174,72 +119,80 @@ export function ImportXML() {
       dispatch(setFoil(foil));
     }
 
-    handleCloseXMLModal();
+    onImportComplete?.();
   };
-
-  //# endregion
 
   return (
     <>
-      <Dropdown.Item onClick={handleShowXMLModal}>
+      <p>Upload an XML file of cards to add to the project.</p>
+      <p>
+        The {ProjectName} website can generate an XML file representing your
+        project, and the {ProjectName} desktop tool which auto-fills your order
+        into <MakePlayingCardsLink /> expects a file in this format.
+      </p>
+      <div className="px-0">
+        <Toggle
+          onClick={() => setUseXMLCardback(!useXMLCardback)}
+          on="Use XML Cardback"
+          onClassName="flex-centre"
+          off="Use Project Cardback"
+          offClassName="flex-centre"
+          onstyle="success"
+          offstyle="info"
+          width={100 + "%"}
+          size="md"
+          height={ToggleButtonHeight + "px"}
+          active={useXMLCardback}
+        />
+      </div>
+      <div className="pt-3">
+        <Toggle
+          onClick={() => setUseXMLFinishSettings(!useXMLFinishSettings)}
+          on="Use XML Finish Settings"
+          onClassName="flex-centre"
+          off="Retain Selected Finish Settings"
+          offClassName="flex-centre"
+          onstyle="success"
+          offstyle="info"
+          width={100 + "%"}
+          size="md"
+          height={ToggleButtonHeight + "px"}
+          active={useXMLFinishSettings}
+        />
+      </div>
+      <hr />
+      <TextFileDropzone
+        mimeTypes={{ "text/xml": [".xml"] }}
+        fileUploadCallback={parseXMLFile}
+        label="import-xml"
+        disabled={false} // this importer has no DFC integration so there's no need to wait for anything
+      />
+    </>
+  );
+}
+
+export function ImportXMLButton() {
+  const [show, setShow] = useState<boolean>(false);
+
+  return (
+    <>
+      <Dropdown.Item onClick={() => setShow(true)}>
         <RightPaddedIcon bootstrapIconName="file-code" /> XML
       </Dropdown.Item>
       <Modal
         scrollable
-        show={showXMLModal}
-        onHide={handleCloseXMLModal}
+        show={show}
+        onHide={() => setShow(false)}
         data-testid="import-xml"
       >
         <Modal.Header closeButton>
           <Modal.Title>Add Cards — XML</Modal.Title>
         </Modal.Header>
         <Modal.Body>
-          <p>Upload an XML file of cards to add to the project.</p>
-          <p>
-            The {ProjectName} website can generate an XML file representing your
-            project, and the {ProjectName} desktop tool which auto-fills your
-            order into <MakePlayingCardsLink /> expects a file in this format.
-          </p>
-          <div className="px-0">
-            <Toggle
-              onClick={() => setUseXMLCardback(!useXMLCardback)}
-              on="Use XML Cardback"
-              onClassName="flex-centre"
-              off="Use Project Cardback"
-              offClassName="flex-centre"
-              onstyle="success"
-              offstyle="info"
-              width={100 + "%"}
-              size="md"
-              height={ToggleButtonHeight + "px"}
-              active={useXMLCardback}
-            />
-          </div>
-          <div className="pt-3">
-            <Toggle
-              onClick={() => setUseXMLFinishSettings(!useXMLFinishSettings)}
-              on="Use XML Finish Settings"
-              onClassName="flex-centre"
-              off="Retain Selected Finish Settings"
-              offClassName="flex-centre"
-              onstyle="success"
-              offstyle="info"
-              width={100 + "%"}
-              size="md"
-              height={ToggleButtonHeight + "px"}
-              active={useXMLFinishSettings}
-            />
-          </div>
-          <hr />
-          <TextFileDropzone
-            mimeTypes={{ "text/xml": [".xml"] }}
-            fileUploadCallback={parseXMLFile}
-            label="import-xml"
-            disabled={false} // this importer has no DFC integration so there's no need to wait for anything
-          />
+          <ImportXML onImportComplete={() => setShow(false)} />
         </Modal.Body>
         <Modal.Footer>
-          <Button variant="secondary" onClick={handleCloseXMLModal}>
+          <Button variant="secondary" onClick={() => setShow(false)}>
             Close
           </Button>
         </Modal.Footer>

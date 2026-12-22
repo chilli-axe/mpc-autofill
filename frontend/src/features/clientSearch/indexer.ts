@@ -1,6 +1,7 @@
 import { create, insertMultiple } from "@orama/orama";
 import { imageDimensionsFromStream, ImageType } from "image-dimensions";
 
+import { Unknown } from "@/common/constants";
 import {
   extractLanguage,
   removeFileExtension,
@@ -138,6 +139,7 @@ export class Image {
       name: name,
       searchq: toSearchable(this.name),
       source: this.folder.name, // TODO: verbose naming?
+      sourceId: -1,
       sourceVerbose: this.folder.getFullPath(tags).join(" / "),
       dpi: 10 * Math.round((this.height * 300) / 1110 / 10), // TODO: NaN?
       extension: this.extension,
@@ -146,6 +148,12 @@ export class Image {
       language: language ?? "English", // TODO: data type
       tags: Array.from(extractedTags),
       lastModified: this.modifiedTime,
+      lastModifiedNumber: this.modifiedTime.valueOf(),
+      created: this.modifiedTime, // TODO: wire up properly
+      createdNumber: this.modifiedTime.valueOf(), // TODO: wire up properly
+      expansionCode: Unknown,
+      collectorNumber: Unknown,
+      artist: Unknown,
     };
   }
 }
@@ -177,7 +185,28 @@ abstract class Indexer {
     images: Array<Image>,
     tags: Array<Tag> | undefined
   ): Promise<OramaIndex> {
-    const db = create({ schema: OramaSchema });
+    const db = create({
+      schema: OramaSchema,
+      sort: {
+        enabled: true,
+        unsortableProperties: [
+          // every field on OramaCardDocument except `searchq` and `lastModifiedNumber` :)
+          "name",
+          "source",
+          "sourceId",
+          "sourceVerbose",
+          "cardType",
+          "extension",
+          "language",
+          "tags",
+          "dpi",
+          "size",
+          "id",
+          "lastModified",
+          "params",
+        ],
+      },
+    });
     const tagsMap = new Map(
       (tags ?? []).map((tag) => [tag.name.toLowerCase(), tag])
     );
@@ -296,6 +325,7 @@ export class GoogleDriveIndexer extends Indexer {
       extension,
       parseInt(file.size),
       new Date(file.modifiedTime),
+      // TODO: createdTime!
       file.imageMediaMetadata?.height ?? 0,
       folder
     );

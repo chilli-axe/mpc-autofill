@@ -36,6 +36,7 @@ import {
   selectAll,
   selectSimilar,
   selectSlot,
+  toggleFace,
 } from "./test-utils";
 
 test.describe("SelectedImagesRibbon", () => {
@@ -288,6 +289,7 @@ test.describe("SelectedImagesRibbon", () => {
     await selectSlot(page, 2, "back");
     await selectSimilar(page);
 
+    await toggleFace(page);
     const element1 = page.getByLabel("select-back0").locator("*").first();
     const element2 = page.getByLabel("select-back1").locator("*").first();
     const element3 = page.getByLabel("select-back2").locator("*").first();

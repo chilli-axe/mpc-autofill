@@ -2,8 +2,6 @@
  * State management for cardbacks retrieved from the backend.
  */
 
-import { createSelector } from "@reduxjs/toolkit";
-
 import {
   CardbacksState,
   createAppAsyncThunk,
@@ -103,11 +101,6 @@ export default cardbackSlice.reducer;
 
 //# region selectors
 
-const defaultEmptyCardbacks: Array<string> = [];
-export const selectCardbacks = createSelector(
-  // TODO: produces a warning in console for returning input w/ no modifications
-  (state: RootState) => state.cardbacks.cardbacks,
-  (cardbacks) => cardbacks ?? defaultEmptyCardbacks
-);
+export const selectCardbacks = (state: RootState) => state.cardbacks.cardbacks;
 
 //# endregion

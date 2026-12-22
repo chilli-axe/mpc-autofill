@@ -12,24 +12,25 @@ import { RootState } from "@/store/store";
 
 const initialState: InvalidIdentifiersState = { invalidIdentifiers: [] };
 
+export interface InvalidIdentifier {
+  slot: number;
+  face: Faces;
+  searchQuery: SearchQuery;
+  identifier: string;
+}
+
 export const invalidIdentifiersSlice = createAppSlice({
   name: "invalidIdentifiers",
   initialState,
   reducers: {
-    recordInvalidIdentifier: (
+    recordInvalidIdentifiers: (
       state,
-      action: PayloadAction<{
-        slot: number;
-        face: Faces;
-        searchQuery: SearchQuery | undefined;
-        identifier: string;
-      }>
+      action: PayloadAction<InvalidIdentifier[]>
     ) => {
-      const { slot, face, searchQuery, identifier } = action.payload;
-      state.invalidIdentifiers[slot] = {
-        ...(state.invalidIdentifiers[slot] ?? { front: null, back: null }),
-        [face]: [searchQuery, identifier],
-      };
+      for (const { slot, face, searchQuery, identifier } of action.payload) {
+        state.invalidIdentifiers[slot] ??= { front: null, back: null };
+        state.invalidIdentifiers[slot][face] = [searchQuery, identifier];
+      }
     },
     clearInvalidIdentifiers: (state) => {
       state.invalidIdentifiers = [];
@@ -38,7 +39,7 @@ export const invalidIdentifiersSlice = createAppSlice({
 });
 
 export default invalidIdentifiersSlice.reducer;
-export const { recordInvalidIdentifier, clearInvalidIdentifiers } =
+export const { recordInvalidIdentifiers, clearInvalidIdentifiers } =
   invalidIdentifiersSlice.actions;
 
 //# endregion

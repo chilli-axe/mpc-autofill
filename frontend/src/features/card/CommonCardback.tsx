@@ -4,9 +4,8 @@
  * the project cardback (displayed in the right panel of the project editor).
  */
 
-import React, { memo, useState } from "react";
+import React, { useState } from "react";
 
-import { Back } from "@/common/constants";
 import { useAppDispatch, useAppSelector } from "@/common/types";
 import { wrapIndex } from "@/common/utils";
 import { MemoizedEditorCard } from "@/features/card/Card";
@@ -14,80 +13,19 @@ import { CardFooter } from "@/features/card/CardFooter";
 import { GridSelectorModal } from "@/features/gridSelector/GridSelectorModal";
 import { selectCardbacks } from "@/store/slices/cardbackSlice";
 import {
-  bulkReplaceSelectedImage,
+  replaceProjectCardback,
   selectProjectCardback,
-  setSelectedCardback,
 } from "@/store/slices/projectSlice";
+import { selectSearchSettings } from "@/store/slices/searchSettingsSlice";
 
-//# region grid selector
-
-interface CommonCardbackGridSelectorProps {
-  searchResults: Array<string>;
-  show: boolean;
-  handleClose: {
-    (): void;
-    (event: React.MouseEvent<HTMLButtonElement, MouseEvent>): void;
-  };
-}
-
-export function CommonCardbackGridSelector({
-  searchResults,
-  show,
-  handleClose,
-}: CommonCardbackGridSelectorProps) {
+export function CommonCardback() {
   //# region queries and hooks
 
   const dispatch = useAppDispatch();
-  const projectCardback = useAppSelector(selectProjectCardback);
-
-  //# endregion
-
-  //# region callbacks
-
-  const setSelectedImageFromIdentifier = (image: string): void => {
-    if (projectCardback != null) {
-      dispatch(
-        bulkReplaceSelectedImage({
-          currentImage: projectCardback,
-          selectedImage: image,
-          face: Back,
-        })
-      );
-      dispatch(setSelectedCardback({ selectedImage: image }));
-    }
-  };
-
-  //# endregion
-
-  return (
-    <GridSelectorModal
-      title="Select Cardback"
-      testId="cardback-grid-selector"
-      imageIdentifiers={searchResults}
-      selectedImage={projectCardback}
-      show={show}
-      handleClose={handleClose}
-      onClick={setSelectedImageFromIdentifier}
-    />
+  const selectedImage = useAppSelector(selectProjectCardback);
+  const filterCardbacks = useAppSelector(
+    (state) => selectSearchSettings(state).searchTypeSettings.filterCardbacks
   );
-}
-
-export const MemoizedCommonCardbackGridSelector = memo(
-  CommonCardbackGridSelector
-);
-
-//# endregion
-
-//# region common cardback
-
-interface CommonCardbackProps {
-  selectedImage: string | undefined;
-}
-
-export function CommonCardback({ selectedImage }: CommonCardbackProps) {
-  //# region queries and hooks
-
-  const dispatch = useAppDispatch();
   const searchResults = useAppSelector(selectCardbacks);
 
   //# endregion
@@ -103,20 +41,7 @@ export function CommonCardback({ selectedImage }: CommonCardbackProps) {
   const handleCloseGridSelector = () => setShowGridSelector(false);
   const handleShowGridSelector = () => setShowGridSelector(true);
   const setSelectedImageFromIdentifier = (image: string): void => {
-    if (selectedImage != null && selectedImageIndex != null) {
-      dispatch(
-        bulkReplaceSelectedImage({
-          currentImage: selectedImage,
-          selectedImage: image,
-          face: Back,
-        })
-      );
-      dispatch(
-        setSelectedCardback({
-          selectedImage: image,
-        })
-      );
-    }
+    dispatch(replaceProjectCardback(image));
   };
 
   //# endregion
@@ -157,14 +82,17 @@ export function CommonCardback({ selectedImage }: CommonCardbackProps) {
         noResultsFound={searchResults.length === 0}
       />
       {showGridSelector && (
-        <MemoizedCommonCardbackGridSelector
-          searchResults={searchResults}
+        <GridSelectorModal
+          title="Select Cardback"
+          testId="cardback-grid-selector"
+          imageIdentifiers={searchResults}
+          selectedImage={selectedImage}
           show={showGridSelector}
           handleClose={handleCloseGridSelector}
+          onClick={setSelectedImageFromIdentifier}
+          applySearchSettings={filterCardbacks}
         />
       )}
     </div>
   );
 }
-
-//# endregion

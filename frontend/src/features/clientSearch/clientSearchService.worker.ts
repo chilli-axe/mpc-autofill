@@ -1,11 +1,13 @@
-import { getByID, search } from "@orama/orama";
-import { expose } from "comlink";
+import { create, getByID, insertMultiple, search } from "@orama/orama";
+import { expose, proxy } from "comlink";
 
-import { toSearchable } from "@/common/processing";
+import { Printing, Unknown } from "@/common/constants";
+import { computeSearchQueryHashKey, toSearchable } from "@/common/processing";
 import {
   CardType as CardTypeSchema,
   SearchQuery,
   SearchSettings,
+  SortBy,
   SourceType,
   Tag,
 } from "@/common/schema_types";
@@ -18,16 +20,15 @@ import {
   LocalFilesIndex,
   OramaCardDocument,
   OramaIndex,
+  OramaSchema,
+  OramaSearchResult,
+  OramaSearchResults,
   SearchResults,
 } from "@/common/types";
+import { parseDjangoDate } from "@/common/utils";
 import { getDefaultSearchSettings } from "@/store/slices/searchSettingsSlice";
 
-import {
-  Folder,
-  GoogleDriveIndexer,
-  Image,
-  LocalFilesIndexer,
-} from "./indexer";
+import { Folder, GoogleDriveIndexer, LocalFilesIndexer } from "./indexer";
 
 export class ClientSearchService {
   private localFilesIndex: LocalFilesIndex | undefined;
@@ -139,27 +140,64 @@ export class ClientSearchService {
     };
   }
 
-  public searchOramaIndex(
+  private searchOramaIndex(
     oramaIndex: OramaIndex | undefined,
     searchSettings: SearchSettings,
     query: string | undefined,
     cardTypes: Array<CardType>,
-    limit?: number
-  ): Array<{ id: string; document: OramaCardDocument }> | undefined {
+    sortBy?: SortBy,
+    limit?: number,
+    offset?: number,
+    printings?: Array<Printing>,
+    artists?: Array<string>
+  ): OramaSearchResults | undefined {
     if (oramaIndex?.oramaDb === undefined) {
       return undefined;
     }
+
     const includesTags = searchSettings.filterSettings.includesTags.length > 0;
     const excludesTags = searchSettings.filterSettings.excludesTags.length > 0;
-    const hits = search(oramaIndex.oramaDb, {
+
+    const sortByConfigs = {
+      [SortBy.DateCreatedAscending]: {
+        property: "createdNumber",
+        order: "ASC",
+      },
+      [SortBy.DateCreatedDescending]: {
+        property: "createdNumber",
+        order: "DESC",
+      },
+      [SortBy.DateModifiedAscending]: {
+        property: "lastModifiedNumber",
+        order: "ASC",
+      },
+      [SortBy.DateModifiedDescending]: {
+        property: "lastModifiedNumber",
+        order: "DESC",
+      },
+      [SortBy.NameAscending]: { property: "searchq", order: "ASC" },
+      [SortBy.NameDescending]: { property: "searchq", order: "DESC" },
+    } as const;
+    const sortByConfig = sortBy && sortByConfigs[sortBy];
+
+    const searchResults = search(oramaIndex.oramaDb, {
       term: query ? toSearchable(query) : undefined,
       properties: ["searchq"],
       limit: limit ?? 1_000_000, // some arbitrary upper limit. if undefined, orama limits to 10 results.
+      offset: offset ?? 0,
       exact:
         query !== undefined && !searchSettings.searchTypeSettings.fuzzySearch,
       where: {
         and: [
-          { cardType: { in: cardTypes } },
+          ...(cardTypes.length > 0 ? [{ cardType: { in: cardTypes } }] : []),
+          {
+            or: [
+              ...searchSettings.sourceSettings.sources
+                .filter((sourceRow) => sourceRow[1] === true)
+                .map((sourceRow) => ({ sourceId: { eq: sourceRow[0] } })),
+              { sourceId: { eq: -1 } },
+            ],
+          },
           ...(includesTags
             ? [
                 {
@@ -193,48 +231,164 @@ export class ClientSearchService {
               lte: searchSettings.filterSettings.maximumSize * 1_000_000,
             },
           },
+          ...((printings?.length ?? 0) > 0
+            ? [
+                {
+                  or: printings!.map(({ expansionCode, collectorNumber }) => ({
+                    expansionCode: expansionCode,
+                    collectorNumber: collectorNumber,
+                  })),
+                },
+              ]
+            : []),
+          ...((artists?.length ?? 0) > 0 ? [{ artist: { in: artists } }] : []),
         ],
       },
-      // @ts-ignore // TODO
-    }).hits as Array<{ id: string; document: OramaCardDocument }>;
-    return hits;
+      sortBy: sortByConfig,
+    }) as {
+      hits: Array<OramaSearchResult> | undefined;
+      count: number | undefined;
+    };
+    return { hits: searchResults.hits ?? [], count: searchResults.count ?? 0 };
   }
 
-  public search(
+  private search(
     searchSettings: SearchSettings,
     query: string | undefined,
     cardTypes: Array<CardType>,
-    limit?: number
-  ): Array<{ id: string; document: OramaCardDocument }> | undefined {
+    sortBy?: SortBy,
+    limit?: number,
+    offset?: number
+  ): OramaSearchResults | undefined {
     return [this.localFilesIndex?.index, this.googleDriveIndex?.index].reduce(
       (
-        accumulated: Array<{ id: string; document: OramaCardDocument }>,
+        accumulated: OramaSearchResults,
         index: OramaIndex | undefined
-      ): Array<{ id: string; document: OramaCardDocument }> =>
-        index !== undefined
-          ? accumulated.concat(
-              this.searchOramaIndex(
-                index,
-                searchSettings,
-                query,
-                cardTypes,
-                limit
-              ) ?? []
-            )
-          : accumulated,
-      []
+      ): OramaSearchResults => {
+        if (index === undefined) {
+          return accumulated;
+        }
+        const searchResults = this.searchOramaIndex(
+          index,
+          searchSettings,
+          query,
+          cardTypes,
+          sortBy,
+          limit,
+          offset
+        );
+        return {
+          hits: accumulated.hits.concat(searchResults?.hits ?? []),
+          count: accumulated.count + (searchResults?.count ?? 0),
+        };
+      },
+      { hits: [], count: 0 }
     );
+  }
+
+  public async createGridSelectorIndex(cards: Array<CardDocument>) {
+    const oramaDb = await create({
+      schema: OramaSchema,
+      sort: {
+        enabled: true,
+        unsortableProperties: [
+          "id",
+          "name",
+          "cardType",
+          "extension",
+          "language",
+          "tags",
+          "dpi",
+          "size",
+        ],
+      },
+    });
+    await insertMultiple(
+      oramaDb,
+      cards.map((card): OramaCardDocument => {
+        if (card.sourceId === -1) {
+          const indexedCard = this.getByID(card.identifier);
+          if (indexedCard) return indexedCard;
+        }
+
+        const lastModified = parseDjangoDate(card.dateModified);
+        const created = parseDjangoDate(card.dateCreated);
+        return {
+          id: card.identifier,
+          cardType: card.cardType,
+          name: card.name,
+          searchq: card.searchq,
+          source: card.source,
+          sourceId: card.sourceId,
+          sourceVerbose: card.sourceVerbose,
+          dpi: card.dpi,
+          extension: card.extension,
+          size: card.size,
+          language: card.language,
+          tags: card.tags,
+          lastModified,
+          lastModifiedNumber: lastModified.valueOf(),
+          created,
+          createdNumber: created.valueOf(),
+          params: {
+            identifier: card.identifier,
+            sourceType: SourceType.GoogleDrive,
+            fileHandle: undefined,
+          },
+          expansionCode: card.canonicalCard?.expansionCode ?? Unknown,
+          collectorNumber: card.canonicalCard?.collectorNumber ?? Unknown,
+          artist: card.canonicalArtist?.name ?? Unknown,
+        };
+      })
+    );
+    const oramaIndex: OramaIndex = { oramaDb, size: cards.length };
+
+    const identifiers = cards.map((card) => card.identifier);
+
+    return proxy({
+      filter: (
+        searchSettings: SearchSettings,
+        sortBy: SortBy | undefined,
+        artists: Array<string>,
+        printings: Array<Printing>
+      ) => {
+        const results = this.searchOramaIndex(
+          oramaIndex,
+          searchSettings,
+          undefined,
+          [],
+          sortBy,
+          oramaIndex.size,
+          undefined,
+          printings,
+          artists
+        );
+        const matches = results?.hits.map((hit) => hit.id) ?? [];
+        if (sortBy !== undefined) return matches;
+
+        const matchedIds = new Set(matches);
+        return identifiers.filter((id) => matchedIds.has(id));
+      },
+    });
   }
 
   public retrieveCardIdentifiers(
     searchSettings: SearchSettings,
     query: string | undefined,
     cardTypes: Array<CardType>,
-    limit?: number
+    limit?: number,
+    offset?: number
   ): Array<string> | undefined {
-    const results = this.search(searchSettings, query, cardTypes, limit);
+    const results = this.search(
+      searchSettings,
+      query,
+      cardTypes,
+      undefined,
+      limit,
+      offset
+    );
     return results !== undefined
-      ? results.map((cardDocument) => cardDocument.id)
+      ? results.hits.map((cardDocument) => cardDocument.id)
       : undefined;
   }
 
@@ -245,14 +399,9 @@ export class ClientSearchService {
     const localResults: SearchResults = {};
     for (const searchQuery of searchQueries) {
       if (searchQuery.query) {
-        if (
-          !Object.prototype.hasOwnProperty.call(localResults, searchQuery.query)
-        ) {
-          localResults[searchQuery.query] = {
-            CARD: [],
-            CARDBACK: [],
-            TOKEN: [],
-          };
+        const hashkey = computeSearchQueryHashKey(searchQuery);
+        if (!Object.prototype.hasOwnProperty.call(localResults, hashkey)) {
+          localResults[searchQuery.query] = [];
         }
 
         const localResultsForQuery = this.retrieveCardIdentifiers(
@@ -261,12 +410,35 @@ export class ClientSearchService {
           [searchQuery.cardType]
         );
         if (localResultsForQuery !== undefined) {
-          localResults[searchQuery.query][searchQuery.cardType] =
-            localResultsForQuery;
+          localResults[hashkey] = localResultsForQuery;
         }
       }
     }
     return localResults;
+  }
+
+  public exploreSearch(
+    sortBy: SortBy | undefined,
+    query: string | undefined,
+    cardTypes: Array<CardType>,
+    searchSettings: SearchSettings,
+    pageStart: number,
+    pageSize: number
+  ): { cards: Array<CardDocument>; count: number } {
+    const searchResults = this.search(
+      searchSettings,
+      query,
+      cardTypes,
+      sortBy,
+      pageSize,
+      pageStart
+    );
+    const cardIds = searchResults?.hits?.map(({ id }) => id) ?? [];
+    const cards = this.getCardDocumentsArray(cardIds);
+    return {
+      cards: cards,
+      count: searchResults?.count ?? 0,
+    };
   }
 
   public retrieveCardbackIdentifiers(
@@ -281,18 +453,35 @@ export class ClientSearchService {
     );
   }
 
+  private getCardDocument(identifier: string): CardDocument | undefined {
+    const oramaCardDocument = this.getByID(identifier);
+    return oramaCardDocument
+      ? this.translateOramaCardDocumentToCardDocument(oramaCardDocument)
+      : undefined;
+  }
+
+  private getCardDocumentsArray(
+    identifiersToSearch: Array<string>
+  ): Array<CardDocument> {
+    return identifiersToSearch.reduce(
+      (accumulated: Array<CardDocument>, identifier: string) => {
+        const cardDocument = this.getCardDocument(identifier);
+        if (cardDocument !== undefined) {
+          accumulated.push(cardDocument);
+        }
+        return accumulated;
+      },
+      [] as Array<CardDocument>
+    );
+  }
+
   public getCardDocuments(identifiersToSearch: Array<string>): CardDocuments {
     return Object.fromEntries(
       identifiersToSearch.reduce(
         (accumulated: Array<[string, CardDocument]>, identifier: string) => {
-          const oramaCardDocument = this.getByID(identifier) as
-            | OramaCardDocument
-            | undefined;
-          if (oramaCardDocument !== undefined) {
-            accumulated.push([
-              oramaCardDocument.id,
-              this.translateOramaCardDocumentToCardDocument(oramaCardDocument),
-            ]);
+          const cardDocument = this.getCardDocument(identifier);
+          if (cardDocument !== undefined) {
+            accumulated.push([cardDocument.identifier, cardDocument]);
           }
           return accumulated;
         },
@@ -371,8 +560,9 @@ export class ClientSearchService {
                   getDefaultSearchSettings([], false),
                   undefined,
                   [cardType],
+                  undefined,
                   cardType === CardTypeSchema.Card ? 4 : 1
-                )?.map((result) =>
+                )?.hits?.map((result) =>
                   this.translateOramaCardDocumentToCardDocument(result.document)
                 )
               : [],

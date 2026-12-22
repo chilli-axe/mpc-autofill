@@ -37,7 +37,7 @@ export type {
   SupporterTier,
   Tag,
 } from "@/common/schema_types";
-import { Orama, Schema, SearchableType } from "@orama/orama";
+import { Orama, SearchableType } from "@orama/orama";
 
 export const assertNever = (value: never) => {
   throw new Error("Unexpected value: " + value);
@@ -104,12 +104,8 @@ export interface SourceDocumentsState extends ThunkStateBase {
   sourceDocuments?: SourceDocuments; // null indicates the data has not yet loaded from the backend
 }
 
-export type SearchResultsForQuery = {
-  [cardType in CardType]?: Array<string>;
-};
-
 export interface SearchResults {
-  [query: string]: SearchResultsForQuery;
+  [hashKey: string]: Array<string>;
 }
 
 export interface SearchResultsState extends ThunkStateBase {
@@ -128,11 +124,21 @@ export interface ProjectMember {
 }
 
 export type SlotProjectMembers = {
-  [face in Faces]: ProjectMember | null;
-};
+  /**
+   * Stable identity for this slot, used as a React key during drag-and-drop
+   * sorting. dnd-kit's OptimisticSortingPlugin physically moves DOM elements
+   * to show the in-progress reorder; React reconciles by key rather than
+   * position, so index-based keys cause React to patch elements in-place at
+   * their dnd-kit-moved positions (wrong visual order). A stable, non-positional
+   * key ensures React moves the correct DOM nodes instead.
+   */
+  id: string;
+} & { [face in Faces]: ProjectMember | null };
 
 export type Project = {
   members: Array<SlotProjectMembers>;
+  /** Monotonically incrementing counter for generating stable member IDs. */
+  nextMemberId: number;
   cardback: string | null;
   mostRecentlySelectedSlot: Slot | null;
 };
@@ -141,11 +147,17 @@ export interface DFCPairs {
   [front: string]: string;
 }
 
+export type FacetBy = "Source" | "Printing" | "None" | "Artist";
+
 export interface ViewSettingsState {
   frontsVisible: boolean;
-  sourcesVisible: { [source: string]: boolean };
-  facetBySource: boolean;
+  facetBy: FacetBy;
+  facetsVisible: { [facetKey: string]: boolean };
+  compressed: boolean;
   jumpToVersionVisible: boolean;
+  viewVisible: boolean;
+  sortVisible: boolean;
+  filterVisible: boolean;
 }
 
 export type Cardstock =
@@ -206,7 +218,6 @@ export type Modals =
   | "supportDeveloper"
   | "supportBackend"
   | "invalidIdentifiers"
-  | "finishedMyProject"
   | "PDFGenerator";
 
 export type NoPropModals = Exclude<
@@ -246,12 +257,18 @@ export const OramaSchema = {
   id: "string" as SearchableType,
   name: "string" as SearchableType,
   searchq: "string" as SearchableType,
+  sourceId: "number" as SearchableType,
+  lastModifiedNumber: "number" as SearchableType,
+  createdNumber: "number" as SearchableType,
   cardType: "enum",
   extension: "enum",
   language: "enum",
   tags: "enum[]", // enum allows using "not contained in" filters
   dpi: "number",
   size: "number",
+  expansionCode: "string",
+  collectorNumber: "string",
+  artist: "enum",
 } as const;
 
 export type LocalFileHandleParams = {
@@ -279,6 +296,7 @@ export type OramaCardDocument = Pick<
   | "name"
   | "searchq"
   | "source"
+  | "sourceId"
   | "sourceVerbose"
   | "cardType"
   | "extension"
@@ -286,7 +304,18 @@ export type OramaCardDocument = Pick<
   | "tags"
   | "dpi"
   | "size"
-> & { id: string; lastModified: Date } & { params: FileHandleParams };
+> & {
+  id: string;
+  lastModified: Date;
+  lastModifiedNumber: number;
+  created: Date;
+  createdNumber: number;
+  expansionCode: string;
+  collectorNumber: string;
+  artist: string;
+} & {
+  params: FileHandleParams;
+};
 
 export interface OramaIndex {
   oramaDb: Orama<typeof OramaSchema>;
@@ -564,3 +593,11 @@ export const GoogleDriveImageMimeTypes = [
   "image/jpg",
   "image/jpeg",
 ];
+
+export type OramaSearchResult = { id: string; document: OramaCardDocument };
+export type OramaSearchResults = {
+  hits: Array<OramaSearchResult>;
+  count: number;
+};
+
+export type BackendType = "local" | "remote";

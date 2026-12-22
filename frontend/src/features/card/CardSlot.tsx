@@ -6,22 +6,32 @@
  * card slot for the same slot number in the other face.
  */
 
+import { useSortable } from "@dnd-kit/react/sortable";
 import React, { memo, useState } from "react";
+import Dropdown from "react-bootstrap/Dropdown";
 
+import {
+  areSearchQueriesEqual,
+  doesSearchQueryFilterOnPrinting,
+} from "@/common/processing";
 import {
   Faces,
   SearchQuery,
   useAppDispatch,
   useAppSelector,
+  useAppStore,
 } from "@/common/types";
 import { wrapIndex } from "@/common/utils";
+import { RightPaddedIcon } from "@/components/icon";
 import { MemoizedEditorCard } from "@/features/card/Card";
 import { CardFooter } from "@/features/card/CardFooter";
 import { GridSelectorModal } from "@/features/gridSelector/GridSelectorModal";
 import { showChangeQueryModal } from "@/store/slices/modalsSlice";
 import {
   bulkAlignMemberSelection,
+  bulkRemovePrintingFilter,
   deleteSlots,
+  duplicateSlot,
   expandSelection,
   selectAllSelectedProjectMembersHaveTheSameQuery,
   selectProjectMember,
@@ -32,7 +42,8 @@ import {
 import { selectSearchResultsForQueryOrDefault } from "@/store/slices/searchResultsSlice";
 
 interface CardSlotProps {
-  searchQuery: SearchQuery | undefined;
+  id: string;
+  translate?: string;
   face: Faces;
   slot: number;
 }
@@ -82,51 +93,12 @@ export const MemoizedCardSlotGridSelector = memo(CardSlotGridSelector);
 
 //# endregion
 
-//# region card slot
-
-export function CardSlot({ searchQuery, face, slot }: CardSlotProps) {
-  //# region queries and hooks
-
+const CardGridContextMenu = ({
+  searchQuery,
+  face,
+  slot,
+}: Pick<CardSlotProps, "face" | "slot"> & { searchQuery?: SearchQuery }) => {
   const dispatch = useAppDispatch();
-  const searchResultsForQueryOrDefault = useAppSelector((state) =>
-    selectSearchResultsForQueryOrDefault(
-      state,
-      searchQuery?.query,
-      searchQuery?.cardType,
-      face
-    )
-  );
-  const projectMember = useAppSelector((state) =>
-    selectProjectMember(state, face, slot)
-  );
-  const selectedImage = projectMember?.selectedImage;
-  const selectedSlots = useAppSelector(selectSelectedSlots);
-  const selectedQuery = useAppSelector((state) =>
-    selectAllSelectedProjectMembersHaveTheSameQuery(state, selectedSlots)
-  );
-  const modifySelectedSlots =
-    selectedSlots.length > 1 &&
-    projectMember?.selected &&
-    selectedQuery != null &&
-    // can't use object equality check here
-    selectedQuery.query === searchQuery?.query &&
-    selectedQuery.cardType === searchQuery?.cardType;
-  const slotsToModify: Array<[Faces, number]> = modifySelectedSlots
-    ? selectedSlots
-    : [[face, slot]];
-
-  //# endregion
-
-  //# region state
-
-  const [showGridSelector, setShowGridSelector] = useState<boolean>(false);
-
-  //# endregion
-
-  //# region callbacks
-
-  const handleCloseGridSelector = () => setShowGridSelector(false);
-  const handleShowGridSelector = () => setShowGridSelector(true);
   const handleShowChangeSelectedImageQueriesModal = () => {
     dispatch(
       showChangeQueryModal({
@@ -137,6 +109,85 @@ export function CardSlot({ searchQuery, face, slot }: CardSlotProps) {
   };
   const deleteThisSlot = () => {
     dispatch(deleteSlots({ slots: [slot] }));
+  };
+  const removePrintingFilter = () => {
+    dispatch(bulkRemovePrintingFilter({ slots: [[face, slot]] }));
+  };
+  const duplicateThisSlot = () => {
+    dispatch(duplicateSlot({ slot: slot, quantity: 1 }));
+  };
+  return (
+    <Dropdown className="card-context-menu" align="end">
+      <Dropdown.Toggle variant="" data-testid="more-select-options">
+        <i className="bi bi-three-dots" />
+      </Dropdown.Toggle>
+      <Dropdown.Menu>
+        <Dropdown.Item onClick={handleShowChangeSelectedImageQueriesModal}>
+          <RightPaddedIcon bootstrapIconName="arrow-repeat" /> Change Query
+        </Dropdown.Item>
+        <Dropdown.Item onClick={duplicateThisSlot}>
+          <RightPaddedIcon bootstrapIconName="copy" /> Duplicate
+        </Dropdown.Item>
+        {doesSearchQueryFilterOnPrinting(searchQuery) && (
+          <Dropdown.Item onClick={removePrintingFilter}>
+            <RightPaddedIcon bootstrapIconName="filter" /> Unfilter Printing
+          </Dropdown.Item>
+        )}
+        <Dropdown.Item onClick={deleteThisSlot}>
+          <RightPaddedIcon bootstrapIconName="x-circle" /> Delete
+        </Dropdown.Item>
+      </Dropdown.Menu>
+    </Dropdown>
+  );
+};
+
+//# region card slot
+
+export function CardSlot({ id, face, slot, translate }: CardSlotProps) {
+  const { ref, handleRef, isDragging } = useSortable({
+    id,
+    index: slot,
+  });
+  const [showGridSelector, setShowGridSelector] = useState(false);
+  const dispatch = useAppDispatch();
+  const store = useAppStore();
+  const projectMember = useAppSelector((state) =>
+    selectProjectMember(state, face, slot)
+  );
+  const searchQuery = projectMember?.query;
+  const selectedImage = projectMember?.selectedImage;
+  const searchResultsForQueryOrDefault = useAppSelector((state) =>
+    selectSearchResultsForQueryOrDefault(
+      state,
+      searchQuery?.query,
+      searchQuery?.cardType,
+      searchQuery?.expansionCode,
+      searchQuery?.collectorNumber,
+      face
+    )
+  );
+
+  //# region callbacks
+
+  const handleCloseGridSelector = () => setShowGridSelector(false);
+  const handleShowGridSelector = () => setShowGridSelector(true);
+  const handleShowChangeSelectedImageQueriesModal = () => {
+    let stringifiedSearchQuery: string | null = null;
+    if (searchQuery?.query) {
+      stringifiedSearchQuery = searchQuery.query;
+      if (searchQuery.expansionCode) {
+        stringifiedSearchQuery += ` (${searchQuery.expansionCode})`;
+        if (searchQuery.collectorNumber) {
+          stringifiedSearchQuery += ` ${searchQuery.collectorNumber}`;
+        }
+      }
+    }
+    dispatch(
+      showChangeQueryModal({
+        slots: [[face, slot]],
+        query: stringifiedSearchQuery,
+      })
+    );
   };
   const toggleSelectionForThisMember = (
     event: React.MouseEvent<HTMLButtonElement>
@@ -153,9 +204,18 @@ export function CardSlot({ searchQuery, face, slot }: CardSlotProps) {
   };
 
   const setSelectedImageFromIdentifier = (selectedImage: string) => {
+    const state = store.getState();
+    const slots = selectSelectedSlots(state);
+    const changeSelection =
+      projectMember?.selected &&
+      slots.length > 1 &&
+      areSearchQueriesEqual(
+        selectAllSelectedProjectMembersHaveTheSameQuery(state, slots),
+        searchQuery
+      );
     dispatch(
       setSelectedImages({
-        slots: slotsToModify,
+        slots: changeSelection ? slots : [[face, slot]],
         selectedImage,
         deselect: true,
       })
@@ -192,21 +252,13 @@ export function CardSlot({ searchQuery, face, slot }: CardSlotProps) {
         aria-label={`select-${face}${slot}`}
       >
         <i
-          className={`bi bi${
-            projectMember?.selected ?? false ? "-check" : ""
-          }-square`}
+          className={`bi bi${projectMember?.selected ? "-check" : ""}-square`}
           aria-label={`${face}${slot}-${
-            projectMember?.selected ?? false ? "" : "un"
+            projectMember?.selected ? "" : "un"
           }checked`}
         ></i>
       </button>
-      <button className="remove">
-        <i
-          className="bi bi-x-circle"
-          onClick={deleteThisSlot}
-          aria-label={`remove-${face}${slot}`}
-        ></i>
-      </button>
+      <CardGridContextMenu searchQuery={searchQuery} face={face} slot={slot} />
     </>
   );
   const cardFooter = (
@@ -222,21 +274,28 @@ export function CardSlot({ searchQuery, face, slot }: CardSlotProps) {
   //# endregion
 
   return (
-    <div data-testid={`${face}-slot${slot}`}>
-      <MemoizedEditorCard
-        imageIdentifier={selectedImage}
-        previousImageIdentifier={previousImage}
-        nextImageIdentifier={nextImage}
-        cardHeaderTitle={cardHeaderTitle}
-        cardFooter={cardFooter}
-        cardHeaderButtons={cardHeaderButtons}
-        searchQuery={searchQuery}
-        nameOnClick={handleShowChangeSelectedImageQueriesModal}
-        noResultsFound={
-          searchResultsForQueryOrDefault != null &&
-          searchResultsForQueryOrDefault.length === 0
-        }
-      />
+    <div
+      ref={ref}
+      data-testid={`${face}-slot${slot}`}
+      style={{ opacity: isDragging ? 0.7 : undefined }}
+    >
+      <div className="card-slot-preview" style={{ translate }}>
+        <MemoizedEditorCard
+          imageIdentifier={selectedImage}
+          previousImageIdentifier={previousImage}
+          nextImageIdentifier={nextImage}
+          cardHeaderTitle={cardHeaderTitle}
+          cardFooter={cardFooter}
+          cardHeaderButtons={cardHeaderButtons}
+          handleRef={handleRef}
+          searchQuery={searchQuery}
+          nameOnClick={handleShowChangeSelectedImageQueriesModal}
+          noResultsFound={
+            searchResultsForQueryOrDefault != null &&
+            searchResultsForQueryOrDefault.length === 0
+          }
+        />
+      </div>
 
       {searchResultsForQuery.length > 1 && showGridSelector && (
         <MemoizedCardSlotGridSelector

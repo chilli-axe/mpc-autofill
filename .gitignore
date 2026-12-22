@@ -169,6 +169,7 @@ elasticsearch
 .env_prod
 MPCAutofill/exported_drives.csv
 MPCAutofill/drives.csv
+MPCAutofill/scryfall_cache/*
 /MPCAutofill/node_modules/
 /schemas/node_modules/
 /MPCAutofill/cardpicker/static/css/
@@ -178,3 +179,11 @@ MPCAutofill/drives.csv
 frontend/public/mockServiceWorker.js
 /image-cdn/node_modules/*
 /image-cdn/.wrangler/*
+
+# Playwright
+node_modules/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/

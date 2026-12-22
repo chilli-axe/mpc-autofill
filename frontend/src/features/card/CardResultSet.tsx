@@ -1,331 +1,318 @@
-import React, { PropsWithChildren, useMemo } from "react";
-import Button from "react-bootstrap/Button";
-import Col from "react-bootstrap/Col";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import Card from "react-bootstrap/Card";
 import Row from "react-bootstrap/Row";
-import Stack from "react-bootstrap/Stack";
-// @ts-ignore: https://github.com/arnthor3/react-bootstrap-toggle/issues/21
-import Toggle from "react-bootstrap-toggle";
 
-import { ToggleButtonHeight } from "@/common/constants";
-import { CardDocument, useAppDispatch, useAppSelector } from "@/common/types";
-import { AutofillCollapse } from "@/components/AutofillCollapse";
-import { RightPaddedIcon } from "@/components/icon";
-import { RenderIfVisible } from "@/components/RenderIfVisible";
+import {
+  FavouritesSourceKey,
+  Unknown,
+  UnknownSourceKey,
+} from "@/common/constants";
+import {
+  CardDocuments,
+  FacetBy,
+  useAppDispatch,
+  useAppSelector,
+} from "@/common/types";
+import { AutofillCollapseHeader } from "@/components/AutofillCollapse";
 import { MemoizedEditorCard } from "@/features/card/Card";
-import { selectCardDocumentsByIdentifiers } from "@/store/slices/cardDocumentsSlice";
+import { useGridColumns } from "@/features/card/useGridColumns";
 import { selectSourceNamesByKey } from "@/store/slices/sourceDocumentsSlice";
 import {
-  makeAllSourcesInvisible,
-  makeAllSourcesVisible,
-  selectAnySourcesCollapsed,
-  selectFacetBySource,
-  selectSourcesVisible,
-  toggleFacetBySource,
-  toggleSourceVisible,
+  selectCompressed,
+  selectFacetBy,
+  selectFacetsVisible,
+  setFacetInvisible,
+  setFacetKeys,
+  setFacetVisible,
 } from "@/store/slices/viewSettingsSlice";
 
-interface CardGridCardProps {
-  identifier: string;
-  index: number;
-  selectImage?: {
-    (identifier: string): void;
-  };
-  selectedImage?: string;
-}
-
-function CardGridCard({
-  identifier,
-  index,
-  selectImage,
-  selectedImage,
-}: CardGridCardProps) {
-  return (
-    <MemoizedEditorCard
-      imageIdentifier={identifier}
-      cardHeaderTitle={`Option ${index + 1}`}
-      cardOnClick={selectImage && (() => selectImage(identifier))}
-      key={`gridSelector-${identifier}`}
-      noResultsFound={false}
-      highlight={identifier === selectedImage}
-    />
-  );
-}
-
-function CardRow({ children }: PropsWithChildren) {
-  return (
-    <Row className="g-0 px-3" xxl={6} xl={6} lg={4} md={3} sm={2} xs={2}>
-      {children}
-    </Row>
-  );
-}
-
-interface CardGridDisplayProps {
-  imageIdentifiers: Array<string>;
-  selectImage?: {
-    (identifier: string): void;
-  };
-  selectedImage?: string;
-  sourceNamesByKey: { [sourceKey: string]: string };
-  favoriteIdentifiers?: Array<string>;
-  originalIndexMap?: Map<string, number>;
-}
-
-/**
- * Render all images in a single grid.
- * Expects imageIdentifiers to already be sorted (favorites first) by the parent.
- * Option numbers reflect original indices (for consistency with external references).
- */
-function CardsGroupedTogether({
-  imageIdentifiers,
-  selectImage,
-  selectedImage,
-  originalIndexMap,
-}: CardGridDisplayProps) {
-  return (
-    <CardRow>
-      {imageIdentifiers.map((identifier, visualIndex) => {
-        const originalIndex = originalIndexMap?.get(identifier) ?? visualIndex;
-        return (
-          <RenderIfVisible
-            key={`gridSelector-${identifier}-wrapper`}
-            initialVisible={visualIndex < 20}
-            visibleOffset={500}
-            stayRendered
-          >
-            <CardGridCard
-              identifier={identifier}
-              index={originalIndex}
-              selectImage={selectImage}
-              selectedImage={selectedImage}
-            />
-          </RenderIfVisible>
-        );
-      })}
-    </CardRow>
-  );
-}
-
-const FAVORITES_SOURCE_KEY = "__favorites__";
+const rowColumns = { xs: 2, md: 3, lg: 4, xl: 6 };
 
 interface Section {
   key: string;
-  title: React.ReactNode;
-  items: Array<[string, number]>;
+  title: string;
+  items: string[];
 }
 
-/**
- * Render all images separated by source in collapsible sections.
- * Favorites are shown in a separate collapsible section before the source sections.
- * Option numbers reflect original indices (for consistency with external references).
- */
-function CardsFacetedBySource({
-  imageIdentifiers,
-  selectImage,
-  selectedImage,
-  sourceNamesByKey,
-  favoriteIdentifiers = [],
-  originalIndexMap,
-}: CardGridDisplayProps) {
-  //# region queries and hooks
+function groupResults(
+  facetBy: FacetBy,
+  identifiers: string[],
+  favorites: string[],
+  documents: CardDocuments,
+  sourceNames: Record<string, string>
+): Section[] {
+  if (facetBy === "None") return [];
 
-  const dispatch = useAppDispatch();
-  const sourcesVisible = useAppSelector(selectSourcesVisible);
+  const groups = new Map<string, Section>();
+  const unknown: string[] = [];
+  for (const id of identifiers) {
+    const card = documents[id];
+    if (!card) continue;
+    const key =
+      facetBy === "Source"
+        ? card.source
+        : facetBy === "Printing"
+        ? card.canonicalCard?.expansionName
+        : card.canonicalArtist?.name;
+    if (key == null) {
+      unknown.push(id);
+      continue;
+    }
+    let section = groups.get(key);
+    if (!section) {
+      const title = facetBy === "Source" ? sourceNames[key] ?? key : key;
+      section = { key, title, items: [] };
+      groups.set(key, section);
+    }
+    section.items.push(id);
+  }
 
-  //# endregion
-
-  const favoriteSet = useMemo(
-    () => new Set(favoriteIdentifiers),
-    [favoriteIdentifiers]
-  );
-
-  // TODO: memoizing on array prop? this doesn't work does it?
-  const cardDocuments = useAppSelector((state) =>
-    selectCardDocumentsByIdentifiers(state, imageIdentifiers)
-  );
-
-  // Build unified sections array: favorites first, then sources
-  const sections: Section[] = useMemo(() => {
-    const favoriteItems: Array<[string, number]> = [];
-    const bySource: { [sourceKey: string]: Array<[string, number]> } = {};
-
-    imageIdentifiers.forEach((identifier, visualIndex) => {
-      // Use original index if available, otherwise fall back to visual index
-      const originalIndex = originalIndexMap?.get(identifier) ?? visualIndex;
-
-      if (favoriteSet.has(identifier)) {
-        favoriteItems.push([identifier, originalIndex]);
-      }
-
-      const cardDocument: CardDocument | null = cardDocuments[identifier];
-      if (cardDocument != null) {
-        if (
-          !Object.prototype.hasOwnProperty.call(bySource, cardDocument.source)
-        ) {
-          bySource[cardDocument.source] = [];
-        }
-        bySource[cardDocument.source].push([identifier, originalIndex]);
-      }
+  const sections = Array.from(groups.values());
+  if (favorites.length) {
+    sections.unshift({
+      key: FavouritesSourceKey,
+      title: "Favourites",
+      items: favorites,
     });
+  }
+  if (unknown.length) {
+    sections.push({ key: UnknownSourceKey, title: Unknown, items: unknown });
+  }
+  return sections;
+}
 
-    const result: Section[] = [];
+type ResultRow =
+  | { type: "header"; section: Section; expanded: boolean }
+  | { type: "cards"; headerIndex?: number; items: string[] };
 
-    if (favoriteItems.length > 0) {
-      result.push({
-        key: FAVORITES_SOURCE_KEY,
-        title: "Favorites",
-        items: favoriteItems,
-      });
-    }
+interface CardResultSetProps {
+  scrollRef: React.RefObject<HTMLDivElement>;
+  imageIdentifiers: string[];
+  cardDocuments: CardDocuments;
+  selectedImage?: string;
+  handleClick: (identifier: string) => void;
+  favoriteIdentifiers: string[];
+  optionNumbers: Map<string, number>;
+}
 
-    for (const [sourceKey, items] of Object.entries(bySource)) {
-      result.push({
-        key: sourceKey,
-        title: sourceNamesByKey[sourceKey] ?? sourceKey,
-        items,
-      });
-    }
-
-    return result;
-  }, [
-    cardDocuments,
-    imageIdentifiers,
-    favoriteSet,
-    sourceNamesByKey,
-    originalIndexMap,
-  ]);
-
+const CardOptions = React.memo(function CardOptions({
+  items,
+  optionNumbers,
+  handleClick,
+  selectedImage,
+  compressed,
+}: Pick<
+  CardResultSetProps,
+  "optionNumbers" | "handleClick" | "selectedImage"
+> & {
+  items: string[];
+  compressed: boolean;
+}) {
   return (
     <>
-      {sections.map((section, sectionIndex) => (
-        <React.Fragment key={section.key}>
-          <AutofillCollapse
-            expanded={sourcesVisible[section.key] ?? true}
-            onClick={() => dispatch(toggleSourceVisible(section.key))}
-            zIndex={sectionIndex}
-            title={
-              <h3
-                className="orpheus prevent-select"
-                style={{ fontStyle: "italic" }}
-              >
-                {section.title}
-              </h3>
-            }
-            subtitle={`${section.items.length} version${
-              section.items.length != 1 ? "s" : ""
-            }`}
-            sticky
-          >
-            <CardRow>
-              {section.items.map(([identifier, optionNumber]) => (
-                <RenderIfVisible
-                  key={`gridSelector-${identifier}-wrapper`}
-                  initialVisible={optionNumber < 20}
-                  stayRendered
-                >
-                  <CardGridCard
-                    identifier={identifier}
-                    index={optionNumber}
-                    selectImage={selectImage}
-                    selectedImage={selectedImage}
-                  />
-                </RenderIfVisible>
-              ))}
-            </CardRow>
-          </AutofillCollapse>
-          <div className="py-2" />
-        </React.Fragment>
+      {items.map((identifier) => (
+        <MemoizedEditorCard
+          key={identifier}
+          imageIdentifier={identifier}
+          cardHeaderTitle={`Option ${optionNumbers.get(identifier)}`}
+          cardOnClick={() => handleClick(identifier)}
+          noResultsFound={false}
+          highlight={identifier === selectedImage}
+          compressed={compressed}
+        />
       ))}
     </>
   );
-}
+});
 
-export function CardResultSet({
-  headerText,
+export const CardResultSet = React.memo(function CardResultSet({
+  scrollRef,
   imageIdentifiers,
+  cardDocuments,
   selectedImage,
   handleClick,
-  favoriteIdentifiers = [],
-  originalIndexMap,
-}: {
-  headerText: string;
-  imageIdentifiers: Array<string>;
-  selectedImage?: string;
-  handleClick?: { (identifier: string): void };
-  favoriteIdentifiers?: Array<string>;
-  originalIndexMap?: Map<string, number>;
-}) {
+  favoriteIdentifiers,
+  optionNumbers,
+}: CardResultSetProps) {
   const dispatch = useAppDispatch();
+  const facetBy = useAppSelector(selectFacetBy);
+  const compressed = useAppSelector(selectCompressed);
+  const sourceNames = useAppSelector(selectSourceNamesByKey);
+  const facetsVisible = useAppSelector(selectFacetsVisible);
+  const { columns, measurementRef } = useGridColumns(rowColumns.xs);
 
-  const facetBySource = useAppSelector(selectFacetBySource);
-  const sourceNamesByKey = useAppSelector(selectSourceNamesByKey);
-  const anySourcesCollapsed = useAppSelector(selectAnySourcesCollapsed);
-  const sourceKeys = [FAVORITES_SOURCE_KEY, ...Object.keys(sourceNamesByKey)];
+  const sections = useMemo(
+    () =>
+      groupResults(
+        facetBy,
+        imageIdentifiers,
+        favoriteIdentifiers,
+        cardDocuments,
+        sourceNames
+      ),
+    [facetBy, imageIdentifiers, favoriteIdentifiers, cardDocuments, sourceNames]
+  );
+
+  useEffect(() => {
+    if (facetBy !== "None")
+      dispatch(setFacetKeys(sections.map(({ key }) => key)));
+  }, [dispatch, facetBy, sections]);
+
+  const rows = useMemo(() => {
+    const result: ResultRow[] = [];
+    function addCards(items: string[], headerIndex?: number) {
+      for (let i = 0; i < items.length; i += columns) {
+        result.push({
+          type: "cards",
+          headerIndex,
+          items: items.slice(i, i + columns),
+        });
+      }
+    }
+    if (facetBy === "None") addCards(imageIdentifiers);
+    for (const section of sections) {
+      const expanded = facetsVisible[section.key] ?? true;
+      const headerIndex = result.length;
+      result.push({ type: "header", section, expanded });
+      if (expanded) addCards(section.items, headerIndex);
+    }
+    return result;
+  }, [columns, facetBy, facetsVisible, imageIdentifiers, sections]);
+
+  const cardHeight = useRef(compressed ? 197 : 300);
+  const cardRow = useRef<HTMLDivElement>(null);
+  const getItemKey = useCallback(
+    (index: number) => {
+      const row = rows[index];
+      return row.type === "header" ? `section-${row.section.key}` : index;
+    },
+    [rows]
+  );
+
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scrollRef.current,
+    getItemKey,
+    estimateSize: (index) =>
+      rows[index].type === "header" ? 60 : cardHeight.current,
+    overscan: 2,
+    rangeExtractor: (range) => {
+      const indices = defaultRangeExtractor(range);
+      const first = rows[range.startIndex];
+      if (
+        first.type === "cards" &&
+        first.headerIndex != null &&
+        first.headerIndex < indices[0]
+      ) {
+        indices.unshift(first.headerIndex);
+      }
+      return indices;
+    },
+  });
+  const visibleRows = virtualizer.getVirtualItems();
+  const firstCardRow = visibleRows.find(
+    ({ index }) => rows[index].type === "cards"
+  )?.index;
+
+  // Card rows share a height. Keep individual measurements for wrapping headings.
+  useEffect(() => {
+    if (!cardRow.current) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { height } = entry.contentRect;
+      if (height > 0 && height !== cardHeight.current) {
+        cardHeight.current = height;
+        virtualizer.measure({ keepMeasured: true });
+      }
+    });
+    observer.observe(cardRow.current);
+    return () => observer.disconnect();
+  }, [firstCardRow, virtualizer]);
+
+  function toggleSection(
+    section: Section,
+    expanded: boolean,
+    index: number,
+    start: number
+  ) {
+    if (expanded && start < (scrollRef.current?.scrollTop ?? 0)) {
+      virtualizer.scrollToIndex(index, { align: "start" });
+    }
+    dispatch(
+      expanded ? setFacetInvisible(section.key) : setFacetVisible(section.key)
+    );
+  }
 
   return (
-    <>
-      <div className="px-3 pb-3">
-        <Row>
-          <h4>{headerText}</h4>
-          <Col md={8} sm={6}>
-            <Stack direction="horizontal" gap={2}>
-              <span className="me-auto">Show&nbsp;All&nbsp;Cards...</span>
-              <Toggle
-                onClick={() => dispatch(toggleFacetBySource())}
-                on="Grouped By Source"
-                onClassName="flex-centre"
-                off="Grouped Together"
-                offClassName="flex-centre"
-                onstyle="success"
-                offstyle="info"
-                width={100 + "%"}
-                size="md"
-                height={ToggleButtonHeight + "px"}
-                active={facetBySource}
-              />
-            </Stack>
-          </Col>
-          {facetBySource && (
-            <Col md={4} sm={6}>
-              <div className="d-grid g-0">
-                <Button
-                  onClick={() =>
-                    dispatch(
-                      anySourcesCollapsed
-                        ? makeAllSourcesVisible()
-                        : makeAllSourcesInvisible(sourceKeys)
-                    )
+    <div
+      className="position-relative"
+      style={{ height: virtualizer.getTotalSize() }}
+    >
+      {visibleRows.map(({ index, key, start, size }) => {
+        const row = rows[index];
+        if (row.type === "header") {
+          const { section, expanded } = row;
+          const cardRows = expanded
+            ? Math.ceil(section.items.length / columns)
+            : 0;
+          return (
+            <div
+              key={key}
+              className="position-absolute w-100 pe-none"
+              style={{
+                top: start,
+                height: size + cardRows * cardHeight.current,
+                zIndex: 2,
+              }}
+            >
+              <Card
+                className="position-sticky top-0 pe-auto"
+                data-index={index}
+                ref={virtualizer.measureElement}
+              >
+                <AutofillCollapseHeader
+                  expanded={expanded}
+                  onClick={() => toggleSection(section, expanded, index, start)}
+                  title={
+                    <h3 className="orpheus prevent-select fst-italic">
+                      {section.title}
+                    </h3>
                   }
-                >
-                  <RightPaddedIcon
-                    bootstrapIconName={`arrows-${
-                      anySourcesCollapsed ? "expand" : "collapse"
-                    }`}
-                  />{" "}
-                  {anySourcesCollapsed ? "Expand" : "Collapse"} All
-                </Button>
-              </div>
-            </Col>
-          )}
-        </Row>
-      </div>
-      {facetBySource ? (
-        <CardsFacetedBySource
-          imageIdentifiers={imageIdentifiers}
-          selectImage={handleClick}
-          selectedImage={selectedImage}
-          sourceNamesByKey={sourceNamesByKey}
-          favoriteIdentifiers={favoriteIdentifiers}
-          originalIndexMap={originalIndexMap}
-        />
-      ) : (
-        <CardsGroupedTogether
-          imageIdentifiers={imageIdentifiers}
-          selectImage={handleClick}
-          selectedImage={selectedImage}
-          sourceNamesByKey={sourceNamesByKey}
-          originalIndexMap={originalIndexMap}
-        />
-      )}
-    </>
+                  subtitle={`${section.items.length} version${
+                    section.items.length !== 1 ? "s" : ""
+                  }`}
+                />
+              </Card>
+            </div>
+          );
+        }
+
+        return (
+          <Row
+            key={key}
+            ref={index === firstCardRow ? cardRow : null}
+            className="card-result-row g-0 px-1 position-absolute w-100"
+            {...rowColumns}
+            style={{ top: start }}
+          >
+            <CardOptions
+              items={row.items}
+              optionNumbers={optionNumbers}
+              handleClick={handleClick}
+              selectedImage={selectedImage}
+              compressed={compressed}
+            />
+          </Row>
+        );
+      })}
+      <Row
+        {...rowColumns}
+        ref={measurementRef}
+        aria-hidden="true"
+        className="g-0 invisible"
+      >
+        <div />
+      </Row>
+    </div>
   );
-}
+});

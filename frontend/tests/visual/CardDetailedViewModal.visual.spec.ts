@@ -74,8 +74,15 @@ test.describe("CardDetailedViewModal visual tests", () => {
           - row /File Size \\d+ MB/:
             - rowheader "File Size"
             - cell /\\d+ MB/
+          - row "Canonical Card Unknown":
+            - rowheader "Canonical Card"
+            - cell "Unknown"
+          - row "Canonical Artist Unknown":
+            - rowheader "Canonical Artist"
+            - cell "Unknown"
       - button " Download Image"
-      - spinbutton: "1"
+      - button " Add to Favorites"
+      - spinbutton "1"
       - button " Add to Project"
       - button "Close"
     `);
