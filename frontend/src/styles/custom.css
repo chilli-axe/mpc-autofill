@@ -40,6 +40,7 @@
   align-self: flex-start;
 }
 
+.card-result-row .mpccard,
 .card-slot-row > :first-child .mpccard {
   content-visibility: visible;
 }

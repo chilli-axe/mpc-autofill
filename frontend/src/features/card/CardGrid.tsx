@@ -2,12 +2,7 @@ import { DragDropProvider, PointerSensor } from "@dnd-kit/react";
 import { isSortable } from "@dnd-kit/react/sortable";
 import styled from "@emotion/styled";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import React, {
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Modal from "react-bootstrap/Modal";
 import Row from "react-bootstrap/Row";
 import { shallowEqual } from "react-redux";
@@ -15,6 +10,7 @@ import { shallowEqual } from "react-redux";
 import { useAppDispatch, useAppSelector } from "@/common/types";
 import { Spinner } from "@/components/Spinner";
 import { MemoizedCardSlot } from "@/features/card/CardSlot";
+import { useGridColumns } from "@/features/card/useGridColumns";
 import {
   moveSlot,
   selectIsProjectEmpty,
@@ -55,6 +51,8 @@ function CardGridDefault() {
   );
 }
 
+const rowColumns = { xs: 1, md: 2, lg: 3, xxl: 4 };
+
 const sensors = [
   PointerSensor.configure({
     preventActivation: (event: PointerEvent) =>
@@ -62,18 +60,6 @@ const sensors = [
       (event.target as Element).closest("a.dropdown-item") != null,
   }),
 ];
-
-function subscribeToResize(onResize: () => void) {
-  window.addEventListener("resize", onResize);
-  return () => window.removeEventListener("resize", onResize);
-}
-
-function getColumnCount() {
-  if (window.innerWidth >= 1400) return 4;
-  if (window.innerWidth >= 992) return 3;
-  if (window.innerWidth >= 768) return 2;
-  return 1;
-}
 
 interface SlotMove {
   fromIndex: number;
@@ -108,11 +94,7 @@ export function CardGrid() {
   const isProjectEmpty = useAppSelector(selectIsProjectEmpty);
   const activeFace = useAppSelector(selectActiveFace);
   const ids = useAppSelector(selectProjectMemberIds, shallowEqual);
-  const columns = useSyncExternalStore(
-    subscribeToResize,
-    getColumnCount,
-    () => 1
-  );
+  const { columns, measurementRef } = useGridColumns(rowColumns.xs);
   const grid = useRef<HTMLDivElement>(null);
   const rowHeight = useRef(450);
   const [preview, setPreview] = useState<SlotMove | null>(null);
@@ -197,7 +179,7 @@ export function CardGrid() {
             return (
               <Row
                 key={row.key}
-                xs={columns}
+                {...rowColumns}
                 className="card-slot-row g-0 position-absolute w-100"
                 style={{ top: row.start }}
               >
@@ -217,6 +199,14 @@ export function CardGrid() {
               </Row>
             );
           })}
+          <Row
+            {...rowColumns}
+            ref={measurementRef}
+            aria-hidden="true"
+            className="g-0 invisible"
+          >
+            <div />
+          </Row>
         </div>
       </DragDropProvider>
       <Modal scrollable show={fetchingCardData && !isProjectEmpty} centered>

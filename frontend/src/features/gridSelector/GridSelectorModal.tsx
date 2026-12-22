@@ -86,6 +86,7 @@ export function GridSelectorModal({
   //# region state
 
   const [settingsVisible, setSettingsVisible] = useState<boolean>(true);
+  const resultsRef = useRef<HTMLDivElement>(null);
   const focusRef = useRef<HTMLInputElement>(null);
 
   const [initialSettings] = useState(() =>
@@ -195,10 +196,10 @@ export function GridSelectorModal({
       };
     }, [filteredIdentifiers, favoriteIdentifiersSet]);
 
-  // Map from identifier to original index (for consistent option numbering)
-  const originalIndexMap = useMemo(() => {
+  // Keep option numbers stable across filters, sorting and grouping.
+  const optionNumbers = useMemo(() => {
     const map = new Map<string, number>();
-    imageIdentifiers.forEach((id, index) => map.set(id, index));
+    imageIdentifiers.forEach((id, index) => map.set(id, index + 1));
     return map;
   }, [imageIdentifiers]);
 
@@ -274,6 +275,8 @@ export function GridSelectorModal({
             </OverflowCol>
           )}
           <OverflowCol
+            ref={resultsRef}
+            data-testid="grid-selector-results"
             lg={settingsVisible ? 9 : 12}
             sm={settingsVisible ? 8 : 12}
             xs={settingsVisible ? 6 : 12}
@@ -285,11 +288,13 @@ export function GridSelectorModal({
             )}
             <Blurrable disabled={displaySpinner}>
               <CardResultSet
+                scrollRef={resultsRef}
+                cardDocuments={cardDocumentsByIdentifier}
                 imageIdentifiers={sortedFilteredIdentifiers}
                 handleClick={selectImage}
                 selectedImage={selectedImage}
                 favoriteIdentifiers={favoriteIdentifiersInFilteredResults}
-                originalIndexMap={originalIndexMap}
+                optionNumbers={optionNumbers}
               />
             </Blurrable>
             {noSearchResults && (
