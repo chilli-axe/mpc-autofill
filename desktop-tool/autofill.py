@@ -54,8 +54,11 @@ def prompt_if_no_arguments(prompt: str) -> Union[str, bool]:
     "--browser",
     prompt=prompt_if_no_arguments("Which web browser should the tool run on?"),
     default=Browsers.chrome.name,
-    type=click.Choice(sorted([browser.name for browser in Browsers]), case_sensitive=False),
-    help="The web browser to run the tool on.",
+    type=click.Choice(
+        sorted(browser.name for browser in Browsers if browser != Browsers.safari or sys.platform == "darwin"),
+        case_sensitive=False,
+    ),
+    help="For Safari on macOS, run 'safaridriver --enable' once and quit Safari before starting.",
 )
 @click.option(
     "--binary-location",
@@ -75,19 +78,16 @@ def prompt_if_no_arguments(prompt: str) -> Union[str, bool]:
 )
 @click.option(
     "--auto-save/--no-auto-save",
-    prompt=prompt_if_no_arguments("Automatically save this project to your account while the tool is running?"),
-    default=True,
-    help=(
-        "If this flag is passed, the tool will automatically save your project to your account after "
-        "processing each batch of cards."
-    ),
+    default=None,
+    show_default="enabled except for Safari",
+    help="Save each batch to your account. Safari requires a direct MakePlayingCards login.",
     is_flag=True,
 )
 @click.option(
     "--auto-save-threshold",
     type=click.IntRange(1, None),
     default=5,
-    help="Controls how often the project should be saved in terms of the number of cards uploaded.",
+    help="Save after this many changed images and at the end of each face.",
 )
 @click.option(
     "--exportpdf",
@@ -164,7 +164,7 @@ def prompt_if_no_arguments(prompt: str) -> Union[str, bool]:
 #     is_flag=True,
 # )
 def main(
-    auto_save: bool,
+    auto_save: Optional[bool],
     auto_save_threshold: int,
     browser: str,
     directory: Optional[str],
@@ -180,6 +180,19 @@ def main(
     write_debug_logs: bool,
     # convert_to_jpeg: bool,
 ) -> None:
+    selected_browser = Browsers[browser]
+    target_site = TargetSites[site]
+    using_safari = selected_browser == Browsers.safari
+    if not exportpdf:
+        if using_safari and binary_location is not None:
+            raise click.UsageError("Safari uses the system browser. Omit --binary-location.")
+        if auto_save and not selected_browser.supports_accounts(target_site):
+            raise click.UsageError("Safari only supports --auto-save on MakePlayingCards.")
+        if auto_save is None:
+            auto_save = not using_safari
+            if len(sys.argv) == 1 and selected_browser.supports_accounts(target_site):
+                auto_save = click.confirm("Automatically save this project to your account?", default=auto_save)
+
     working_directory: str = DEFAULT_WORKING_DIRECTORY
     if directory:
         if not os.path.isdir(directory):
@@ -201,6 +214,7 @@ def main(
         log_debug_to_file=write_debug_logs,
         stdout_log_level=logging.getLevelName(log_level),
     )
+    runner = None
     try:
         with keepawake(keep_screen_awake=True) if not allowsleep else nullcontext():
             logger.info("MPC Autofill desktop tool has successfully initialised!")
@@ -218,28 +232,42 @@ def main(
                     post_processing_config=post_processing_config
                 )
             else:
-                target_site = TargetSites[site]
                 card_orders = aggregate_and_split_orders(
                     orders=CardOrder.from_xmls_in_folder(working_directory=working_directory),
                     target_site=target_site,
                     combine_orders=combine_orders,
                 )
+                if using_safari and len(card_orders) > 1:
+                    raise click.UsageError("Safari can only fill one project per run. Select one project at a time.")
+                if using_safari:
+                    logger.info("Leave the Safari window untouched until review. Answer prompts in the terminal.")
                 web_server = WebServer()
-                AutofillDriver(
-                    browser=Browsers[browser],
+                runner = AutofillDriver(
+                    browser=selected_browser,
                     target_site=target_site,
                     binary_location=binary_location,
                     starting_url=web_server.server_url(),
-                ).execute_orders(
+                )
+                runner.execute_orders(
                     orders=card_orders,
                     auto_save_threshold=auto_save_threshold if auto_save else None,
                     post_processing_config=post_processing_config,
                 )
+                exit_prompt = (
+                    "Click inside the Safari window and choose Stop Session to take control. "
+                    "Save your project in Safari before pressing Enter to exit."
+                    if using_safari
+                    else f"Press {bold('Enter')} to close this window - your browser window will remain open."
+                )
                 input(
                     f"If this software has brought you joy and you'd like to throw a few bucks my way,\n"
                     f"you can find my tip jar here: {bold('https://www.buymeacoffee.com/chilli.axe')} Thank you!\n\n"
-                    f"Press {bold('Enter')} to close this window - your browser window will remain open.\n"
+                    f"{exit_prompt}\n"
                 )
+    except (click.ClickException, click.Abort):
+        if using_safari and runner is not None:
+            runner.driver.quit()
+        raise
     except ValidationException as e:
         input(f"There was a problem with your order file:\n\n{bold(e)}\n\nPress Enter to exit.")
         sys.exit(0)
