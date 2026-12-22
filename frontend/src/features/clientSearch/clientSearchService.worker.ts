@@ -1,5 +1,5 @@
 import { create, getByID, insertMultiple, search } from "@orama/orama";
-import { expose } from "comlink";
+import { expose, proxy } from "comlink";
 
 import { Printing, Unknown } from "@/common/constants";
 import { computeSearchQueryHashKey, toSearchable } from "@/common/processing";
@@ -286,13 +286,7 @@ export class ClientSearchService {
     );
   }
 
-  public async filterGridSelectorIdentifiers(
-    cards: Array<CardDocument>,
-    searchSettings: SearchSettings,
-    sortBy: SortBy | undefined,
-    artists: Array<string>,
-    printings: Array<Printing>
-  ): Promise<Array<string>> {
+  public async createGridSelectorIndex(cards: Array<CardDocument>) {
     const oramaDb = await create({
       schema: OramaSchema,
       sort: {
@@ -342,26 +336,33 @@ export class ClientSearchService {
     );
     const oramaIndex: OramaIndex = { oramaDb, size: cards.length };
 
-    const results = this.searchOramaIndex(
-      oramaIndex,
-      searchSettings,
-      undefined,
-      [],
-      sortBy,
-      undefined,
-      undefined,
-      printings,
-      artists
-    );
-    if (sortBy !== undefined) {
-      return results?.hits.map((hit) => hit.id) ?? [];
-    } else {
-      // honour the ordering of `cards`
-      const resultsSet = new Set(results?.hits.map((hit) => hit.id));
-      return cards
-        .map((card) => card.identifier)
-        .filter((identifier) => resultsSet.has(identifier));
-    }
+    const identifiers = cards.map((card) => card.identifier);
+
+    return proxy({
+      filter: (
+        searchSettings: SearchSettings,
+        sortBy: SortBy | undefined,
+        artists: Array<string>,
+        printings: Array<Printing>
+      ) => {
+        const results = this.searchOramaIndex(
+          oramaIndex,
+          searchSettings,
+          undefined,
+          [],
+          sortBy,
+          oramaIndex.size,
+          undefined,
+          printings,
+          artists
+        );
+        const matches = results?.hits.map((hit) => hit.id) ?? [];
+        if (sortBy !== undefined) return matches;
+
+        const matchedIds = new Set(matches);
+        return identifiers.filter((id) => matchedIds.has(id));
+      },
+    });
   }
 
   public retrieveCardIdentifiers(

@@ -28,7 +28,7 @@ import { Blurrable } from "@/components/Blurrable";
 import { OverflowCol } from "@/components/OverflowCol";
 import { Spinner } from "@/components/Spinner";
 import { CardResultSet } from "@/features/card/CardResultSet";
-import { useClientSearchContext } from "@/features/clientSearch/clientSearchContext";
+import { useGridSelectorIndex } from "@/features/clientSearch/clientSearchHooks";
 import { GridSelectorFilters } from "@/features/gridSelector/GridSelectorFilters";
 import { GenericErrorPage } from "@/features/ui/GenericErrorPage";
 import { selectCardDocumentsByIdentifiers } from "@/store/slices/cardDocumentsSlice";
@@ -72,13 +72,20 @@ export function GridSelectorModal({
 }: GridSelectorProps) {
   //# region queries and hooks
 
-  const { clientSearchService } = useClientSearchContext();
-
   const favoriteIdentifiersSet = useAppSelector(selectFavoriteIdentifiersSet);
   const globalSearchSettings = useAppSelector(selectSearchSettings);
-  const cardDocumentsByIdentifier = useAppSelector((state) =>
-    selectCardDocumentsByIdentifiers(state, imageIdentifiers)
+  const cardDocumentsByIdentifier = useAppSelector(
+    (state) => selectCardDocumentsByIdentifiers(state, imageIdentifiers),
+    shallowEqual
   );
+  const cards = useMemo(
+    () =>
+      imageIdentifiers
+        .map((id) => cardDocumentsByIdentifier[id])
+        .filter((card): card is CardDocument => card !== undefined),
+    [imageIdentifiers, cardDocumentsByIdentifier]
+  );
+  const index = useGridSelectorIndex(show ? cards : undefined);
   const sourceDocuments = useAppSelector(selectSourceDocuments);
 
   //# endregion
@@ -139,16 +146,17 @@ export function GridSelectorModal({
 
   //# region effects
 
-  // Filter and sort identifiers via the worker whenever debounced settings or identifiers change
   useEffect(() => {
+    if (index === undefined) return;
+    if (index === null) {
+      setFilteredIdentifiers(imageIdentifiers);
+      setIsFiltering(false);
+      return;
+    }
     let cancelled = false;
     setIsFiltering(true);
-    const cards = Object.values(cardDocumentsByIdentifier).filter(
-      (card): card is CardDocument => card !== undefined
-    );
-    clientSearchService
-      .filterGridSelectorIdentifiers(
-        cards,
+    index
+      .filter(
         {
           searchTypeSettings: globalSearchSettings.searchTypeSettings,
           filterSettings: debouncedFilter.filterSettings,
@@ -170,8 +178,7 @@ export function GridSelectorModal({
       cancelled = true;
     };
   }, [
-    clientSearchService,
-    cardDocumentsByIdentifier,
+    index,
     debouncedFilter,
     imageIdentifiers,
     globalSearchSettings.searchTypeSettings,
@@ -203,7 +210,8 @@ export function GridSelectorModal({
     return map;
   }, [imageIdentifiers]);
 
-  const displaySpinner = debouncedFilterState.isPending() || isFiltering;
+  const displaySpinner =
+    index === undefined || debouncedFilterState.isPending() || isFiltering;
 
   // Constraints derived from the project-level search settings (only applied when applySearchSettings is true)
   const projectFilter = applySearchSettings
