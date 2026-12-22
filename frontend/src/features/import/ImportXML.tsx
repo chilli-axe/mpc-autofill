@@ -16,9 +16,10 @@ import Modal from "react-bootstrap/Modal";
 import Toggle from "react-bootstrap-toggle";
 
 import {
+  Back,
   Cardback,
   Cardstocks,
-  ProjectMaxSize,
+  Front,
   ProjectName,
   ToggleButtonHeight,
 } from "@/common/constants";
@@ -29,11 +30,7 @@ import { Cardstock, SlotProjectMembers } from "@/common/types";
 import { RightPaddedIcon } from "@/components/icon";
 import { MakePlayingCardsLink } from "@/components/MakePlayingCardsLink";
 import { setCardstock, setFoil } from "@/store/slices/finishSettingsSlice";
-import {
-  addMembers,
-  selectProjectCardback,
-  selectProjectSize,
-} from "@/store/slices/projectSlice";
+import { addMembers, selectProjectCardback } from "@/store/slices/projectSlice";
 
 interface ImportXMLProps {
   onImportComplete?: () => void;
@@ -42,7 +39,6 @@ interface ImportXMLProps {
 export function ImportXML({ onImportComplete }: ImportXMLProps) {
   const dispatch = useAppDispatch();
   const projectCardback = useAppSelector(selectProjectCardback);
-  const projectSize = useAppSelector(selectProjectSize);
 
   const [useXMLCardback, setUseXMLCardback] = useState<boolean>(true);
   const [useXMLFinishSettings, setUseXMLFinishSettings] =
@@ -64,96 +60,54 @@ export function ImportXML({ onImportComplete }: ImportXMLProps) {
     const stock = detailsElement.getElementsByTagName("stock")[0]?.textContent;
     const foil =
       detailsElement.getElementsByTagName("foil")[0]?.textContent === "true";
-    const frontsElement = rootElement.getElementsByTagName("fronts")[0];
-    const backsElement = rootElement.getElementsByTagName("backs")[0];
-
-    const frontCardElements = frontsElement.getElementsByTagName("card");
-    const backCardElements =
-      backsElement != null
-        ? backsElement.getElementsByTagName("card")
-        : undefined;
-
     const xmlCardback =
       rootElement.getElementsByTagName("cardback")[0]?.textContent ??
       projectCardback;
 
-    // `newMembers` is initialised with the maximum length it might need to contain all cards
-    // the project can hold, then is truncated later according to `lastNonNullSlot`
-    let lastNonNullSlot = 0;
-    const newMembers: Array<Omit<SlotProjectMembers, "id">> = Array.from(
-      { length: ProjectMaxSize - projectSize },
-      () => {
-        return { front: null, back: null };
-      }
-    );
-
-    // it's actually important that we iterate over the backs before the fronts
-    // this way, we can determine if each card needs to be given the project cardback or not
-    if (backCardElements != null) {
-      // TODO: avoid copy/pasting this stuff?
-      for (const backCardElement of backCardElements) {
+    const membersBySlot: Array<Omit<SlotProjectMembers, "id"> | undefined> = [];
+    for (const face of [Front, Back]) {
+      const cardElements = rootElement
+        .getElementsByTagName(`${face}s`)[0]
+        ?.getElementsByTagName("card");
+      for (const cardElement of cardElements ?? []) {
         const slotsText =
-          backCardElement.getElementsByTagName("slots")[0]?.textContent;
+          cardElement.getElementsByTagName("slots")[0]?.textContent;
         if (slotsText == null) {
           continue;
         }
         const searchQuery = processSearchQuery(
-          backCardElement.getElementsByTagName("query")[0].textContent ?? ""
+          cardElement.getElementsByTagName("query")[0].textContent ?? ""
         );
-        slotsText
-          .split(",")
-          .map((slotText) => parseInt(slotText))
-          .forEach((slot) => {
-            newMembers[slot].back = {
-              query: searchQuery,
-              selectedImage:
-                backCardElement.getElementsByTagName("id")[0].textContent ??
-                undefined,
-              selected: false,
-            };
-
-            lastNonNullSlot = Math.max(lastNonNullSlot, slot);
-          });
-      }
-    }
-
-    for (const frontCardElement of frontCardElements) {
-      const slotsText =
-        frontCardElement.getElementsByTagName("slots")[0].textContent;
-      if (slotsText == null) {
-        continue;
-      }
-      const searchQuery = processSearchQuery(
-        frontCardElement.getElementsByTagName("query")[0].textContent ?? ""
-      );
-
-      slotsText
-        .split(",")
-        .map((slotText) => parseInt(slotText))
-        .forEach((slot) => {
-          newMembers[slot].front = {
+        const selectedImage =
+          cardElement.getElementsByTagName("id")[0].textContent ?? undefined;
+        for (const slotText of slotsText.split(",")) {
+          const slot = parseInt(slotText);
+          if (!Number.isInteger(slot) || slot < 0 || slot >= 2 ** 32 - 1) {
+            alert("Invalid slot number in XML file");
+            return;
+          }
+          const member = (membersBySlot[slot] ??= { front: null, back: null });
+          member[face] = {
             query: searchQuery,
-            selectedImage:
-              frontCardElement.getElementsByTagName("id")[0].textContent ??
-              undefined,
+            selectedImage,
             selected: false,
           };
 
-          // apply the uploaded XML's cardback if the card doesn't have a matching back
-          // and if the user wants to retain the XML's cardback
-          // otherwise, default to the project's cardback
-          if (newMembers[slot].back == null) {
-            newMembers[slot].back = {
+          if (face === Front && member.back == null) {
+            member.back = {
               query: { query: null, cardType: Cardback },
               selectedImage: useXMLCardback ? xmlCardback : undefined,
               selected: false,
             };
           }
-
-          lastNonNullSlot = Math.max(lastNonNullSlot, slot);
-        });
+        }
+      }
     }
-    dispatch(addMembers({ members: newMembers.slice(0, lastNonNullSlot + 1) }));
+    const members = Array.from(
+      membersBySlot,
+      (member) => member ?? { front: null, back: null }
+    );
+    dispatch(addMembers({ members }));
 
     if (
       useXMLFinishSettings &&

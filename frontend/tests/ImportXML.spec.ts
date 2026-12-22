@@ -1,3 +1,5 @@
+import { expect } from "@playwright/test";
+
 import { S30, SelectedImageSeparator } from "@/common/constants";
 import {
   cardDocument1,
@@ -157,6 +159,39 @@ test.describe("ImportXML", () => {
       ]
     );
     await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+  });
+
+  test("importing an XML larger than the former 612-card limit", async ({
+    page,
+    network,
+  }) => {
+    network.use(
+      cardDocumentsThreeResults,
+      cardbacksTwoOtherResults,
+      sourceDocumentsOneResult,
+      searchResultsOneResult,
+      ...defaultHandlers
+    );
+    await loadPageWithDefaultBackend(page);
+
+    const slots = Array.from({ length: 613 }, (_, slot) => slot).join(",");
+    await importXML(
+      page,
+      `<order>
+        <details><quantity>613</quantity></details>
+        <fronts>
+          <card>
+            <id>${cardDocument1.identifier}</id>
+            <slots>${slots}</slots>
+            <query>my search query</query>
+          </card>
+        </fronts>
+      </order>`
+    );
+
+    await expect(
+      page.getByText(/Your project contains 613 cards/)
+    ).toBeVisible();
   });
 
   test("importing one specific card version by XML into an empty project", async ({

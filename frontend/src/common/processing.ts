@@ -9,11 +9,9 @@ import {
   Card,
   Cardback,
   CardTypePrefixes,
-  CardTypeSeparator,
   CSVHeaders,
   FaceSeparator,
   FaceSeparatorRegexEscaped,
-  ProjectMaxSize,
   ReversedCardTypePrefixes,
   SelectedImageSeparator,
   Token,
@@ -277,24 +275,16 @@ export function processStringAsMultipleLines(
 
 /**
  * This function converts `lines` into a format ready to be added to the Redux store.
- * The project max size is respected here in addition to in the `addMembers` action
- * to avoid doing unnecessary processing work if a large list of `ProcessedLine` items
- * is given.
  */
 export function convertLinesIntoSlotProjectMembers(
-  lines: Array<ProcessedLine>,
-  memberCount: number
+  lines: Array<ProcessedLine>
 ): Array<Omit<SlotProjectMembers, "id">> {
   let newMembers: Array<Omit<SlotProjectMembers, "id">> = [];
   for (const [quantity, frontMember, backMember] of lines) {
-    const cappedQuantity = Math.min(
-      quantity,
-      ProjectMaxSize - (memberCount + newMembers.length)
-    );
     if (frontMember != null || backMember != null) {
       newMembers = [
         ...newMembers,
-        ...Array(cappedQuantity).fill({
+        ...Array(quantity).fill({
           front: {
             query: frontMember?.query,
             selectedImage: frontMember?.selectedImage,
@@ -307,9 +297,6 @@ export function convertLinesIntoSlotProjectMembers(
           },
         }),
       ];
-      if (memberCount + newMembers.length >= ProjectMaxSize) {
-        break;
-      }
     }
   }
   return newMembers;

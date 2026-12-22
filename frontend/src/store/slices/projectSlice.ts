@@ -5,7 +5,7 @@
 import { createSelector, PayloadAction } from "@reduxjs/toolkit";
 
 import { Card, Cardback } from "@/common/constants";
-import { Back, Front, ProjectMaxSize } from "@/common/constants";
+import { Back, Front } from "@/common/constants";
 import {
   areSearchQueriesEqual,
   computeSearchQueryHashKey,
@@ -130,18 +130,11 @@ export const projectSlice = createAppSlice({
     ) => {
       state.cardback = action.payload.selectedImage;
     },
-    /**
-     * ProjectMaxSize (612 cards at time of writing) is primarily enforced at this layer.
-     */
     addMembers: (
       state,
       action: PayloadAction<{ members: Array<Omit<SlotProjectMembers, "id">> }>
     ) => {
-      const newMembers = action.payload.members.slice(
-        0,
-        ProjectMaxSize - state.members.length
-      );
-      for (const member of newMembers) {
+      for (const member of action.payload.members) {
         state.members.push({ ...member, id: `member-${state.nextMemberId++}` });
       }
     },
