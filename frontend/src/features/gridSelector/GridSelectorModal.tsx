@@ -93,7 +93,9 @@ export function GridSelectorModal({
   //# region state
 
   const [settingsVisible, setSettingsVisible] = useState<boolean>(true);
-  const resultsRef = useRef<HTMLDivElement>(null);
+  const [resultsElement, setResultsElement] = useState<HTMLDivElement | null>(
+    null
+  );
   const focusRef = useRef<HTMLInputElement>(null);
 
   const [initialSettings] = useState(() =>
@@ -283,7 +285,7 @@ export function GridSelectorModal({
             </OverflowCol>
           )}
           <OverflowCol
-            ref={resultsRef}
+            ref={setResultsElement}
             data-testid="grid-selector-results"
             lg={settingsVisible ? 9 : 12}
             sm={settingsVisible ? 8 : 12}
@@ -296,7 +298,7 @@ export function GridSelectorModal({
             )}
             <Blurrable disabled={displaySpinner}>
               <CardResultSet
-                scrollRef={resultsRef}
+                scrollElement={resultsElement}
                 cardDocuments={cardDocumentsByIdentifier}
                 imageIdentifiers={sortedFilteredIdentifiers}
                 handleClick={selectImage}

@@ -49,6 +49,23 @@ const threeCardSetup = {
 // Tests
 // ---------------------------------------------------------------------------
 
+test("a phone-sized selector shows images before any filter changes", async ({
+  page,
+  network,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  network.use(...threeCardSetup.handlers());
+  await loadPageWithDefaultBackend(page);
+  const modal = await threeCardSetup.openGridSelector(page);
+  const image = modal
+    .getByTestId("grid-selector-results")
+    .getByAltText(cardDocument1.name);
+  await expect(image).toBeInViewport();
+  await expect
+    .poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth))
+    .toBeGreaterThan(0);
+});
+
 test("both grids follow CSS column widths without a window resize", async ({
   page,
   network,
