@@ -10,7 +10,6 @@ import { useSortable } from "@dnd-kit/react/sortable";
 import React, { memo, useState } from "react";
 import Dropdown from "react-bootstrap/Dropdown";
 
-import { Front } from "@/common/constants";
 import {
   areSearchQueriesEqual,
   doesSearchQueryFilterOnPrinting,
@@ -24,7 +23,6 @@ import {
 } from "@/common/types";
 import { wrapIndex } from "@/common/utils";
 import { RightPaddedIcon } from "@/components/icon";
-import { RenderIfVisible } from "@/components/RenderIfVisible";
 import { MemoizedEditorCard } from "@/features/card/Card";
 import { CardFooter } from "@/features/card/CardFooter";
 import { GridSelectorModal } from "@/features/gridSelector/GridSelectorModal";
@@ -45,6 +43,7 @@ import { selectSearchResultsForQueryOrDefault } from "@/store/slices/searchResul
 
 interface CardSlotProps {
   id: string;
+  translate?: string;
   face: Faces;
   slot: number;
 }
@@ -98,7 +97,7 @@ const CardGridContextMenu = ({
   searchQuery,
   face,
   slot,
-}: Omit<CardSlotProps, "id"> & { searchQuery?: SearchQuery }) => {
+}: Pick<CardSlotProps, "face" | "slot"> & { searchQuery?: SearchQuery }) => {
   const dispatch = useAppDispatch();
   const handleShowChangeSelectedImageQueriesModal = () => {
     dispatch(
@@ -144,48 +143,12 @@ const CardGridContextMenu = ({
 
 //# region card slot
 
-export function CardSlot({ id, face, slot }: CardSlotProps) {
-  const { ref, handleRef, isDragging } = useSortable({ id, index: slot });
-  const initialVisible = slot < 8;
+export function CardSlot({ id, face, slot, translate }: CardSlotProps) {
+  const { ref, handleRef, isDragging } = useSortable({
+    id,
+    index: slot,
+  });
   const [showGridSelector, setShowGridSelector] = useState(false);
-  return (
-    <div
-      ref={ref}
-      data-testid={`${face}-slot${slot}`}
-      style={{ opacity: isDragging ? 0.7 : undefined }}
-    >
-      <RenderIfVisible
-        initialVisible={initialVisible}
-        defaultHeight="100%"
-        stayRendered={
-          face === Front || initialVisible || isDragging || showGridSelector
-        }
-      >
-        <CardSlotContent
-          face={face}
-          slot={slot}
-          handleRef={handleRef}
-          showGridSelector={showGridSelector}
-          setShowGridSelector={setShowGridSelector}
-        />
-      </RenderIfVisible>
-    </div>
-  );
-}
-
-function CardSlotContent({
-  face,
-  slot,
-  handleRef,
-  showGridSelector,
-  setShowGridSelector,
-}: {
-  face: Faces;
-  slot: number;
-  handleRef: (element: Element | null) => void;
-  showGridSelector: boolean;
-  setShowGridSelector: (show: boolean) => void;
-}) {
   const dispatch = useAppDispatch();
   const store = useAppStore();
   const projectMember = useAppSelector((state) =>
@@ -311,22 +274,28 @@ function CardSlotContent({
   //# endregion
 
   return (
-    <>
-      <MemoizedEditorCard
-        imageIdentifier={selectedImage}
-        previousImageIdentifier={previousImage}
-        nextImageIdentifier={nextImage}
-        cardHeaderTitle={cardHeaderTitle}
-        cardFooter={cardFooter}
-        cardHeaderButtons={cardHeaderButtons}
-        handleRef={handleRef}
-        searchQuery={searchQuery}
-        nameOnClick={handleShowChangeSelectedImageQueriesModal}
-        noResultsFound={
-          searchResultsForQueryOrDefault != null &&
-          searchResultsForQueryOrDefault.length === 0
-        }
-      />
+    <div
+      ref={ref}
+      data-testid={`${face}-slot${slot}`}
+      style={{ opacity: isDragging ? 0.7 : undefined }}
+    >
+      <div className="card-slot-preview" style={{ translate }}>
+        <MemoizedEditorCard
+          imageIdentifier={selectedImage}
+          previousImageIdentifier={previousImage}
+          nextImageIdentifier={nextImage}
+          cardHeaderTitle={cardHeaderTitle}
+          cardFooter={cardFooter}
+          cardHeaderButtons={cardHeaderButtons}
+          handleRef={handleRef}
+          searchQuery={searchQuery}
+          nameOnClick={handleShowChangeSelectedImageQueriesModal}
+          noResultsFound={
+            searchResultsForQueryOrDefault != null &&
+            searchResultsForQueryOrDefault.length === 0
+          }
+        />
+      </div>
 
       {searchResultsForQuery.length > 1 && showGridSelector && (
         <MemoizedCardSlotGridSelector
@@ -340,7 +309,7 @@ function CardSlotContent({
           searchq={searchQuery?.query ?? undefined}
         />
       )}
-    </>
+    </div>
   );
 }
 

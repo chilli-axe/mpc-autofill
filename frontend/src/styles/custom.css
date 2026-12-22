@@ -32,6 +32,10 @@
   content-visibility: auto;
 }
 
+.card-slot-row .mpccard {
+  contain-intrinsic-block-size: var(--slot-height);
+}
+
 .card-slot-row > :first-child {
   align-self: flex-start;
 }
@@ -42,6 +46,12 @@
 
 .card-slot-row > :not(:first-child) {
   height: var(--slot-height, 450px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card-grid-dragging .card-slot-preview {
+    transition: translate 200ms ease-out;
+  }
 }
 
 .mpccard-highlight {
