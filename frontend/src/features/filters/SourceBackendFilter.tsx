@@ -1,14 +1,12 @@
 import { useEffect } from "react";
-// @ts-ignore: https://github.com/arnthor3/react-bootstrap-toggle/issues/21
-import Toggle from "react-bootstrap-toggle";
 
-import { ToggleButtonHeight } from "@/common/constants";
 import { BackendType } from "@/common/types";
 import {
   useGoogleDriveBackendConfigured,
   useLocalBackendConfigured,
   useRemoteBackendConfigured,
 } from "@/store/slices/backendSlice";
+import { Toggle } from "@/vendor/react-bootstrap-toggle";
 
 interface SourceBackendFilterProps {
   backendType: BackendType;
@@ -36,18 +34,9 @@ export const SourceBackendFilter = ({
     <>
       <h5>Source Backend</h5>
       <Toggle
-        onClick={() =>
-          setBackendType(backendType === "remote" ? "local" : "remote")
-        }
+        onChange={(remote) => setBackendType(remote ? "remote" : "local")}
         on="Remote"
-        onClassName="flex-centre"
         off="Local"
-        offClassName="flex-centre"
-        onstyle="success"
-        offstyle="info"
-        width={100 + "%"}
-        size="md"
-        height={ToggleButtonHeight + "px"}
         active={backendType === "remote"}
         disabled={!(remoteBackendConfigured && localBackendConfigured)}
       />

@@ -12,8 +12,6 @@ import React, { ReactNode, useCallback, useMemo } from "react";
 import Button from "react-bootstrap/Button";
 import Container from "react-bootstrap/Container";
 import Table from "react-bootstrap/Table";
-// @ts-ignore: https://github.com/arnthor3/react-bootstrap-toggle/issues/21
-import Toggle from "react-bootstrap-toggle";
 
 import { ToggleButtonHeight } from "@/common/constants";
 import {
@@ -25,6 +23,7 @@ import {
 import { getSourceRowsFromSourceSettings } from "@/common/utils";
 import { Spinner } from "@/components/Spinner";
 import { selectSourceDocuments } from "@/store/slices/sourceDocumentsSlice";
+import { Toggle } from "@/vendor/react-bootstrap-toggle";
 
 const Chevron = styled.i`
   font-size: 1em;
@@ -58,17 +57,11 @@ const SourceRow = ({
     <tr ref={ref}>
       <td style={{ verticalAlign: "middle", width: 30 + "%" }}>
         <Toggle
-          on="On"
-          onClassName="flex-centre prevent-select"
-          off="Off"
-          offClassName="flex-centre prevent-select"
-          onstyle="primary"
-          offstyle="secondary"
-          size="md"
-          width={80 + "%"}
-          height={ToggleButtonHeight + "px"}
+          onVariant="primary"
+          offVariant="secondary"
+          width="80%"
           active={enabled}
-          onClick={() => toggleSpecificSourceActiveStatus(index)}
+          onChange={() => toggleSpecificSourceActiveStatus(index)}
         />
       </td>
       <td style={{ verticalAlign: "middle", width: 50 + "%" }}>

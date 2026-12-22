@@ -5,11 +5,9 @@ import Col from "react-bootstrap/Col";
 import Container from "react-bootstrap/Container";
 import Form from "react-bootstrap/Form";
 import Row from "react-bootstrap/Row";
-// @ts-ignore: https://github.com/arnthor3/react-bootstrap-toggle/issues/21
-import Toggle from "react-bootstrap-toggle";
 import { useDebounce } from "use-debounce";
 
-import { BleedEdgeMM, ToggleButtonHeight } from "@/common/constants";
+import { BleedEdgeMM } from "@/common/constants";
 import { StyledDropdownTreeSelect } from "@/common/StyledDropdownTreeSelect";
 import { useAppDispatch, useAppSelector } from "@/common/types";
 import { AutofillCollapse } from "@/components/AutofillCollapse";
@@ -42,6 +40,7 @@ import {
 } from "@/store/slices/projectSlice";
 import { setNotification } from "@/store/slices/toastsSlice";
 import { AppDispatch } from "@/store/store";
+import { Toggle } from "@/vendor/react-bootstrap-toggle";
 
 import { useClientSearchContext } from "../clientSearch/clientSearchContext";
 import { useRenderPDF } from "./useRenderPDF";
@@ -338,16 +337,9 @@ const EdgeSettings = ({
         />
         <Form.Label>Corners</Form.Label>
         <Toggle
-          onClick={() => setRoundCorners(!roundCorners)}
+          onChange={setRoundCorners}
           on="Round"
-          onClassName="flex-centre"
           off="Square"
-          offClassName="flex-centre"
-          onstyle="success"
-          offstyle="info"
-          width={100 + "%"}
-          size="md"
-          height={ToggleButtonHeight + "px"}
           active={roundCorners}
         />
       </Container>
@@ -423,33 +415,9 @@ const CutLinesSettings = ({
     >
       <Container className="p-2">
         <Form.Label>Card Cut Guide Lines</Form.Label>
-        <Toggle
-          onClick={() => setDrawCardCutLines(!drawCardCutLines)}
-          on="On"
-          onClassName="flex-centre"
-          off="Off"
-          offClassName="flex-centre"
-          onstyle="success"
-          offstyle="info"
-          width={100 + "%"}
-          size="md"
-          height={ToggleButtonHeight + "px"}
-          active={drawCardCutLines}
-        />
+        <Toggle onChange={setDrawCardCutLines} active={drawCardCutLines} />
         <Form.Label>Page Cut Guide Lines</Form.Label>
-        <Toggle
-          onClick={() => setDrawPageCutLines(!drawPageCutLines)}
-          on="On"
-          onClassName="flex-centre"
-          off="Off"
-          offClassName="flex-centre"
-          onstyle="success"
-          offstyle="info"
-          width={100 + "%"}
-          size="md"
-          height={ToggleButtonHeight + "px"}
-          active={drawPageCutLines}
-        />
+        <Toggle onChange={setDrawPageCutLines} active={drawPageCutLines} />
         {(drawCardCutLines || drawPageCutLines) && (
           <Row className="mt-1">
             {drawCardCutLines && (
@@ -697,44 +665,25 @@ const SCMSettings = ({
         </Row>
         <Form.Label>Template</Form.Label>
         <Toggle
-          onClick={() => setScmVariant(isBorderless ? "default" : "borderless")}
+          onChange={(borderless) =>
+            setScmVariant(borderless ? "borderless" : "default")
+          }
           on="Borderless"
-          onClassName="flex-centre"
           off="Normal"
-          offClassName="flex-centre"
-          onstyle="success"
-          offstyle="info"
-          width={100 + "%"}
-          size="md"
-          height={ToggleButtonHeight + "px"}
           active={isBorderless}
         />
         <Form.Label>Registration marks</Form.Label>
         <Toggle
-          onClick={() => setScmRegistration(scmRegistration === 3 ? 4 : 3)}
+          onChange={(fourCorners) => setScmRegistration(fourCorners ? 4 : 3)}
           on="4 Corner (Cameo 5)"
-          onClassName="flex-centre"
           off="3 Corner"
-          offClassName="flex-centre"
-          onstyle="success"
-          offstyle="info"
-          width={100 + "%"}
-          size="md"
-          height={ToggleButtonHeight + "px"}
           active={scmRegistration === 4}
         />
         <Form.Label>Sides</Form.Label>
         <Toggle
-          onClick={() => setScmDuplex(!scmDuplex)}
+          onChange={setScmDuplex}
           on="Duplex (front + back)"
-          onClassName="flex-centre"
           off="Fronts only"
-          offClassName="flex-centre"
-          onstyle="success"
-          offstyle="info"
-          width={100 + "%"}
-          size="md"
-          height={ToggleButtonHeight + "px"}
           active={scmDuplex}
         />
         <hr />
@@ -960,19 +909,7 @@ export const PDFGenerator = ({
           </ol>
           <hr />
           <Form.Label>Silhouette (SCM) cutting mode</Form.Label>
-          <Toggle
-            onClick={() => setScmMode(!scmMode)}
-            on="On"
-            onClassName="flex-centre"
-            off="Off"
-            offClassName="flex-centre"
-            onstyle="success"
-            offstyle="info"
-            width={100 + "%"}
-            size="md"
-            height={ToggleButtonHeight + "px"}
-            active={scmMode}
-          />
+          <Toggle onChange={setScmMode} active={scmMode} />
           <p className="text-muted mt-1" style={{ fontSize: "0.85em" }}>
             Generate a PDF with registration marks compatible with{" "}
             <a

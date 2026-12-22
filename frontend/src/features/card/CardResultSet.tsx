@@ -87,7 +87,7 @@ type ResultRow =
   | { type: "cards"; headerIndex?: number; items: string[] };
 
 interface CardResultSetProps {
-  scrollRef: React.RefObject<HTMLDivElement>;
+  scrollElement: HTMLDivElement | null;
   imageIdentifiers: string[];
   cardDocuments: CardDocuments;
   selectedImage?: string;
@@ -127,7 +127,7 @@ const CardOptions = React.memo(function CardOptions({
 });
 
 export const CardResultSet = React.memo(function CardResultSet({
-  scrollRef,
+  scrollElement,
   imageIdentifiers,
   cardDocuments,
   selectedImage,
@@ -192,7 +192,7 @@ export const CardResultSet = React.memo(function CardResultSet({
 
   const virtualizer = useVirtualizer({
     count: rows.length,
-    getScrollElement: () => scrollRef.current,
+    getScrollElement: () => scrollElement,
     getItemKey,
     estimateSize: (index) =>
       rows[index].type === "header" ? 60 : cardHeight.current,
@@ -235,7 +235,7 @@ export const CardResultSet = React.memo(function CardResultSet({
     index: number,
     start: number
   ) {
-    if (expanded && start < (scrollRef.current?.scrollTop ?? 0)) {
+    if (expanded && start < (scrollElement?.scrollTop ?? 0)) {
       virtualizer.scrollToIndex(index, { align: "start" });
     }
     dispatch(

@@ -54,4 +54,4 @@ $primary: $blue;
 .offcanvas {
   background-color: $secondary;
 }
-@import "~react-bootstrap-toggle/dist/bootstrap2-toggle.css";
+@import "../vendor/react-bootstrap-toggle/toggle";
