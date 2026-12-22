@@ -500,6 +500,48 @@ test.describe("GridSelectorModal – no-results state", () => {
   });
 });
 
+test("sorting and filtering work with local and server cards together", async ({
+  page,
+  network,
+}) => {
+  network.use(...threeCardSetup.handlers());
+  await loadPageWithDefaultBackend(page);
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const folder = await root.getDirectoryHandle("Artwork", { create: true });
+    const file = await folder.getFileHandle("my search query.png", {
+      create: true,
+    });
+    const canvas = new OffscreenCanvas(800, 1110);
+    canvas.getContext("2d");
+    const writer = await file.createWritable();
+    await writer.write(await canvas.convertToBlob());
+    await writer.close();
+    Object.assign(window, { showDirectoryPicker: async () => folder });
+  });
+
+  await page.getByLabel("configure-server-btn").click();
+  const sources = page.getByTestId("backend-offcanvas");
+  await sources.getByRole("button", { name: "Choose Folder" }).click();
+  await expect(sources).toContainText("1 images indexed");
+  await sources.getByRole("button", { name: "Close" }).click();
+
+  await importText(page, "my search query");
+  const modal = await openCardSlotGridSelector(page, 1, "front", 1, 4);
+  const results = modal.getByTestId("grid-selector-results");
+  await modal.getByText("Compressed").click();
+  const firstCard = results.locator(".mpccard").first();
+  await expect(firstCard).toContainText("Artwork");
+  await selectDropdownOption(
+    modal.locator(".react-dropdown-tree-select").nth(1),
+    "Date Created (Oldest-Newest)"
+  );
+  await expect(firstCard).toContainText("1200 DPI");
+  await modal.getByRole("slider").nth(1).fill("600");
+  await expect(results.locator(".mpccard")).toHaveCount(1);
+  await expect(firstCard).toContainText("Artwork");
+});
+
 test.describe("GridSelectorModal – source filter", () => {
   test("disabling a source in the modal reduces the displayed result count", async ({
     page,

@@ -305,8 +305,15 @@ export class ClientSearchService {
     });
     await insertMultiple(
       oramaDb,
-      cards.map(
-        (card): OramaCardDocument => ({
+      cards.map((card): OramaCardDocument => {
+        if (card.sourceId === -1) {
+          const indexedCard = this.getByID(card.identifier);
+          if (indexedCard) return indexedCard;
+        }
+
+        const lastModified = parseDjangoDate(card.dateModified);
+        const created = parseDjangoDate(card.dateCreated);
+        return {
           id: card.identifier,
           cardType: card.cardType,
           name: card.name,
@@ -319,10 +326,10 @@ export class ClientSearchService {
           size: card.size,
           language: card.language,
           tags: card.tags,
-          lastModified: parseDjangoDate(card.dateModified),
-          lastModifiedNumber: parseDjangoDate(card.dateModified).valueOf(),
-          created: parseDjangoDate(card.dateCreated),
-          createdNumber: parseDjangoDate(card.dateCreated).valueOf(),
+          lastModified,
+          lastModifiedNumber: lastModified.valueOf(),
+          created,
+          createdNumber: created.valueOf(),
           params: {
             identifier: card.identifier,
             sourceType: SourceType.GoogleDrive,
@@ -331,8 +338,8 @@ export class ClientSearchService {
           expansionCode: card.canonicalCard?.expansionCode ?? Unknown,
           collectorNumber: card.canonicalCard?.collectorNumber ?? Unknown,
           artist: card.canonicalArtist?.name ?? Unknown,
-        })
-      )
+        };
+      })
     );
     const oramaIndex: OramaIndex = { oramaDb, size: cards.length };
 
