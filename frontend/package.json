@@ -54,7 +54,7 @@
   },
   "devDependencies": {
     "@msw/playwright": "^0.4.5",
-    "@playwright/test": "^1.57.0",
+    "@playwright/test": "^1.66.0",
     "@swc/core": "^1.3.70",
     "@swc/jest": "^0.2.39",
     "@testing-library/jest-dom": "^5.16.5",
