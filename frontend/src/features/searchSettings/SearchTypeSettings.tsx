@@ -6,11 +6,9 @@
 
 import React from "react";
 import Container from "react-bootstrap/Container";
-// @ts-ignore: https://github.com/arnthor3/react-bootstrap-toggle/issues/21
-import Toggle from "react-bootstrap-toggle";
 
-import { ToggleButtonHeight } from "@/common/constants";
 import { SearchTypeSettings as SearchTypeSettingsType } from "@/common/types";
+import { Toggle } from "@/vendor/react-bootstrap-toggle";
 
 interface SearchTypeSettingsProps {
   searchTypeSettings: SearchTypeSettingsType;
@@ -32,21 +30,14 @@ export function SearchTypeSettings({
       <br />
       <br />
       <Toggle
-        onClick={() =>
+        onChange={(fuzzySearch) =>
           setSearchTypeSettings({
             ...searchTypeSettings,
-            fuzzySearch: !searchTypeSettings.fuzzySearch,
+            fuzzySearch,
           })
         }
         on="Fuzzy (Forgiving) Search"
-        onClassName="flex-centre"
         off="Precise Search"
-        offClassName="flex-centre"
-        onstyle="success"
-        offstyle="info"
-        width={100 + "%"}
-        size="md"
-        height={ToggleButtonHeight + "px"}
         active={searchTypeSettings.fuzzySearch}
       />
       {enableFiltersApplyToCardbacks && (
@@ -54,21 +45,14 @@ export function SearchTypeSettings({
           <br />
           <br />
           <Toggle
-            onClick={() =>
+            onChange={(filterCardbacks) =>
               setSearchTypeSettings({
                 ...searchTypeSettings,
-                filterCardbacks: !searchTypeSettings.filterCardbacks,
+                filterCardbacks,
               })
             }
             on="Filters Apply to Cardbacks"
-            onClassName="flex-centre"
             off="Include All Cardbacks"
-            offClassName="flex-centre"
-            onstyle="success"
-            offstyle="info"
-            width={100 + "%"}
-            size="md"
-            height={ToggleButtonHeight + "px"}
             active={searchTypeSettings.filterCardbacks}
           />
         </>

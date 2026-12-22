@@ -1,0 +1,50 @@
+/*! Bootstrap Toggle v2.2.0 | Copyright 2014 Min Hur, The New York Times Company | MIT */
+.btn.toggle {
+  min-width: 30px;
+  position: relative;
+  overflow: hidden;
+
+  .toggle-group {
+    position: absolute;
+    width: 200%;
+    inset: 0 auto 0 0;
+    transition: left 0.35s;
+    user-select: none;
+  }
+
+  &[aria-pressed="false"] .toggle-group {
+    left: -100%;
+  }
+
+  .toggle-on,
+  .toggle-off {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .toggle-on {
+    left: 0;
+    padding-right: 24px;
+  }
+
+  .toggle-off {
+    right: 0;
+    padding-left: 24px;
+  }
+
+  .toggle-handle {
+    position: relative;
+    padding-block: 0;
+    height: 100%;
+    width: 0;
+    border-width: 0 1px;
+    background-color: white;
+  }
+}

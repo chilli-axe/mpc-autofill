@@ -1,8 +1,6 @@
 import Form from "react-bootstrap/Form";
-// @ts-ignore: https://github.com/arnthor3/react-bootstrap-toggle/issues/21
-import Toggle from "react-bootstrap-toggle";
 
-import { ToggleButtonHeight } from "@/common/constants";
+import { Toggle } from "@/vendor/react-bootstrap-toggle";
 
 interface CompressedFilterProps {
   compressed: boolean;
@@ -17,16 +15,11 @@ export const CompressedFilter = ({
     <>
       <Form.Label>Card display style</Form.Label>
       <Toggle
-        onClick={() => setCompressed(!compressed)}
+        onChange={setCompressed}
         on="Compressed"
-        onClassName="flex-centre"
         off="Relaxed"
-        offClassName="flex-centre"
-        onstyle="info"
-        offstyle="success"
-        width={100 + "%"}
-        size="md"
-        height={ToggleButtonHeight + "px"}
+        onVariant="info"
+        offVariant="success"
         active={compressed}
       />
     </>

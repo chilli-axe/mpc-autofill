@@ -6,9 +6,6 @@
 import React from "react";
 import Col from "react-bootstrap/Col";
 import Form from "react-bootstrap/Form";
-// eslint-disable-next-line
-// @ts-ignore: https://github.com/arnthor3/react-bootstrap-toggle/issues/21
-import Toggle from "react-bootstrap-toggle";
 
 import {
   CardstockFoilCompatibility,
@@ -22,6 +19,7 @@ import {
   setCardstock,
   toggleFoil,
 } from "@/store/slices/finishSettingsSlice";
+import { Toggle } from "@/vendor/react-bootstrap-toggle";
 
 export function FinishSettings() {
   //# region queries and hooks
@@ -36,8 +34,6 @@ export function FinishSettings() {
   const handleSelectFinish: React.ChangeEventHandler<HTMLSelectElement> = (
     value
   ) => dispatch(setCardstock(value.target.value as Cardstock));
-  const handleSelectFoil: React.ChangeEventHandler = () =>
-    dispatch(toggleFoil());
 
   //# endregion
 
@@ -65,16 +61,9 @@ export function FinishSettings() {
       </Col>
       <Col lg={4} md={12} sm={12} xs={12}>
         <Toggle
-          onClick={handleSelectFoil}
+          onChange={() => dispatch(toggleFoil())}
           on="Foil"
-          onClassName="flex-centre"
           off="Non-Foil"
-          offClassName="flex-centre"
-          onstyle="success"
-          offstyle="info"
-          width={100 + "%"}
-          size="md"
-          height={ToggleButtonHeight + "px"}
           active={finishSettings.foil}
           disabled={toggleFoilDisabled}
         />
