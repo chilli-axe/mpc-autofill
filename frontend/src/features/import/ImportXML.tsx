@@ -12,8 +12,6 @@ import React, { useState } from "react";
 import Button from "react-bootstrap/Button";
 import Dropdown from "react-bootstrap/Dropdown";
 import Modal from "react-bootstrap/Modal";
-// @ts-ignore: https://github.com/arnthor3/react-bootstrap-toggle/issues/21
-import Toggle from "react-bootstrap-toggle";
 
 import {
   Back,
@@ -21,7 +19,6 @@ import {
   Cardstocks,
   Front,
   ProjectName,
-  ToggleButtonHeight,
 } from "@/common/constants";
 import { TextFileDropzone } from "@/common/dropzone";
 import { processSearchQuery } from "@/common/processing";
@@ -31,6 +28,7 @@ import { RightPaddedIcon } from "@/components/icon";
 import { MakePlayingCardsLink } from "@/components/MakePlayingCardsLink";
 import { setCardstock, setFoil } from "@/store/slices/finishSettingsSlice";
 import { addMembers, selectProjectCardback } from "@/store/slices/projectSlice";
+import { Toggle } from "@/vendor/react-bootstrap-toggle";
 
 interface ImportXMLProps {
   onImportComplete?: () => void;
@@ -132,31 +130,17 @@ export function ImportXML({ onImportComplete }: ImportXMLProps) {
       </p>
       <div className="px-0">
         <Toggle
-          onClick={() => setUseXMLCardback(!useXMLCardback)}
+          onChange={setUseXMLCardback}
           on="Use XML Cardback"
-          onClassName="flex-centre"
           off="Use Project Cardback"
-          offClassName="flex-centre"
-          onstyle="success"
-          offstyle="info"
-          width={100 + "%"}
-          size="md"
-          height={ToggleButtonHeight + "px"}
           active={useXMLCardback}
         />
       </div>
       <div className="pt-3">
         <Toggle
-          onClick={() => setUseXMLFinishSettings(!useXMLFinishSettings)}
+          onChange={setUseXMLFinishSettings}
           on="Use XML Finish Settings"
-          onClassName="flex-centre"
           off="Retain Selected Finish Settings"
-          offClassName="flex-centre"
-          onstyle="success"
-          offstyle="info"
-          width={100 + "%"}
-          size="md"
-          height={ToggleButtonHeight + "px"}
           active={useXMLFinishSettings}
         />
       </div>
