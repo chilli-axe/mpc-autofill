@@ -190,7 +190,20 @@ test.describe("ImportXML", () => {
     );
 
     await expect(
-      page.getByText(/Your project contains 613 cards/)
+      page.getByText(
+        "Your project of 613 cards will be split across multiple MakePlayingCards.com orders."
+      )
+    ).toBeVisible();
+
+    await page
+      .getByTestId("front-slot0")
+      .getByTestId("more-select-options")
+      .click();
+    await page.getByText("Delete", { exact: true }).click();
+    await expect(
+      page.getByText(
+        "Your project contains 612 cards, belongs in the bracket of up to 612 cards"
+      )
     ).toBeVisible();
   });
 

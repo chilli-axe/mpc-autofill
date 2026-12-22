@@ -17,11 +17,10 @@ export function ProjectStatus() {
 
   return projectSize > 0 ? (
     <Jumbotron variant="secondary">
-      {projectSize >= Brackets[Brackets.length - 1] ? (
+      {projectSize > Brackets[Brackets.length - 1] ? (
         <Alert variant="warning">
-          You&apos;r project of <b>{projectSize}</b> card
-          {projectSize !== 1 && "s"} will be split across multiple{" "}
-          {MakePlayingCards} orders.
+          Your project of <b>{projectSize}</b> cards will be split across
+          multiple {MakePlayingCards} orders.
         </Alert>
       ) : (
         <p>
