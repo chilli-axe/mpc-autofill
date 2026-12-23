@@ -1,10 +1,15 @@
-import React, { useRef, useState } from "react";
+import React, { useState } from "react";
 import Alert from "react-bootstrap/Alert";
 import Button from "react-bootstrap/Button";
-import Row from "react-bootstrap/Row";
+import Form from "react-bootstrap/Form";
 
 import { ProjectName } from "@/common/constants";
-import { GoogleDriveDoc, useAppDispatch, useAppStore } from "@/common/types";
+import {
+  GoogleDriveResource,
+  useAppDispatch,
+  useAppSelector,
+  useAppStore,
+} from "@/common/types";
 import { RightPaddedIcon } from "@/components/icon";
 import {
   BackendConfigStep,
@@ -17,11 +22,13 @@ import {
   useGoogleDriveIndexSize,
   useHasGoogleDriveIndex,
 } from "@/features/clientSearch/clientSearchHooks";
-import {
-  GoogleDrivePicker,
-  PickerDoneResult,
-} from "@/features/googleDrive/GoogleDrivePicker";
+import { DriveMetadata } from "@/features/googleDrive/GoogleDriveService";
+import { parseGoogleDriveResources } from "@/features/googleDrive/parseGoogleDriveResources";
 import { useGetTagsQuery } from "@/store/api";
+import {
+  selectGoogleDriveInput,
+  setGoogleDriveInput,
+} from "@/store/slices/backendSlice";
 import { setNotification } from "@/store/slices/toastsSlice";
 
 export const GoogleDriveBackendConfig = () => {
@@ -35,60 +42,41 @@ export const GoogleDriveBackendConfig = () => {
   const [validationStatus, setValidationStatus] = useState<
     Array<ValidationState>
   >([]);
-  const [showPicker, setShowPicker] = useState(false);
-  const pickerOnDoneRef = useRef<((result: PickerDoneResult) => void) | null>(
-    null
-  );
+  const input = useAppSelector(selectGoogleDriveInput);
+  const connecting = validationStatus.includes(ValidationState.IN_PROGRESS);
 
   const steps: Array<BackendConfigStep> = [
     {
-      label: "Choosing Google Drive resources",
-      callable: async () =>
-        new Promise((resolve) => {
-          pickerOnDoneRef.current = (result: PickerDoneResult) => {
-            pickerOnDoneRef.current = null;
-            setShowPicker(false);
-            resolve(
-              result.success
-                ? {
-                    success: true,
-                    nextArg: {
-                      bearerToken: result.bearerToken,
-                      folders: result.folders,
-                      images: result.images,
-                    },
-                  }
-                : { success: false }
-            );
-          };
-          setShowPicker(true);
-        }),
+      label: "Validating Google Drive links and IDs",
+      callable: async () => ({
+        success: true,
+        nextArg: parseGoogleDriveResources(input),
+      }),
     },
     {
-      label: "Indexing files",
-      callable: async ({
-        bearerToken,
-        folders,
-        images,
-      }: {
-        bearerToken: string;
-        folders: Array<GoogleDriveDoc>;
-        images: Array<GoogleDriveDoc>;
-      }) => {
+      label: "Checking public access",
+      callable: async (resources: GoogleDriveResource[]) => ({
+        success: true,
+        nextArg: await clientSearchService.resolveGoogleDriveResources(
+          resources
+        ),
+      }),
+    },
+    {
+      label: "Indexing images",
+      callable: async (files: DriveMetadata[]) => {
         await clientSearchService.indexGoogleDrive(
           dispatch,
           forceUpdate,
           getTagsQuery.data,
-          bearerToken,
-          folders,
-          images
+          files
         );
         return { success: true };
       },
     },
   ];
 
-  const chooseGoogleDriveResources = () =>
+  const connectGoogleDriveResources = () =>
     evaluateSteps(steps, setValidationStatus, (error) =>
       dispatch(
         setNotification([
@@ -116,16 +104,13 @@ export const GoogleDriveBackendConfig = () => {
         ])
       );
     }
+    dispatch(setGoogleDriveInput(""));
     setValidationStatus([]);
   };
 
   return (
     <>
       <h4>Google Drive</h4>
-      <GoogleDrivePicker
-        show={showPicker}
-        onDone={(result) => pickerOnDoneRef.current?.(result)}
-      />
       {hasGoogleDriveIndex && (
         <Alert variant="success">
           You have <b>{googleDriveIndexSize ?? 0}</b> Google Drive images
@@ -133,24 +118,48 @@ export const GoogleDriveBackendConfig = () => {
           <br />
           <br />
           <div className="d-grid gap-0">
-            <Button variant="danger" onClick={clearGoogleDriveResources}>
+            <Button
+              disabled={connecting}
+              variant="danger"
+              onClick={clearGoogleDriveResources}
+            >
               <RightPaddedIcon bootstrapIconName="eject" />
               Disconnect
             </Button>
           </div>
         </Alert>
       )}
-      <p>
-        Choose Google Drive files and folder you&apos;d like to connect{" "}
-        {ProjectName} to.
-      </p>
+      <Form.Group controlId="google-drive-resources" className="mb-3">
+        <p id="google-drive-instructions">
+          Enter Google Drive links or URLs for files and folders you&apos;d like
+          to connect {ProjectName} to. Files must be publicly accessible to be
+          indexed (&quot;Anyone with the link&quot;). One link or URL per line.
+        </p>
+        <Form.Control
+          as="textarea"
+          aria-label="Google Drive links or IDs"
+          aria-describedby="google-drive-instructions"
+          rows={4}
+          spellCheck={false}
+          value={input}
+          disabled={connecting}
+          onChange={(event) => {
+            dispatch(setGoogleDriveInput(event.target.value));
+            setValidationStatus([]);
+          }}
+        />
+      </Form.Group>
       <BackendConfigSteps validationStatus={validationStatus} steps={steps} />
-      <Row className="g-0">
-        <Button variant="outline-primary" onClick={chooseGoogleDriveResources}>
+      <div className="d-grid">
+        <Button
+          variant="outline-primary"
+          disabled={connecting || !input.trim()}
+          onClick={connectGoogleDriveResources}
+        >
           <RightPaddedIcon bootstrapIconName="plus-circle" />
-          Choose Resources
+          {hasGoogleDriveIndex ? "Reindex Resources" : "Index Resources"}
         </Button>
-      </Row>
+      </div>
     </>
   );
 };

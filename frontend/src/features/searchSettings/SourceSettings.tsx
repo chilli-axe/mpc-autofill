@@ -8,7 +8,7 @@ import { DragDropProvider } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import styled from "@emotion/styled";
 import Link from "next/link";
-import React, { ReactNode, useCallback, useMemo } from "react";
+import React, { useCallback, useMemo } from "react";
 import Button from "react-bootstrap/Button";
 import Container from "react-bootstrap/Container";
 import Table from "react-bootstrap/Table";
@@ -40,6 +40,14 @@ interface SourceRowProps {
   moveSourceToEnd: (sourceIndex: number) => void;
 }
 
+const SortableSourceRow = (props: SourceRowProps) => {
+  const { ref } = useSortable({
+    id: `source-${props.sourceDocument.pk}`,
+    index: props.index,
+  });
+  return <SourceRow {...props} rowRef={ref} />;
+};
+
 const SourceRow = ({
   sourceDocument,
   enabled,
@@ -48,13 +56,10 @@ const SourceRow = ({
   toggleSpecificSourceActiveStatus,
   moveSourceToStart,
   moveSourceToEnd,
-}: SourceRowProps) => {
-  const { ref, isDragging } = useSortable({
-    id: `source-${sourceDocument.pk}`,
-    index: index,
-  });
+  rowRef,
+}: SourceRowProps & { rowRef?: React.Ref<HTMLTableRowElement> }) => {
   return (
-    <tr ref={ref}>
+    <tr ref={rowRef}>
       <td style={{ verticalAlign: "middle", width: 30 + "%" }}>
         <Toggle
           onVariant="primary"
@@ -199,40 +204,44 @@ export function SourceSettings({
 
   let sourceTable = <Spinner />;
   if (maybeSourceDocuments != null) {
+    const Row = enableReorderingSources ? SortableSourceRow : SourceRow;
     sourceTable = (
-      <DragDropProvider onDragEnd={onDragEnd}>
-        <Table variant="secondary" style={{ tableLayout: "auto" }}>
-          {/* TODO: migrate this to AutofillTable at some point? too big a job for right now. */}
-          <thead>
-            <tr style={{ height: ToggleButtonHeight + "px" }}>
-              <th className="prevent-select">Active</th>
-              <th className="prevent-select">Name</th>
-              <th />
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {sourceRows.map(
-              ([pk, enabled], index) =>
-                maybeSourceDocuments[pk] !== undefined && (
-                  <SourceRow
-                    key={`source-${pk}`}
-                    sourceDocument={maybeSourceDocuments[pk]}
-                    enabled={enabled}
-                    index={index}
-                    enableReorderingSources={enableReorderingSources}
-                    toggleSpecificSourceActiveStatus={
-                      toggleSpecificSourceActiveStatus
-                    }
-                    moveSourceToStart={moveSourceToStart}
-                    moveSourceToEnd={moveSourceToEnd}
-                  />
-                )
-            )}
-          </tbody>
-        </Table>
-      </DragDropProvider>
+      <Table variant="secondary" style={{ tableLayout: "auto" }}>
+        {/* TODO: migrate this to AutofillTable at some point? too big a job for right now. */}
+        <thead>
+          <tr style={{ height: ToggleButtonHeight + "px" }}>
+            <th className="prevent-select">Active</th>
+            <th className="prevent-select">Name</th>
+            <th />
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {sourceRows.map(
+            ([pk, enabled], index) =>
+              maybeSourceDocuments[pk] !== undefined && (
+                <Row
+                  key={`source-${pk}`}
+                  sourceDocument={maybeSourceDocuments[pk]}
+                  enabled={enabled}
+                  index={index}
+                  enableReorderingSources={enableReorderingSources}
+                  toggleSpecificSourceActiveStatus={
+                    toggleSpecificSourceActiveStatus
+                  }
+                  moveSourceToStart={moveSourceToStart}
+                  moveSourceToEnd={moveSourceToEnd}
+                />
+              )
+          )}
+        </tbody>
+      </Table>
     );
+    if (enableReorderingSources) {
+      sourceTable = (
+        <DragDropProvider onDragEnd={onDragEnd}>{sourceTable}</DragDropProvider>
+      );
+    }
   }
 
   return (

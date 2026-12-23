@@ -225,19 +225,19 @@ test.describe("CardSlot visual tests", () => {
               - columnheader
               - columnheader
           - rowgroup:
-            - button "On Off Source 1":
+            - row "On Off Source 1":
               - cell "On Off":
                 - button "On Off"
               - cell "Source 1"
               - cell
               - cell
-            - button "On Off Source 2":
+            - row "On Off Source 2":
               - cell "On Off":
                 - button "On Off"
               - cell "Source 2"
               - cell
               - cell
-            - button "On Off Source 3":
+            - row "On Off Source 3":
               - cell "On Off":
                 - button "On Off"
               - cell "Source 3"
@@ -338,19 +338,19 @@ test.describe("CardSlot visual tests", () => {
               - columnheader
               - columnheader
           - rowgroup:
-            - button "On Off Source 1":
+            - row "On Off Source 1":
               - cell "On Off":
                 - button "On Off"
               - cell "Source 1"
               - cell
               - cell
-            - button "On Off Source 2":
+            - row "On Off Source 2":
               - cell "On Off":
                 - button "On Off"
               - cell "Source 2"
               - cell
               - cell
-            - button "On Off Source 3":
+            - row "On Off Source 3":
               - cell "On Off":
                 - button "On Off"
               - cell "Source 3"

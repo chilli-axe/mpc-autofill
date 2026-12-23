@@ -159,33 +159,15 @@ export default function About() {
       </p>
       <h4>Google Drive API</h4>
       <p>
-        {ProjectName} offers an optional Google Drive integration that allows
-        you to use Google Drive resources accessible to you as image sources.
-        When you use this feature, {ProjectName} requests access to your Google
-        Drive using the <code>drive.metadata.readonly</code> OAuth 2.0 scope.
-        This grants the application read-only access to file metadata &mdash;
-        specifically, the names, sizes, modification timestamps, and image
-        dimensions of files in the Google Drive folders you explicitly select.{" "}
-        {ProjectName} does not read file contents, create or modify any files,
-        access files outside of folders you select, or access any other Google
-        account data.
+        You can add public Google Drive images and folders by link or ID without
+        signing in. Your browser requests file metadata directly from Google to
+        build a temporary search index. For individual images, it also requests
+        the parent folder name when available.
       </p>
       <p>
-        <b>Data protection:</b> The OAuth access token issued by Google is held
-        only in your browser&apos;s memory for the duration of the indexing
-        session. It is never transmitted to {ProjectName}&apos;s servers, stored
-        in local storage or cookies, or otherwise persisted. All communication
-        with the Google Drive API occurs over HTTPS directly between your
-        browser and Google.
-      </p>
-      <p>
-        <b>Data retention and deletion:</b> {ProjectName} does not store any
-        Google user data on its servers. The OAuth access token is discarded as
-        soon as the indexing session completes, and is gone when you close or
-        refresh the page. A temporary search index is built in your
-        browser&apos;s memory from the file metadata retrieved during indexing;
-        this index exists only for your current session and is not written to
-        disk or local storage.
+        Disconnecting or refreshing the page clears the index. {ProjectName}{" "}
+        serves images through its content delivery network, which may retain
+        cached thumbnails after you disconnect or change sharing permissions.
       </p>
       <p>
         {ProjectName}&apos;s use and transfer of information received from
