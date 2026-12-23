@@ -227,6 +227,7 @@ export type Modals =
   | "cardDetailedView"
   | "gridSelector"
   | "changeQuery"
+  | "downloadImages"
   | "supportDeveloper"
   | "supportBackend"
   | "invalidIdentifiers"
@@ -234,7 +235,7 @@ export type Modals =
 
 export type NoPropModals = Exclude<
   Modals,
-  "cardDetailedView" | "gridSelector" | "changeQuery"
+  "cardDetailedView" | "gridSelector" | "changeQuery" | "downloadImages"
 >;
 
 export interface CardDetailedViewModalState {
@@ -246,12 +247,18 @@ export interface ChangeQueryModalState {
   slots: Slots;
 }
 
+export interface DownloadImagesModalState {
+  cardDocuments: Array<CardDocument>;
+  slots: Slots;
+}
+
 export type ModalsState = {
   shownModal: Modals | null;
   props:
     | { cardDetailedView: CardDetailedViewModalState }
     | { gridSelector: null } // TODO
     | { changeQuery: ChangeQueryModalState }
+    | { downloadImages: DownloadImagesModalState }
     | null;
 };
 
