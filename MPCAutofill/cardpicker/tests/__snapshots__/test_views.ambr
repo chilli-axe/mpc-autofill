@@ -375,7 +375,7 @@
     'status_code': 400,
   })
 # ---
-# name: TestGetSearchEngineHealth.test_elasticsearch_healthy
+# name: TestGetSearchEngineHealth.test_search_healthy
   dict({
     'json': dict({
       'online': True,

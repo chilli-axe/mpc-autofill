@@ -16,20 +16,6 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
-  # Elasticsearch used by MPCAutofill
-  elasticsearch:
-    image: elasticsearch:7.14.1
-    container_name: mpcautofill_elasticsearch
-    ports:
-      - "9200:9200"
-    environment:
-      - discovery.type=single-node
-      - logger.level=WARN
-      - "ES_JAVA_OPTS=-Xms2048m -Xmx2048m"
-    volumes:
-      - elasticsearch_data:/usr/share/elasticsearch/data
-
 # Persistent storage for containers
 volumes:
   postgres_data:
-  elasticsearch_data:

@@ -3,10 +3,8 @@ import datetime as dt
 import freezegun
 import pytest
 
-from django.core import management
 from django.utils.timezone import make_aware, make_naive
 
-from cardpicker.documents import CardSearch
 from cardpicker.models import CanonicalArtist, CanonicalCard, Card
 from cardpicker.sources.api import Folder, Image
 from cardpicker.sources.update_database import bulk_sync_objects, update_database
@@ -357,11 +355,11 @@ class TestAPI:
 class TestUpdateDatabase:
     # region tests
 
-    def test_comprehensive_snapshot(self, snapshot, django_settings, elasticsearch, all_sources, tag_in_data):
+    def test_comprehensive_snapshot(self, snapshot, django_settings, all_sources, tag_in_data):
         update_database()
         assert list(Card.objects.all().order_by("identifier")) == snapshot(name="cards")
 
-    def test_upsert(self, django_settings, elasticsearch, all_sources):
+    def test_upsert(self, django_settings, all_sources):
         update_database()
         pk_to_identifier_1 = {x.pk: x.identifier for x in Card.objects.all()}
         update_database()
@@ -420,10 +418,8 @@ class TestUpdateDatabase:
         ],
     )
     @freezegun.freeze_time(DEFAULT_DATE)
-    def test_bulk_sync_objects(
-        self, django_settings, elasticsearch, tag_in_data, example_drive_1, existing_cards, incoming_cards
-    ):
-        # arrange - set up database and elasticsearch according to `existing_cards`
+    def test_bulk_sync_objects(self, django_settings, tag_in_data, example_drive_1, existing_cards, incoming_cards):
+        # arrange - set up database according to `existing_cards`
         source = factories.SourceFactory()
         for (identifier, searchq, date_modified, tags) in existing_cards:
             factories.CardFactory(
@@ -434,7 +430,6 @@ class TestUpdateDatabase:
                 source=source,
                 tags=list(tags),
             )
-        management.call_command("search_index", "--rebuild", "-f")
 
         # act
         bulk_sync_objects(
@@ -455,14 +450,10 @@ class TestUpdateDatabase:
             ],
         )
 
-        # assert - database and elasticsearch should now match `incoming_cards`
+        # assert - database should now match `incoming_cards`
         assert {
             (card.identifier, card.searchq, make_naive(card.date_modified), tuple(sorted(card.tags)))
             for card in Card.objects.all()
-        } == set(incoming_cards)
-        assert {
-            (result.identifier, result.searchq_keyword, make_naive(result.date_modified), tuple(sorted(result.tags)))
-            for result in CardSearch().search().scan()
         } == set(incoming_cards)
 
     @pytest.mark.parametrize(

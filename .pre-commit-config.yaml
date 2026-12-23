@@ -43,7 +43,6 @@ repos:
             # backend
             "Django~=4.2.3",
             "django-cors-headers~=3.14.0",
-            "django-elasticsearch-dsl~=7.3.0",
             "django-bulk-sync~=3.3.0",
             "django-environ~=0.10.0",
             "django-q2~=1.8.0",
