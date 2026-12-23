@@ -92,6 +92,7 @@ export function GridSelectorModal({
 
   //# region state
 
+  const [entered, setEntered] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState<boolean>(true);
   const [resultsElement, setResultsElement] = useState<HTMLDivElement | null>(
     null
@@ -233,6 +234,7 @@ export function GridSelectorModal({
       scrollable
       show={show}
       onEntered={() => {
+        setEntered(true);
         if (focusRef.current) {
           focusRef.current.focus();
         }
@@ -293,11 +295,15 @@ export function GridSelectorModal({
             className="p-0"
             heightDelta={HeightDelta}
           >
-            {displaySpinner && (
+            {entered && displaySpinner && (
               <Spinner size={6} zIndex={3} positionAbsolute={true} />
             )}
-            <Blurrable disabled={displaySpinner}>
+            <Blurrable
+              disabled={entered && displaySpinner}
+              className={displaySpinner ? "pe-none" : undefined}
+            >
               <CardResultSet
+                overscan={entered ? 2 : 0}
                 scrollElement={resultsElement}
                 cardDocuments={cardDocumentsByIdentifier}
                 imageIdentifiers={sortedFilteredIdentifiers}

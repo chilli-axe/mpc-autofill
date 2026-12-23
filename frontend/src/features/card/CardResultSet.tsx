@@ -15,7 +15,7 @@ import {
   useAppSelector,
 } from "@/common/types";
 import { AutofillCollapseHeader } from "@/components/AutofillCollapse";
-import { MemoizedEditorCard } from "@/features/card/Card";
+import { MemoizedCard } from "@/features/card/Card";
 import { useGridColumns } from "@/features/card/useGridColumns";
 import { selectSourceNamesByKey } from "@/store/slices/sourceDocumentsSlice";
 import {
@@ -87,6 +87,7 @@ type ResultRow =
   | { type: "cards"; headerIndex?: number; items: string[] };
 
 interface CardResultSetProps {
+  overscan: number;
   scrollElement: HTMLDivElement | null;
   imageIdentifiers: string[];
   cardDocuments: CardDocuments;
@@ -98,13 +99,14 @@ interface CardResultSetProps {
 
 const CardOptions = React.memo(function CardOptions({
   items,
+  cardDocuments,
   optionNumbers,
   handleClick,
   selectedImage,
   compressed,
 }: Pick<
   CardResultSetProps,
-  "optionNumbers" | "handleClick" | "selectedImage"
+  "cardDocuments" | "optionNumbers" | "handleClick" | "selectedImage"
 > & {
   items: string[];
   compressed: boolean;
@@ -112,9 +114,9 @@ const CardOptions = React.memo(function CardOptions({
   return (
     <>
       {items.map((identifier) => (
-        <MemoizedEditorCard
+        <MemoizedCard
           key={identifier}
-          imageIdentifier={identifier}
+          maybeCardDocument={cardDocuments[identifier]}
           cardHeaderTitle={`Option ${optionNumbers.get(identifier)}`}
           cardOnClick={() => handleClick(identifier)}
           noResultsFound={false}
@@ -127,6 +129,7 @@ const CardOptions = React.memo(function CardOptions({
 });
 
 export const CardResultSet = React.memo(function CardResultSet({
+  overscan,
   scrollElement,
   imageIdentifiers,
   cardDocuments,
@@ -196,7 +199,7 @@ export const CardResultSet = React.memo(function CardResultSet({
     getItemKey,
     estimateSize: (index) =>
       rows[index].type === "header" ? 60 : cardHeight.current,
-    overscan: 2,
+    overscan,
     rangeExtractor: (range) => {
       const indices = defaultRangeExtractor(range);
       const first = rows[range.startIndex];
@@ -297,6 +300,7 @@ export const CardResultSet = React.memo(function CardResultSet({
           >
             <CardOptions
               items={row.items}
+              cardDocuments={cardDocuments}
               optionNumbers={optionNumbers}
               handleClick={handleClick}
               selectedImage={selectedImage}
