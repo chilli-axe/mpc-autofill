@@ -1,10 +1,14 @@
 import { expect, Page } from "@playwright/test";
+import { unzipSync } from "fflate";
 import { readFile } from "fs/promises";
+import { http, HttpResponse } from "msw";
 
+import { S30 } from "@/common/constants";
 import {
   cardDocument1,
   cardDocument2,
   cardDocument5,
+  localBackend,
 } from "@/common/test-constants";
 import { CardDocument } from "@/common/types";
 import {
@@ -21,6 +25,7 @@ import {
   expectCardGridSlotState,
   getDownloadImagesModal,
   importText,
+  importXML,
   loadPageWithDefaultBackend,
   openExportDropdown,
   selectSlot,
@@ -67,6 +72,83 @@ test.describe("ExportImages", () => {
     await expect(page.getByTestId("download-manager-offcanvas")).toContainText(
       "Success"
     );
+  });
+
+  test("the cardback can be excluded", async ({ page }) => {
+    await openExportDropdown(page);
+    await page.getByTestId("export-images-button").click();
+    const modal = getDownloadImagesModal(page);
+    await expect(modal).toContainText("download 3 images");
+    await modal.getByRole("button", { name: "Include Cardback" }).click();
+    await expect(modal).toContainText("download 2 images");
+    const downloadPromise = page.waitForEvent("download");
+    await modal.getByRole("button", { name: "ZIP" }).click();
+
+    const zip = await readFile(await (await downloadPromise).path());
+    expect(Object.keys(unzipSync(zip)).sort()).toEqual([
+      getFileName(cardDocument1),
+      getFileName(cardDocument2),
+    ]);
+  });
+
+  test("the cardback is included again when the modal is reopened", async ({
+    page,
+  }) => {
+    const modal = getDownloadImagesModal(page);
+    await openExportDropdown(page);
+    await page.getByTestId("export-images-button").click();
+    await modal.getByRole("button", { name: "Include Cardback" }).click();
+    await expect(modal).toContainText("download 2 images");
+    await modal.getByRole("button", { name: "Close" }).click();
+    await expect(modal).not.toBeVisible();
+
+    await openExportDropdown(page);
+    await page.getByTestId("export-images-button").click();
+
+    await expect(modal).toContainText("download 3 images");
+  });
+
+  test("a cardback other than the project's cardback can be excluded", async ({
+    page,
+    network,
+  }) => {
+    network.use(
+      http.post(`${localBackend.url}/2/cardbacks`, () =>
+        HttpResponse.json({
+          cardbacks: [cardDocument2.identifier, cardDocument5.identifier],
+        })
+      )
+    );
+    await loadPageWithDefaultBackend(page);
+    await importXML(
+      page,
+      `<order>
+        <details>
+          <quantity>1</quantity>
+          <bracket>18</bracket>
+          <stock>${S30}</stock>
+          <foil>false</foil>
+        </details>
+        <fronts>
+          <card>
+            <id>${cardDocument1.identifier}</id>
+            <slots>0</slots>
+            <name>${cardDocument1.name}</name>
+            <query>query 1</query>
+          </card>
+        </fronts>
+        <cardback>${cardDocument5.identifier}</cardback>
+      </order>`
+    );
+    await openExportDropdown(page);
+    await page.getByTestId("export-images-button").click();
+    const modal = getDownloadImagesModal(page);
+    const imageCount = modal.locator(".modal-body b");
+    const includedCount = Number(await imageCount.textContent());
+
+    await modal.getByRole("button", { name: "Include Cardback" }).click();
+
+    await expect(imageCount).toHaveText(`${includedCount - 1}`);
   });
 
   test("images which fail to download are left out and listed", async ({
@@ -132,6 +214,9 @@ test.describe("ExportImages", () => {
     await expect(getDownloadImagesModal(page)).toContainText(
       "download 2 images"
     );
+    await expect(
+      getDownloadImagesModal(page).getByText("Include Cardback")
+    ).not.toBeVisible();
   });
 
   test("selected images are only deselected once they're downloaded", async ({

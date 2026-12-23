@@ -1,7 +1,8 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Button from "react-bootstrap/Button";
 import Modal from "react-bootstrap/Modal";
 
+import { Cardback } from "@/common/constants";
 import { CardDocument, Slots, useAppSelector } from "@/common/types";
 import { RightPaddedIcon } from "@/components/icon";
 import {
@@ -10,6 +11,7 @@ import {
 } from "@/features/download/downloadImages";
 import { useDoImagesZipDownload } from "@/features/download/downloadImagesZip";
 import { selectIsImagesZipDownloading } from "@/store/slices/fileDownloadsSlice";
+import { Toggle } from "@/vendor/react-bootstrap-toggle";
 
 interface DownloadImagesModalProps {
   cardDocuments: Array<CardDocument>;
@@ -32,15 +34,28 @@ export function DownloadImagesModal({
   const doImagesZipDownload = useDoImagesZipDownload();
   const deselectSlots = useDeselectSlots();
 
-  const n = cardDocuments.length;
+  const [includeCardback, setIncludeCardback] = useState<boolean>(true);
+  useEffect(() => {
+    if (show) {
+      setIncludeCardback(true);
+    }
+  }, [show]);
+  const nonCardbacks = cardDocuments.filter(
+    ({ cardType }) => cardType !== Cardback
+  );
+  const canExcludeCardback =
+    nonCardbacks.length > 0 && nonCardbacks.length < cardDocuments.length;
+  const includedCardDocuments =
+    canExcludeCardback && !includeCardback ? nonCardbacks : cardDocuments;
+  const n = includedCardDocuments.length;
 
   const downloadIndividually = () => {
-    queueImageDownloads(cardDocuments);
+    queueImageDownloads(includedCardDocuments);
     deselectSlots(slots);
     handleClose();
   };
   const downloadZip = () => {
-    doImagesZipDownload(cardDocuments, () => deselectSlots(slots));
+    doImagesZipDownload(includedCardDocuments, () => deselectSlots(slots));
     handleClose();
   };
 
@@ -58,6 +73,17 @@ export function DownloadImagesModal({
         )}
       </Modal.Body>
       <Modal.Footer>
+        {canExcludeCardback && (
+          <div className="me-auto">
+            <Toggle
+              onChange={setIncludeCardback}
+              on="Include Cardback"
+              off="Exclude Cardback"
+              active={includeCardback}
+              width={190}
+            />
+          </div>
+        )}
         <Button
           variant="secondary"
           disabled={!show}
