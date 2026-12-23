@@ -15,8 +15,8 @@ import {
   CardDocument,
   CardDocuments,
   CardType,
-  GoogleDriveDoc,
   GoogleDriveIndex,
+  GoogleDriveResource,
   LocalFilesIndex,
   OramaCardDocument,
   OramaIndex,
@@ -26,12 +26,19 @@ import {
   SearchResults,
 } from "@/common/types";
 import { parseDjangoDate } from "@/common/utils";
+import {
+  DriveMetadata,
+  GoogleDriveService,
+} from "@/features/googleDrive/GoogleDriveService";
 import { getDefaultSearchSettings } from "@/store/slices/searchSettingsSlice";
 
 import { Folder, GoogleDriveIndexer, LocalFilesIndexer } from "./indexer";
 
 export class ClientSearchService {
   private localFilesIndex: LocalFilesIndex | undefined;
+  private readonly googleDriveService = new GoogleDriveService(
+    process.env.NEXT_PUBLIC_GOOGLE_DRIVE_API_KEY!
+  );
   private googleDriveIndex: GoogleDriveIndex | undefined;
 
   constructor() {
@@ -105,35 +112,16 @@ export class ClientSearchService {
     return undefined;
   }
 
+  public async resolveGoogleDriveResources(resources: GoogleDriveResource[]) {
+    return this.googleDriveService.resolveResources(resources);
+  }
+
   public async indexGoogleDrive(
     tags: Array<Tag> | undefined,
-    bearerToken: string,
-    folders: Array<GoogleDriveDoc>,
-    images: Array<GoogleDriveDoc>
+    files: DriveMetadata[]
   ) {
-    const indexer = new GoogleDriveIndexer(bearerToken);
-    const oramaIndex = await indexer.indexFiles(
-      folders.map(
-        ({ id, name }) =>
-          new Folder(
-            {
-              sourceType: SourceType.GoogleDrive,
-              identifier: id,
-              fileHandle: undefined,
-            },
-            name,
-            undefined
-          )
-      ),
-      (
-        await Promise.all(
-          images.map(async ({ id }) =>
-            indexer.getImageFromIdentifier(id, undefined)
-          )
-        )
-      ).filter((image) => image !== undefined),
-      tags
-    );
+    const indexer = new GoogleDriveIndexer(this.googleDriveService);
+    const oramaIndex = await indexer.indexResources(files, tags);
     this.googleDriveIndex = { index: oramaIndex };
     return {
       size: this.googleDriveIndex.index?.size,

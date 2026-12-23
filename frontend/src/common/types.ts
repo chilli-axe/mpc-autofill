@@ -113,6 +113,7 @@ export interface SearchResultsState extends ThunkStateBase {
 }
 
 export interface BackendState {
+  googleDriveInput: string;
   url: string | null;
   // TODO: connection status stuff in here probably
 }
@@ -331,25 +332,9 @@ export interface GoogleDriveIndex {
   index: OramaIndex | undefined;
 }
 
-/**
- * google drive-picker-element returns an array of these after picking files & folders
- */
-export interface GoogleDriveDoc {
+export interface GoogleDriveResource {
   id: string;
-  serviceId: string;
-  mimeType: string;
-  name: string;
-  description: string;
-  type: string;
-  lastEditedUtc: number;
-  iconUrl: string;
-  url: string;
-  embedUrl: string;
-  driveSuccess: boolean;
-  driveError: string;
-  sizeBytes: number;
-  parentId: string;
-  isShared: boolean;
+  resourceKey?: string;
 }
 
 // https://developers.google.com/workspace/drive/api/reference/rest/v3/files

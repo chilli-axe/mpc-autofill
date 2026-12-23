@@ -14,8 +14,7 @@ import {
 } from "@/common/schema_types";
 import {
   CardType,
-  GoogleDriveFile,
-  GoogleDriveImageMimeTypes,
+  GoogleDriveResource,
   LocalDirectoryHandleParams,
   LocalFileHandleParams,
   OramaCardDocument,
@@ -25,7 +24,11 @@ import {
 import { OramaSchema } from "@/common/types";
 import { extractNameAndTags } from "@/features/clientSearch/tags";
 
-import { GoogleDriveService } from "../googleDrive/GoogleDriveService";
+import {
+  DriveMetadata,
+  folderMimeType,
+  GoogleDriveService,
+} from "../googleDrive/GoogleDriveService";
 
 export class Folder {
   constructor(
@@ -160,14 +163,10 @@ export class Image {
 
 abstract class Indexer {
   abstract getSourceType(): SourceType;
-  abstract getAllFoldersInsideFolder(folder: Folder): Promise<Array<Folder>>;
-  abstract getAllImagesInsideFolder(folder: Folder): Promise<Array<Image>>;
+  abstract getFolderContents(folder: Folder): Promise<[Image[], Folder[]]>;
 
   private async exploreFolder(folder: Folder): Promise<Array<Image>> {
-    const [imagesInFolder, subfolders] = await Promise.all([
-      this.getAllImagesInsideFolder(folder),
-      this.getAllFoldersInsideFolder(folder),
-    ]);
+    const [imagesInFolder, subfolders] = await this.getFolderContents(folder);
 
     const validSubfolders = subfolders.filter(
       (subfolder) => !subfolder.name.startsWith("!")
@@ -240,6 +239,13 @@ export class LocalFilesIndexer extends Indexer {
     return SourceType.LocalFile;
   }
 
+  getFolderContents(folder: Folder): Promise<[Image[], Folder[]]> {
+    return Promise.all([
+      this.getAllImagesInsideFolder(folder),
+      this.getAllFoldersInsideFolder(folder),
+    ]);
+  }
+
   async getAllFoldersInsideFolder(folder: Folder): Promise<Array<Folder>> {
     const folders: Array<Folder> = [];
     if (folder.params.sourceType === this.getSourceType()) {
@@ -294,24 +300,83 @@ export class LocalFilesIndexer extends Indexer {
 }
 
 export class GoogleDriveIndexer extends Indexer {
-  googleDriveService: GoogleDriveService;
+  private readonly parents = new Map<string, Promise<Folder>>();
+  private readonly visited = new Set<string>();
+  private readonly resourceKeys = new Map<string, string>();
 
-  constructor(bearerToken: string) {
+  constructor(private readonly service: GoogleDriveService) {
     super();
-    this.googleDriveService = new GoogleDriveService(bearerToken);
+  }
+
+  async indexResources(files: DriveMetadata[], tags: Tag[] | undefined) {
+    const folders = files
+      .filter((file) => file.mimeType === folderMimeType)
+      .map((file) => {
+        const folder = this.createFolder(file);
+        this.parents.set(file.id, Promise.resolve(folder));
+        return folder;
+      });
+    const images = await Promise.all(
+      files
+        .filter((file) => file.mimeType !== folderMimeType)
+        .map(async (file) =>
+          this.createImage(await this.getParent(file.parents?.[0]), file)
+        )
+    );
+    return this.indexFiles(folders, images, tags);
+  }
+
+  private createFolder(
+    file: GoogleDriveResource & { name: string },
+    parent?: Folder
+  ) {
+    if (file.resourceKey) this.resourceKeys.set(file.id, file.resourceKey);
+    return new Folder(
+      {
+        sourceType: this.getSourceType(),
+        identifier: file.id,
+        fileHandle: undefined,
+      },
+      file.name,
+      parent
+    );
+  }
+
+  private getParent(id?: string): Promise<Folder> {
+    const fallback = () => this.createFolder({ id: "", name: "Google Drive" });
+    if (!id) return Promise.resolve(fallback());
+    const cached = this.parents.get(id);
+    if (cached) return cached;
+    const parent = this.service
+      .getFileById({ id })
+      .then((file) => this.createFolder(file), fallback);
+    this.parents.set(id, parent);
+    return parent;
+  }
+
+  async getFolderContents(folder: Folder): Promise<[Image[], Folder[]]> {
+    const id = folder.params.identifier;
+    if (!id || this.visited.has(id)) return [[], []];
+    this.visited.add(id);
+    const files = await this.service.getFolderContents({
+      id,
+      resourceKey: this.resourceKeys.get(id),
+    });
+    const images: Image[] = [];
+    const folders: Folder[] = [];
+    for (const file of files) {
+      if (file.mimeType === folderMimeType)
+        folders.push(this.createFolder(file, folder));
+      else images.push(this.createImage(folder, file));
+    }
+    return [images, folders];
   }
 
   getSourceType(): SourceType.GoogleDrive {
     return SourceType.GoogleDrive;
   }
 
-  createImage(
-    folder: Folder,
-    file: Pick<
-      GoogleDriveFile,
-      "id" | "name" | "size" | "modifiedTime" | "imageMediaMetadata"
-    >
-  ): Image {
+  private createImage(folder: Folder, file: DriveMetadata): Image {
     const nameParts = file.name.split(".");
     const extension =
       nameParts.length > 1 ? nameParts[nameParts.length - 1] : "";
@@ -329,87 +394,5 @@ export class GoogleDriveIndexer extends Indexer {
       file.imageMediaMetadata?.height ?? 0,
       folder
     );
-  }
-
-  async getAllFoldersInsideFolder(folder: Folder): Promise<Array<Folder>> {
-    if (folder.params.sourceType !== this.getSourceType()) {
-      return [];
-    }
-    const response = await this.googleDriveService.getFoldersInsideFolder({
-      folderId: folder.params.identifier,
-    });
-    return response.files.map(
-      (file: { id: string; name: string }) =>
-        new Folder(
-          {
-            sourceType: this.getSourceType(),
-            identifier: file.id,
-            fileHandle: undefined,
-          },
-          file.name,
-          folder
-        )
-    );
-  }
-
-  async getAllImagesInsideFolder(folder: Folder): Promise<Array<Image>> {
-    if (folder.params.sourceType !== this.getSourceType()) {
-      return [];
-    }
-    const folderId = folder.params.identifier;
-    const images: Array<Image> = [];
-    let pageToken: string | undefined = undefined;
-    const mimeTypeFilter = GoogleDriveImageMimeTypes.map(
-      (mimeType) => `mimeType contains '${mimeType}'`
-    ).join(" or ");
-    while (true) {
-      const response = await this.googleDriveService.getImagesInsideFolder({
-        folderId,
-        pageToken,
-      });
-      const newImages = response.files
-        .filter((file) => !file.trashed)
-        .map((file) => this.createImage(folder, file));
-      images.push(...newImages);
-      pageToken = response.nextPageToken;
-      if (
-        pageToken == null ||
-        response.files === undefined ||
-        response.files.length === 0
-      ) {
-        break;
-      }
-    }
-    return images;
-  }
-
-  async getImageFromIdentifier(
-    identifier: string,
-    folder: Folder | undefined
-  ): Promise<Image | undefined> {
-    const file = await this.googleDriveService.getFileById({
-      fileId: identifier,
-    });
-    if (file.trashed) return undefined;
-    if (folder !== undefined) {
-      return this.createImage(folder, file);
-    } else {
-      // construct folder by looking up parent name
-      const parentFile = await this.googleDriveService.getFileById({
-        fileId: file.parents[0]!,
-      });
-      return this.createImage(
-        new Folder(
-          {
-            sourceType: SourceType.GoogleDrive,
-            identifier: parentFile.id,
-            fileHandle: undefined,
-          },
-          parentFile.name,
-          undefined
-        ),
-        file
-      );
-    }
   }
 }

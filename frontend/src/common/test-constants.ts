@@ -16,8 +16,11 @@ import {
 //# region backend
 
 export const localBackendURL = "http://127.0.0.1:8000";
-export const localBackend: BackendState = { url: localBackendURL };
-export const noBackend: BackendState = { url: null };
+export const localBackend: BackendState = {
+  googleDriveInput: "",
+  url: localBackendURL,
+};
+export const noBackend: BackendState = { googleDriveInput: "", url: null };
 
 //# endregion
 
