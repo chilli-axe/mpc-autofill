@@ -3,6 +3,13 @@ import { CardDocument } from "@/common/types";
 import { useClientSearchContext } from "@/features/clientSearch/clientSearchContext";
 import { downloadFile, useDoFileDownload } from "@/features/download/download";
 
+export const getFullImageURL = (
+  cardDocument: CardDocument
+): string | undefined => getWorkerImageURL(cardDocument, "full", 1500);
+
+export const getImageFileName = (cardDocument: CardDocument): string =>
+  `${cardDocument.name} (${cardDocument.identifier}).${cardDocument.extension}`;
+
 export function useDoImageDownload(): (
   cardDocument: CardDocument
 ) => Promise<void> {
@@ -11,7 +18,7 @@ export function useDoImageDownload(): (
 
   async function doImageDownload(cardDocument: CardDocument): Promise<boolean> {
     try {
-      const imageURL = getWorkerImageURL(cardDocument, "full", 1500);
+      const imageURL = getFullImageURL(cardDocument);
       if (!imageURL) {
         return Promise.reject(
           `Failed to formulate download URL for ${cardDocument.name} (${cardDocument.identifier})`
@@ -21,7 +28,7 @@ export function useDoImageDownload(): (
         await downloadFile(
           undefined,
           new URL(imageURL),
-          `${cardDocument.name} (${cardDocument.identifier}).${cardDocument.extension}`,
+          getImageFileName(cardDocument),
           clientSearchService
         );
       } catch (err) {

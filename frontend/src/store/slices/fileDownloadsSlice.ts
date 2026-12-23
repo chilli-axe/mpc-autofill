@@ -9,6 +9,7 @@ import {
   createAppSlice,
   EnqueueFileDownload,
   FileDownload,
+  FileDownloadProgress,
   FileDownloadsState,
   FileDownloadStatus,
 } from "@/common/types";
@@ -47,12 +48,25 @@ export const fileDownloadsSlice = createAppSlice({
         },
       };
     },
+    setDownloadProgress: (
+      state,
+      action: PayloadAction<{ id: string; progress: FileDownloadProgress }>
+    ) => {
+      return {
+        ...state,
+        [action.payload.id]: {
+          ...state[action.payload.id],
+          progress: action.payload.progress,
+        },
+      };
+    },
     stopDownload: (
       state,
       action: PayloadAction<{
         id: string;
         completedTimestamp: string;
         status: FileDownloadStatus;
+        missingFileNames?: Array<string>;
       }>
     ) => {
       return {
@@ -64,19 +78,29 @@ export const fileDownloadsSlice = createAppSlice({
             state[action.payload.id].startedTimestamp ??
             action.payload.completedTimestamp,
           completedTimestamp: action.payload.completedTimestamp,
+          missingFileNames: action.payload.missingFileNames,
         },
       };
     },
   },
 });
 
-export const { enqueueDownload, startDownload, stopDownload } =
-  fileDownloadsSlice.actions;
+export const {
+  enqueueDownload,
+  startDownload,
+  setDownloadProgress,
+  stopDownload,
+} = fileDownloadsSlice.actions;
 export default fileDownloadsSlice.reducer;
 
 //# endregion
 
 //# region selectors
+
+export const selectIsImagesZipDownloading = (state: RootState): boolean =>
+  Object.values(state.fileDownloads).some(
+    ({ type, status }) => type === "image-zip" && status === undefined
+  );
 
 export const selectSortedFileDownloads = createSelector(
   (state: RootState) => state.fileDownloads,

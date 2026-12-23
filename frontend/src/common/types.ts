@@ -176,10 +176,16 @@ export interface FinishSettingsState {
 export type FileDownloadStatus = "success" | "failed" | "terminated";
 export type FileDownloadType =
   | "image"
+  | "image-zip"
   | "xml"
   | "text"
   | "pdf"
   | "desktop-tool";
+
+export interface FileDownloadProgress {
+  completed: number;
+  total: number;
+}
 
 export interface FileDownload {
   name: string;
@@ -188,10 +194,15 @@ export interface FileDownload {
   startedTimestamp?: string; // can't store dates in redux y'see
   completedTimestamp?: string; // can't store dates in redux y'see
   status?: FileDownloadStatus;
+  progress?: FileDownloadProgress;
+  missingFileNames?: Array<string>;
 }
 
 export interface EnqueueFileDownload
-  extends Omit<FileDownload, "completedTimestamp" | "status"> {
+  extends Omit<
+    FileDownload,
+    "completedTimestamp" | "status" | "progress" | "missingFileNames"
+  > {
   id: string;
 }
 
