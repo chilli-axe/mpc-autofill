@@ -35,7 +35,7 @@ describe("GoogleDriveService.executeCall", () => {
 
   beforeEach(() => {
     delayFn = jest.fn().mockResolvedValue(undefined);
-    service = new GoogleDriveService("test-token", delayFn);
+    service = new GoogleDriveService("test-key", delayFn);
   });
 
   afterEach(() => {
@@ -51,7 +51,7 @@ describe("GoogleDriveService.executeCall", () => {
     expect(result).toEqual(body);
   });
 
-  test("Authorization header uses bearer token", async () => {
+  test("uses the browser API key", async () => {
     const fetchSpy = jest
       .spyOn(global, "fetch")
       .mockResolvedValue(makeResponse(200, {}));
@@ -61,7 +61,7 @@ describe("GoogleDriveService.executeCall", () => {
     expect(fetchSpy).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({
-        headers: { Authorization: "Bearer test-token" },
+        headers: { "X-Goog-Api-Key": "test-key" },
       })
     );
   });
@@ -137,7 +137,7 @@ describe("GoogleDriveService.executeCall", () => {
 
     beforeEach(() => {
       concurrentService = new GoogleDriveService(
-        "test-token",
+        "test-key",
         noDelay,
         CONCURRENCY
       );
@@ -194,5 +194,48 @@ describe("GoogleDriveService.executeCall", () => {
       expect(results).toHaveLength(4);
       results.forEach((r) => expect(r).toEqual({ files: [] }));
     });
+  });
+});
+
+describe("public Drive resources", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test("follows empty pages and passes the folder resource key on every page", async () => {
+    const fetchSpy = jest
+      .spyOn(global, "fetch")
+      .mockResolvedValueOnce(
+        makeResponse(200, { files: [], nextPageToken: "second" })
+      )
+      .mockResolvedValueOnce(makeResponse(200, { files: [{ id: "photo" }] }));
+    const service = new GoogleDriveService("test-key");
+    expect(
+      await service.getFolderContents({ id: "folder", resourceKey: "0-key" })
+    ).toEqual([{ id: "photo" }]);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    for (const [url, options] of fetchSpy.mock.calls) {
+      expect(options?.headers).toMatchObject({
+        "X-Goog-Drive-Resource-Keys": "folder/0-key",
+      });
+      const query = new URL(String(url)).searchParams.get("q");
+      expect(query).toContain("'folder' in parents and trashed=false");
+      expect(query).toContain("image/png");
+      expect(query).toContain("application/vnd.google-apps.folder");
+    }
+    expect(String(fetchSpy.mock.calls[1][0])).toContain("pageToken=second");
+  });
+
+  test("retries a 403 rate limit but reports an inaccessible resource", async () => {
+    jest
+      .spyOn(global, "fetch")
+      .mockResolvedValueOnce(
+        makeResponse(403, {
+          error: { errors: [{ reason: "userRateLimitExceeded" }] },
+        })
+      )
+      .mockResolvedValueOnce(makeResponse(404, {}));
+    const service = new GoogleDriveService("test-key", noDelay);
+    await expect(service.getFileById({ id: "photo" })).rejects.toThrow(
+      "Anyone with the link"
+    );
   });
 });

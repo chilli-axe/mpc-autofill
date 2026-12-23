@@ -1,39 +1,28 @@
-import { GoogleDriveFile, GoogleDriveImageMimeTypes } from "@/common/types";
+import {
+  GoogleDriveFile,
+  GoogleDriveImageMimeTypes,
+  GoogleDriveResource,
+} from "@/common/types";
 
-interface GoogleDriveGetFoldersInsideFolderRequest {
-  folderId: string;
-}
-interface GoogleDriveGetFoldersInsideFolderResponse {
-  files: Array<Pick<GoogleDriveFile, "id" | "name">>;
-}
+export const folderMimeType = "application/vnd.google-apps.folder";
+const fields =
+  "id,name,mimeType,resourceKey,trashed,size,modifiedTime,imageMediaMetadata,parents";
 
-interface GoogleDriveGetImagesInsideFolderRequest {
-  folderId: string;
-  pageToken: string | undefined;
-}
-interface GoogleDriveGetImagesInsideFolderResponse {
-  files: Array<
-    Pick<
-      GoogleDriveFile,
-      "id" | "name" | "trashed" | "size" | "modifiedTime" | "imageMediaMetadata"
-    >
-  >;
+export type DriveMetadata = GoogleDriveResource &
+  Pick<
+    GoogleDriveFile,
+    | "name"
+    | "mimeType"
+    | "trashed"
+    | "size"
+    | "modifiedTime"
+    | "imageMediaMetadata"
+  > & { parents?: string[] };
+
+interface DrivePage {
+  files: DriveMetadata[];
   nextPageToken?: string;
 }
-
-interface GoogleDriveGetFileByIdRequest {
-  fileId: string;
-}
-type GoogleDriveGetFileByIdResponse = Pick<
-  GoogleDriveFile,
-  | "id"
-  | "name"
-  | "trashed"
-  | "size"
-  | "modifiedTime"
-  | "imageMediaMetadata"
-  | "parents"
->;
 
 type DelayFn = (ms: number) => Promise<void>;
 const defaultDelay: DelayFn = (ms) =>
@@ -61,23 +50,29 @@ class Semaphore {
 }
 
 export class GoogleDriveService {
-  bearerToken: string;
   private readonly delayFn: DelayFn;
   private readonly semaphore: Semaphore;
 
   constructor(
-    bearerToken: string,
+    private readonly apiKey: string,
     delayFn: DelayFn = defaultDelay,
     concurrency = 6
   ) {
-    this.bearerToken = bearerToken;
     this.delayFn = delayFn;
     this.semaphore = new Semaphore(concurrency);
   }
 
-  async executeCall(resource: string, params: URLSearchParams) {
+  async executeCall(
+    resource: string,
+    params: URLSearchParams,
+    target?: GoogleDriveResource
+  ) {
     const url = `https://www.googleapis.com/drive/v3/${resource}?${params}`;
-    const headers = { Authorization: `Bearer ${this.bearerToken}` };
+    const headers: Record<string, string> = { "X-Goog-Api-Key": this.apiKey };
+    if (target?.resourceKey)
+      headers[
+        "X-Goog-Drive-Resource-Keys"
+      ] = `${target.id}/${target.resourceKey}`;
     const MAX_RETRIES = 4;
     let delay = 1000;
 
@@ -86,7 +81,16 @@ export class GoogleDriveService {
       for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
         const response = await fetch(url, { headers, method: "GET" });
 
-        if (response.status === 429 && attempt < MAX_RETRIES) {
+        if (response.ok) return response.json();
+        const reason =
+          response.status === 403
+            ? (await response.json()).error?.errors?.[0]?.reason
+            : undefined;
+        const rateLimited =
+          response.status === 429 ||
+          reason === "rateLimitExceeded" ||
+          reason === "userRateLimitExceeded";
+        if (rateLimited && attempt < MAX_RETRIES) {
           const retryAfter = response.headers.get("Retry-After");
           await this.delayFn(
             retryAfter != null ? parseInt(retryAfter) * 1000 : delay
@@ -95,64 +99,75 @@ export class GoogleDriveService {
           continue;
         }
 
-        if (!response.ok) {
+        if (
+          target &&
+          (response.status === 404 ||
+            (response.status === 403 &&
+              reason === "insufficientFilePermissions"))
+        ) {
           throw new Error(
-            `Google Drive API error: ${response.status} ${response.statusText}`
+            `Cannot access Google Drive resource ${target.id} (${response.status}). Check the ID and share it with “Anyone with the link”.`
           );
         }
-        return response.json();
+        throw new Error(
+          `Google Drive API error: ${response.status} ${response.statusText}`
+        );
       }
-
-      throw new Error("Google Drive API error: 429 Too Many Requests");
     } finally {
       this.semaphore.release();
     }
   }
 
-  async getFoldersInsideFolder(
-    request: GoogleDriveGetFoldersInsideFolderRequest
-  ): Promise<GoogleDriveGetFoldersInsideFolderResponse> {
-    const params = new URLSearchParams({
-      q: `mimeType='application/vnd.google-apps.folder' and '${request.folderId}' in parents`,
-      fields: "files(id, name)",
-      pageSize: "500",
-    });
-    return this.executeCall(
-      "files",
-      params
-    ) as Promise<GoogleDriveGetFoldersInsideFolderResponse>;
-  }
-
-  async getImagesInsideFolder(
-    request: GoogleDriveGetImagesInsideFolderRequest
-  ): Promise<GoogleDriveGetImagesInsideFolderResponse> {
-    const mimeTypeFilter = GoogleDriveImageMimeTypes.map(
-      (mimeType) => `mimeType contains '${mimeType}'`
-    ).join(" or ");
-    const params = new URLSearchParams({
-      q: `(${mimeTypeFilter}) and '${request.folderId}' in parents`,
-      fields:
-        "nextPageToken, files(id, name, trashed, size, modifiedTime, imageMediaMetadata)",
-      pageSize: "500",
-      ...(request.pageToken !== undefined
-        ? { pageToken: request.pageToken }
-        : {}),
-    });
-    return this.executeCall(
-      "files",
-      params
-    ) as Promise<GoogleDriveGetImagesInsideFolderResponse>;
-  }
-
-  async getFileById(
-    request: GoogleDriveGetFileByIdRequest
-  ): Promise<GoogleDriveGetFileByIdResponse> {
-    return this.executeCall(
-      `files/${request.fileId}`,
-      new URLSearchParams({
-        fields:
-          "id, name, trashed, size, modifiedTime, imageMediaMetadata, parents",
+  async resolveResources(
+    resources: GoogleDriveResource[]
+  ): Promise<DriveMetadata[]> {
+    return Promise.all(
+      resources.map(async (resource) => {
+        const file = await this.getFileById(resource);
+        if (
+          file.trashed ||
+          (file.mimeType !== folderMimeType &&
+            !GoogleDriveImageMimeTypes.includes(file.mimeType))
+        ) {
+          throw new Error(
+            `Choose a Google Drive folder, PNG or JPEG image instead of “${file.name}”.`
+          );
+        }
+        return {
+          ...file,
+          resourceKey: file.resourceKey ?? resource.resourceKey,
+        };
       })
-    ) as Promise<GoogleDriveGetFileByIdResponse>;
+    );
+  }
+
+  async getFolderContents(
+    folder: GoogleDriveResource
+  ): Promise<DriveMetadata[]> {
+    const types = [folderMimeType, ...GoogleDriveImageMimeTypes]
+      .map((type) => `mimeType='${type}'`)
+      .join(" or ");
+    const params = new URLSearchParams({
+      q: `'${folder.id}' in parents and trashed=false and (${types})`,
+      fields: `nextPageToken,files(${fields})`,
+      pageSize: "500",
+      supportsAllDrives: "true",
+      includeItemsFromAllDrives: "true",
+    });
+    const files: DriveMetadata[] = [];
+    while (true) {
+      const page: DrivePage = await this.executeCall("files", params, folder);
+      files.push(...page.files);
+      if (!page.nextPageToken) return files;
+      params.set("pageToken", page.nextPageToken);
+    }
+  }
+
+  async getFileById(resource: GoogleDriveResource): Promise<DriveMetadata> {
+    return this.executeCall(
+      `files/${resource.id}`,
+      new URLSearchParams({ fields, supportsAllDrives: "true" }),
+      resource
+    );
   }
 }

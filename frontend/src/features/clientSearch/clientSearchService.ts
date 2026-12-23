@@ -13,12 +13,13 @@ import {
   CardDocument,
   CardDocuments,
   CardType,
-  GoogleDriveDoc,
+  GoogleDriveResource,
   LocalFileHandleParams,
   OramaCardDocument,
   OramaSearchResults,
   SearchResults,
 } from "@/common/types";
+import { DriveMetadata } from "@/features/googleDrive/GoogleDriveService";
 import { api } from "@/store/api";
 import { recalculateSearchResults } from "@/store/listenerMiddleware";
 import { fetchCardDocumentsAndReportError } from "@/store/slices/cardDocumentsSlice";
@@ -140,37 +141,26 @@ export class ClientSearchService {
     }
   }
 
+  public async resolveGoogleDriveResources(resources: GoogleDriveResource[]) {
+    if (this.worker === undefined) {
+      throw new Error("clientSearchService was not initialised!");
+    }
+    return this.worker.resolveGoogleDriveResources(resources);
+  }
+
   public async indexGoogleDrive(
     dispatch: AppDispatch,
     forceUpdate: DispatchWithoutAction,
     tags: Array<Tag> | undefined,
-    bearerToken: string,
-    folders: Array<GoogleDriveDoc>,
-    images: Array<GoogleDriveDoc>
+    files: DriveMetadata[]
   ) {
     if (this.worker === undefined) {
       throw new Error("clientSearchService was not initialised!");
     }
-    const notificationId = Math.random().toString();
+    const { size } = await this.worker.indexGoogleDrive(tags, files);
     dispatch(
       setNotification([
-        notificationId,
-        {
-          name: `Synchronising Google Drive resources`,
-          message: "This may take a while...",
-          level: "info",
-        },
-      ])
-    );
-    const { size } = await this.worker.indexGoogleDrive(
-      tags,
-      bearerToken,
-      folders,
-      images
-    );
-    dispatch(
-      setNotification([
-        notificationId, // overwrite the name/message for the existing toast rather than making a new one
+        Math.random().toString(),
         {
           name: `Synchronised Google Drive resources`,
           message: `Indexed ${size} cards.`,
