@@ -456,6 +456,16 @@ class TestUpdateDatabase:
             for card in Card.objects.all()
         } == set(incoming_cards)
 
+    def test_bulk_sync_objects_updates_changed_searchq(self, db):
+        existing = factories.CardFactory(name="Lightning Bolt", searchq="lightningbolt")
+        incoming = Card.objects.get(pk=existing.pk)
+        incoming.searchq = "lightning bolt"
+
+        bulk_sync_objects(source=existing.source, cards=[incoming])
+
+        existing.refresh_from_db()
+        assert existing.searchq == incoming.searchq
+
     @pytest.mark.parametrize(
         "canonical_cards, new_card, expected_expansion, expected_collector_number",
         [

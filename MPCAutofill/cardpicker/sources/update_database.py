@@ -172,6 +172,8 @@ def bulk_sync_objects(source: Source, cards: list[Card]) -> None:
             | (incoming[identifier].canonical_card_id != existing[identifier].canonical_card_id)
             # or if the canonical artist this card is associated with has changed.
             | (incoming[identifier].canonical_artist_id != existing[identifier].canonical_artist_id)
+            # or if there was a change to searchq formulation that requires invalidation. this is probably really expensive.
+            | (incoming[identifier].searchq != existing[identifier].searchq)
         ):
             # record an update for this card
             incoming[identifier].pk = existing[identifier].pk  # this must be explicitly set for bulk_update.
