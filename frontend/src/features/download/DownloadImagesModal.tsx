@@ -5,11 +5,11 @@ import Modal from "react-bootstrap/Modal";
 import { Cardback } from "@/common/constants";
 import { Slots, useAppSelector } from "@/common/types";
 import { RightPaddedIcon } from "@/components/icon";
+import { useQueueImageDownloads } from "@/features/download/downloadImages";
 import {
-  useDeselectSlots,
-  useQueueImageDownloads,
-} from "@/features/download/downloadImages";
-import { useDoImagesZipDownload } from "@/features/download/downloadImagesZip";
+  openZipTarget,
+  ZipTooLargeMessage,
+} from "@/features/download/zipTargets";
 import { selectCardDocumentsByIdentifiers } from "@/store/slices/cardDocumentsSlice";
 import { selectIsImagesZipDownloading } from "@/store/slices/fileDownloadsSlice";
 import { Toggle } from "@/vendor/react-bootstrap-toggle";
@@ -35,13 +35,14 @@ export function DownloadImagesModal({
   );
   const isImagesZipDownloading = useAppSelector(selectIsImagesZipDownloading);
   const queueImageDownloads = useQueueImageDownloads();
-  const doImagesZipDownload = useDoImagesZipDownload();
-  const deselectSlots = useDeselectSlots();
+  const [preparing, setPreparing] = useState(false);
+  const [zipError, setZipError] = useState<string>();
 
   const [includeCardback, setIncludeCardback] = useState<boolean>(true);
   useEffect(() => {
     if (show) {
       setIncludeCardback(true);
+      setZipError(undefined);
     }
   }, [show]);
   const cardDocuments = identifiers
@@ -57,22 +58,42 @@ export function DownloadImagesModal({
   const n = includedCardDocuments.length;
 
   const downloadIndividually = () => {
-    queueImageDownloads(includedCardDocuments);
-    deselectSlots(slots);
+    queueImageDownloads(includedCardDocuments, slots);
     handleClose();
   };
-  const downloadZip = () => {
-    doImagesZipDownload(includedCardDocuments, () => deselectSlots(slots));
-    handleClose();
+  const downloadZip = async () => {
+    setPreparing(true);
+    const size = includedCardDocuments.reduce(
+      (total, card) => total + card.size,
+      0
+    );
+    try {
+      const zip = await openZipTarget(size);
+      queueImageDownloads(includedCardDocuments, slots, zip);
+      handleClose();
+    } catch (error) {
+      setZipError(
+        error instanceof DOMException && error.name === "QuotaExceededError"
+          ? ZipTooLargeMessage
+          : "Temporary storage is unavailable. Try downloading individual files instead."
+      );
+    } finally {
+      setPreparing(false);
+    }
   };
 
   return (
-    <Modal show={show} onHide={handleClose} data-testid="download-images-modal">
-      <Modal.Header closeButton>
+    <Modal
+      show={show}
+      onHide={preparing ? undefined : handleClose}
+      data-testid="download-images-modal"
+    >
+      <Modal.Header closeButton={!preparing}>
         <Modal.Title>Download Images</Modal.Title>
       </Modal.Header>
       <Modal.Body>
         How would you like to download <b>{n}</b> image{n !== 1 ? "s" : ""}?
+        {zipError && <p role="alert">{zipError}</p>}
         {isImagesZipDownloading && (
           <p className="mt-3 mb-0 text-muted">
             You can download another ZIP once the current one has finished.
@@ -83,7 +104,11 @@ export function DownloadImagesModal({
         {canExcludeCardback && (
           <div className="me-auto">
             <Toggle
-              onChange={setIncludeCardback}
+              disabled={preparing}
+              onChange={(value) => {
+                setIncludeCardback(value);
+                setZipError(undefined);
+              }}
               on="Include Cardback"
               off="Exclude Cardback"
               active={includeCardback}
@@ -93,14 +118,14 @@ export function DownloadImagesModal({
         )}
         <Button
           variant="secondary"
-          disabled={!show}
+          disabled={!show || preparing}
           onClick={downloadIndividually}
         >
           <RightPaddedIcon bootstrapIconName="images" /> Individual Files
         </Button>
         <Button
           variant="primary"
-          disabled={!show || isImagesZipDownloading}
+          disabled={!show || preparing || isImagesZipDownloading || !!zipError}
           onClick={downloadZip}
         >
           <RightPaddedIcon bootstrapIconName="file-zip" /> ZIP

@@ -10,8 +10,10 @@ import { FileDownload, useAppSelector } from "@/common/types";
 import { toTitleCase } from "@/common/utils";
 import { RightPaddedIcon } from "@/components/icon";
 import { Spinner } from "@/components/Spinner";
-import { useTerminateQueuedDownloads } from "@/features/download/download";
-import { cancelImagesZipDownload } from "@/features/download/downloadImagesZip";
+import {
+  useDownloadContext,
+  useTerminateQueuedDownloads,
+} from "@/features/download/download";
 import { selectSortedFileDownloads } from "@/store/slices/fileDownloadsSlice";
 
 function DownloadIcon() {
@@ -68,6 +70,7 @@ export function FileDownloadEntry({
   progress,
   missingFileNames = [],
 }: FileDownloadEntryProps) {
+  const queue = useDownloadContext();
   const formattedTimestamp = completedTimestamp
     ? new Date(completedTimestamp).toLocaleString()
     : null;
@@ -78,7 +81,6 @@ export function FileDownloadEntry({
       ? `Downloading ${progress.completed} of ${progress.total}...`
       : "Downloading...";
   const isCancellable =
-    type === "image-zip" &&
     status === undefined &&
     progress !== undefined &&
     progress.completed < progress.total;
@@ -130,7 +132,7 @@ export function FileDownloadEntry({
               <Button
                 size="sm"
                 variant="outline-danger"
-                onClick={() => cancelImagesZipDownload(id)}
+                onClick={() => queue.cancel(id)}
               >
                 Cancel
               </Button>

@@ -5,7 +5,6 @@ import {
   writeImageZip,
   ZipImage,
 } from "@/features/download/imageZip";
-import { ZipTarget } from "@/features/download/zipTargets";
 
 const createImages = (count: number): Array<ZipImage> =>
   Array.from({ length: count }, (_, index) => ({
@@ -16,7 +15,8 @@ const createImages = (count: number): Array<ZipImage> =>
 const createTarget = () => {
   const chunks: Array<Uint8Array> = [];
   const target = {
-    write: jest.fn<Promise<void>, [Uint8Array]>(async (chunk) => {
+    write: jest.fn(async (chunk: FileSystemWriteChunkType) => {
+      if (!(chunk instanceof Uint8Array)) throw new Error("Expected ZIP bytes");
       chunks.push(chunk);
     }),
     close: jest.fn(async () => undefined),
@@ -36,14 +36,22 @@ const mockFetch = (getResponse: (url: string) => Promise<Response>) =>
     .mockImplementation((url) => getResponse(url as string));
 
 const createResponse = (contents: string, ok: boolean = true) =>
-  ({ ok, arrayBuffer: async () => strToU8(contents).buffer } as Response);
+  ({
+    ok,
+    arrayBuffer: async () => strToU8(contents).buffer,
+  } as Response);
 
 const writeZip = (
-  target: ZipTarget,
+  target: ReturnType<typeof createTarget>["target"],
   images: Array<ZipImage>,
   signal: AbortSignal = new AbortController().signal,
   onProgress: (completed: number) => void = () => undefined
-) => writeImageZip(target, images, { signal, onProgress });
+) =>
+  writeImageZip(target, images, {
+    signal,
+    onProgress,
+    runTask: (task) => task(),
+  });
 
 describe("writeImageZip", () => {
   test("images are zipped in order when they arrive out of order", async () => {

@@ -49,10 +49,6 @@ test.describe("ExportImages", () => {
       ),
       ...defaultHandlers
     );
-    // playwright can't interact with the file picker
-    await page.addInitScript(() =>
-      Reflect.deleteProperty(window, "showSaveFilePicker")
-    );
     await page.route("https://cdn.mpcautofill.com/**", (route) =>
       route.fulfill({ path: "public/blank.png" })
     );
@@ -251,24 +247,27 @@ test.describe("ExportImages", () => {
     await expect(page.getByText("0 cards selected.")).toBeVisible();
   });
 
-  test("selected images stay selected when the file picker is cancelled", async ({
+  test("unavailable storage keeps the selection and allows individual downloads", async ({
     page,
   }) => {
-    await page.evaluate(() =>
-      Object.assign(window, {
-        showSaveFilePicker: async () => {
-          throw new DOMException("cancelled", "AbortError");
-        },
-      })
-    );
+    await page.evaluate(() => {
+      navigator.storage.getDirectory = async () => {
+        throw new DOMException("blocked", "SecurityError");
+      };
+    });
     await selectSlot(page, 1, "front");
     await selectSlot(page, 2, "front");
     const modal = getDownloadImagesModal(page);
-
     await page.getByText("Download Images").click();
     await modal.getByRole("button", { name: "ZIP" }).click();
-    await expect(modal).not.toBeVisible();
+    await expect(modal.getByRole("alert")).toContainText(
+      "Temporary storage is unavailable"
+    );
     await expect(page.getByText("2 cards selected.")).toBeVisible();
+    const download = page.waitForEvent("download");
+    await modal.getByRole("button", { name: "Individual Files" }).click();
+    await download;
+    await expect(page.getByText("0 cards selected.")).toBeVisible();
   });
 
   test("a range can still be selected after downloading every image", async ({
@@ -314,6 +313,13 @@ test.describe("ExportImages", () => {
     await downloadManager.getByRole("button", { name: "Cancel" }).click();
 
     await expect(downloadManager).toContainText("Terminated");
+    const remainingFiles = await page.evaluate(async () => {
+      const directory = await navigator.storage.getDirectory();
+      const files = [];
+      for await (const name of directory.keys()) files.push(name);
+      return files;
+    });
+    expect(remainingFiles).toEqual([]);
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 });
