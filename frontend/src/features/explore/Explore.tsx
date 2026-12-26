@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Button from "react-bootstrap/Button";
 import Col from "react-bootstrap/Col";
 import Row from "react-bootstrap/Row";
@@ -29,11 +29,12 @@ import { Spinner } from "@/components/Spinner";
 import { DatedCard } from "@/features/card/Card";
 import { GenericErrorPage } from "@/features/ui/GenericErrorPage";
 import { usePostExploreSearchQuery } from "@/store/api";
+import { useRemoteBackendConfigured } from "@/store/slices/backendSlice";
+import { getDefaultSearchSettings } from "@/store/slices/searchSettingsSlice";
 import {
-  getDefaultSearchSettings,
-  getDefaultSourceSettings,
-} from "@/store/slices/searchSettingsSlice";
-import { selectSourceDocuments } from "@/store/slices/sourceDocumentsSlice";
+  selectDefaultExcludedTags,
+  selectSourceDocuments,
+} from "@/store/slices/sourceDocumentsSlice";
 
 import { useClientSearchContext } from "../clientSearch/clientSearchContext";
 import { ExploreFilters } from "./ExploreFilters";
@@ -64,7 +65,7 @@ const useExploreSearchResults = (
     } else {
       setLocalResults({ cards: [], count: 0 });
     }
-  }, [exploreSearchRequest, backendType]);
+  }, [exploreSearchRequest, backendType, clientSearchService]);
 
   if (backendType === "remote") {
     return {
@@ -84,12 +85,37 @@ const useExploreSearchResults = (
 
 export function Explore() {
   const maybeSourceDocuments = useAppSelector(selectSourceDocuments);
+  const defaultExcludedTags = useAppSelector(selectDefaultExcludedTags);
 
-  const defaultSettings: SearchSettings = getDefaultSearchSettings(
-    maybeSourceDocuments ?? [],
-    true
+  const remote = useRemoteBackendConfigured();
+  const status = useAppSelector((state) => state.sourceDocuments.status);
+  if (remote && status === "failed") {
+    return (
+      <GenericErrorPage
+        title="Couldn’t load sources"
+        text={["Please try again."]}
+      />
+    );
+  }
+  if (remote && status !== "succeeded") {
+    return <Spinner />;
+  }
+  return (
+    <ExploreResults
+      defaultSettings={getDefaultSearchSettings(
+        maybeSourceDocuments ?? {},
+        defaultExcludedTags,
+        true
+      )}
+    />
   );
+}
 
+function ExploreResults({
+  defaultSettings,
+}: {
+  defaultSettings: SearchSettings;
+}) {
   // pagination state
   const [pageStart, setPageStart] = useState<number>(0);
 
@@ -128,14 +154,6 @@ export function Explore() {
     updateInputAndResetPageStart(setFilterSettings);
   const setSourceSettingsAndResetPageStart =
     updateInputAndResetPageStart(setSourceSettings);
-
-  // TODO: review this later. check redux object refs are stable so this triggers predictably.
-  useEffect(() => {
-    // handle race condition - reconfigure source settings when source documents are accessible.
-    if (maybeSourceDocuments !== undefined) {
-      setSourceSettings(getDefaultSourceSettings(maybeSourceDocuments));
-    }
-  }, [maybeSourceDocuments]);
 
   const exploreSearchRequest: ExploreSearchRequest = {
     sortBy,

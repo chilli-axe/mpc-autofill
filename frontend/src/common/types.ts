@@ -101,6 +101,7 @@ export interface SourceDocuments {
 }
 
 export interface SourceDocumentsState extends ThunkStateBase {
+  defaultExcludedTags?: string[];
   sourceDocuments?: SourceDocuments; // null indicates the data has not yet loaded from the backend
 }
 

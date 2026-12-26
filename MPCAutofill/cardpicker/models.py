@@ -415,13 +415,14 @@ class Card(models.Model):
             models.Index(
                 fields=["source", "card_type"],
                 condition=DEFAULT_BROWSE_FILTERS,
-                name="card_browse",
+                include=["tags"],
+                name="card_browse_tags",
             ),
             models.Index(
                 fields=["date_created"],
-                include=["source", "card_type", "searchq", "id"],
+                include=["source", "card_type", "searchq", "id", "tags"],
                 condition=DEFAULT_BROWSE_FILTERS,
-                name="card_browse_created",
+                name="card_browse_created_tags",
             ),
             models.Index(fields=["date_created"], name="card_created"),
             models.Index(fields=["date_modified"], name="card_modified"),
@@ -433,7 +434,7 @@ class Tag(models.Model):
     name = models.CharField(unique=True)
     # null=True is just for admin panel
     aliases = ArrayField(models.CharField(max_length=200), default=list, blank=True)
-    is_enabled_by_default = models.BooleanField(default=True)
+    is_disabled_by_default = models.BooleanField(default=False)
     parent = models.ForeignKey(to="Tag", null=True, blank=True, on_delete=models.SET_NULL)
 
     def __str__(self) -> str:
@@ -443,7 +444,7 @@ class Tag(models.Model):
         return SerialisedTag(
             name=self.name,
             aliases=self.aliases,
-            isEnabledByDefault=self.is_enabled_by_default,
+            isDisabledByDefault=self.name == NSFW or self.is_disabled_by_default,
             parent=(self.parent.name if self.parent else None),
             # recursively serialise each child tag
             children=(
@@ -455,6 +456,11 @@ class Tag(models.Model):
 
     def to_dict(self) -> dict[str, Any]:
         return self.serialise().model_dump()
+
+    @classmethod
+    def default_excluded_tags(cls) -> list[str]:
+        disabled = cls.objects.filter(is_disabled_by_default=True).exclude(name=NSFW).order_by("name")
+        return [NSFW, *disabled.values_list("name", flat=True)]
 
     @classmethod
     def get_tags(cls) -> dict[str, list[str]]:

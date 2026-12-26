@@ -5,7 +5,7 @@
   "properties": {
     "name": { "type": "string" },
     "aliases": { "type": "array", "items": { "type": "string" } },
-    "isEnabledByDefault": { "type": "boolean" },
+    "isDisabledByDefault": { "type": "boolean" },
     "parent": { "type": ["string", "null"] },
     "children": { "type": "array", "items": { "$ref": "#" } }
   },

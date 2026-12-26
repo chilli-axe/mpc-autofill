@@ -27,15 +27,17 @@ import { SourceSettings as SourceSettingsElement } from "@/features/searchSettin
 import { selectRemoteBackendConfigured } from "@/store/slices/backendSlice";
 import {
   selectSearchSettings,
-  setFilterSettings,
-  setSearchTypeSettings,
-  setSourceSettings,
+  setSearchSettings,
 } from "@/store/slices/searchSettingsSlice";
 
 export function SearchSettings() {
   const dispatch = useAppDispatch();
   const [show, setShow] = useState<boolean>(false);
   const remoteBackendConfigured = useAppSelector(selectRemoteBackendConfigured);
+
+  const loadingSources = useAppSelector(
+    (state) => state.sourceDocuments.status === "loading"
+  );
 
   // global state managed in redux
   const globalSearchSettings = useAppSelector(selectSearchSettings);
@@ -64,21 +66,24 @@ export function SearchSettings() {
   }, [globalSearchSettings]);
   const handleSave = () => {
     // copy component-level state into redux state and into local storage
-    setLocalStorageSearchSettings({
+    const settings = {
       searchTypeSettings: localSearchTypeSettings,
       sourceSettings: localSourceSettings,
       filterSettings: localFilterSettings,
-    });
-    dispatch(setSearchTypeSettings(localSearchTypeSettings));
-    dispatch(setSourceSettings(localSourceSettings));
-    dispatch(setFilterSettings(localFilterSettings));
+    };
+    setLocalStorageSearchSettings(settings);
+    dispatch(setSearchSettings(settings));
 
     handleClose();
   };
 
   return (
     <div className="d-grid gap-0">
-      <Button variant="primary" onClick={handleShow}>
+      <Button
+        variant="primary"
+        onClick={handleShow}
+        disabled={remoteBackendConfigured && loadingSources}
+      >
         <RightPaddedIcon bootstrapIconName="gear" />
         Search Settings
         {countSearchSettingsVaryingFromDefault !== 0 && (

@@ -3,6 +3,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "properties": {
+    "defaultExcludedTags": { "type": "array", "items": { "type": "string" } },
     "results": {
       "type": "object",
       "patternProperties": {

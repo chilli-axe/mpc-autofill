@@ -33,8 +33,11 @@ import {
 import { getDefaultSearchSettings } from "@/store/slices/searchSettingsSlice";
 
 import { Folder, GoogleDriveIndexer, LocalFilesIndexer } from "./indexer";
+import { flattenTags } from "./tags";
 
 export class ClientSearchService {
+  private defaultSettings = getDefaultSearchSettings({});
+
   private localFilesIndex: LocalFilesIndex | undefined;
   private readonly googleDriveService = new GoogleDriveService(
     process.env.NEXT_PUBLIC_GOOGLE_DRIVE_API_KEY!
@@ -44,6 +47,13 @@ export class ClientSearchService {
   constructor() {
     this.localFilesIndex = undefined;
     this.googleDriveIndex = undefined;
+  }
+
+  private setDefaultSettings(tags: Tag[] | undefined) {
+    const disabled = flattenTags(tags ?? [])
+      .filter((tag) => tag.isDisabledByDefault)
+      .map((tag) => tag.name);
+    this.defaultSettings = getDefaultSearchSettings({}, disabled);
   }
 
   public hasLocalFilesDirectoryHandle(): boolean {
@@ -103,6 +113,7 @@ export class ClientSearchService {
         [],
         tags
       );
+      this.setDefaultSettings(tags);
       this.localFilesIndex.index = oramaIndex;
       return {
         handle: this.localFilesIndex.fileHandle,
@@ -122,6 +133,7 @@ export class ClientSearchService {
   ) {
     const indexer = new GoogleDriveIndexer(this.googleDriveService);
     const oramaIndex = await indexer.indexResources(files, tags);
+    this.setDefaultSettings(tags);
     this.googleDriveIndex = { index: oramaIndex };
     return {
       size: this.googleDriveIndex.index?.size,
@@ -455,7 +467,7 @@ export class ClientSearchService {
     return this.retrieveCardIdentifiers(
       searchSettings.searchTypeSettings.filterCardbacks
         ? searchSettings
-        : getDefaultSearchSettings([], false),
+        : this.defaultSettings,
       undefined,
       [CardTypeSchema.Cardback]
     );
@@ -571,7 +583,7 @@ export class ClientSearchService {
             cardType,
             this.hasLocalFilesDirectoryHandle()
               ? this.search(
-                  getDefaultSearchSettings([], false),
+                  this.defaultSettings,
                   undefined,
                   [cardType],
                   undefined,

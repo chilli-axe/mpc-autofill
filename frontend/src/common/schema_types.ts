@@ -389,6 +389,7 @@ export interface SearchEngineHealthResponse {
 }
 
 export interface SourcesResponse {
+  defaultExcludedTags?: string[];
   results: { [key: string]: Source };
 }
 
@@ -399,7 +400,7 @@ export interface TagsResponse {
 export interface Tag {
   aliases?: string[];
   children: ChildElement[];
-  isEnabledByDefault?: boolean;
+  isDisabledByDefault?: boolean;
   name: string;
   parent: null | string;
 }
@@ -407,7 +408,7 @@ export interface Tag {
 export interface ChildElement {
   aliases?: string[];
   children: ChildElement[];
-  isEnabledByDefault?: boolean;
+  isDisabledByDefault?: boolean;
   name: string;
   parent: null | string;
 }
@@ -1399,7 +1400,14 @@ const typeMap: any = {
     false
   ),
   SourcesResponse: o(
-    [{ json: "results", js: "results", typ: m(r("Source")) }],
+    [
+      {
+        json: "defaultExcludedTags",
+        js: "defaultExcludedTags",
+        typ: u(undefined, a("")),
+      },
+      { json: "results", js: "results", typ: m(r("Source")) },
+    ],
     false
   ),
   TagsResponse: o([{ json: "tags", js: "tags", typ: a(r("Tag")) }], false),
@@ -1408,8 +1416,8 @@ const typeMap: any = {
       { json: "aliases", js: "aliases", typ: u(undefined, a("")) },
       { json: "children", js: "children", typ: a(r("ChildElement")) },
       {
-        json: "isEnabledByDefault",
-        js: "isEnabledByDefault",
+        json: "isDisabledByDefault",
+        js: "isDisabledByDefault",
         typ: u(undefined, true),
       },
       { json: "name", js: "name", typ: "" },
@@ -1422,8 +1430,8 @@ const typeMap: any = {
       { json: "aliases", js: "aliases", typ: u(undefined, a("")) },
       { json: "children", js: "children", typ: a(r("ChildElement")) },
       {
-        json: "isEnabledByDefault",
-        js: "isEnabledByDefault",
+        json: "isDisabledByDefault",
+        js: "isDisabledByDefault",
         typ: u(undefined, true),
       },
       { json: "name", js: "name", typ: "" },

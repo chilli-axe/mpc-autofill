@@ -8,7 +8,7 @@ from django.db.models import Q, QuerySet, Value
 from django.db.models.functions import Lower
 from django.utils import timezone
 
-from cardpicker.constants import NEW_CARDS_DAYS, NEW_CARDS_PAGE_SIZE
+from cardpicker.constants import NEW_CARDS_DAYS, NEW_CARDS_PAGE_SIZE, NSFW
 from cardpicker.models import Card, CardQuerySet, CardTypes, FoldCardName, Source
 from cardpicker.schema_types import CardType, SearchSettings
 from cardpicker.search.sanitisation import to_searchable
@@ -66,8 +66,12 @@ def get_search(
         )
     if filters.includesTags:
         cards = cards.filter(tags__overlap=filters.includesTags)
-    if filters.excludesTags:
-        cards = cards.exclude(tags__overlap=filters.excludesTags)
+    # PostgreSQL needs the exact NSFW predicate to recognise the partial browse indexes.
+    if NSFW in filters.excludesTags:
+        cards = cards.exclude(tags__overlap=[NSFW])
+    other_exclusions = [tag for tag in filters.excludesTags if tag != NSFW]
+    if other_exclusions:
+        cards = cards.exclude(tags__overlap=other_exclusions)
     return cards
 
 

@@ -64,7 +64,8 @@ export const sourceDocumentsSlice = createAppSlice({
       })
       .addCase(fetchSourceDocuments.fulfilled, (state, action) => {
         state.status = "succeeded";
-        state.sourceDocuments = { ...state.sourceDocuments, ...action.payload };
+        state.sourceDocuments = action.payload?.results;
+        state.defaultExcludedTags = action.payload?.defaultExcludedTags;
       })
       .addCase(fetchSourceDocuments.rejected, (state, action) => {
         state.status = "failed";
@@ -82,6 +83,9 @@ export default sourceDocumentsSlice.reducer;
 //# endregion
 
 //# region selectors
+
+export const selectDefaultExcludedTags = (state: RootState) =>
+  state.sourceDocuments.defaultExcludedTags;
 
 export const selectSourceDocuments = (state: RootState) =>
   state.sourceDocuments.sourceDocuments;

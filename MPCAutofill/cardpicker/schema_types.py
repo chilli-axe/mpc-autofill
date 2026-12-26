@@ -1106,16 +1106,22 @@ class SearchEngineHealthResponse(BaseModel):
 
 class SourcesResponse(BaseModel):
     results: Dict[str, Source]
+    defaultExcludedTags: Optional[List[str]] = None
 
     @staticmethod
     def from_dict(obj: Any) -> "SourcesResponse":
         assert isinstance(obj, dict)
         results = from_dict(Source.from_dict, obj.get("results"))
-        return SourcesResponse(results)
+        defaultExcludedTags = from_union([lambda x: from_list(from_str, x), from_none], obj.get("defaultExcludedTags"))
+        return SourcesResponse(results, defaultExcludedTags)
 
     def to_dict(self) -> dict:
         result: dict = {}
         result["results"] = from_dict(lambda x: to_class(Source, x), self.results)
+        if self.defaultExcludedTags is not None:
+            result["defaultExcludedTags"] = from_union(
+                [lambda x: from_list(from_str, x), from_none], self.defaultExcludedTags
+            )
         return result
 
 
@@ -1123,7 +1129,7 @@ class ChildElement(BaseModel):
     children: List["ChildElement"]
     name: str
     aliases: Optional[List[str]] = None
-    isEnabledByDefault: Optional[bool] = None
+    isDisabledByDefault: Optional[bool] = None
     parent: Optional[str] = None
 
     @staticmethod
@@ -1132,9 +1138,9 @@ class ChildElement(BaseModel):
         children = from_list(ChildElement.from_dict, obj.get("children"))
         name = from_str(obj.get("name"))
         aliases = from_union([lambda x: from_list(from_str, x), from_none], obj.get("aliases"))
-        isEnabledByDefault = from_union([from_bool, from_none], obj.get("isEnabledByDefault"))
+        isDisabledByDefault = from_union([from_bool, from_none], obj.get("isDisabledByDefault"))
         parent = from_union([from_none, from_str], obj.get("parent"))
-        return ChildElement(children, name, aliases, isEnabledByDefault, parent)
+        return ChildElement(children, name, aliases, isDisabledByDefault, parent)
 
     def to_dict(self) -> dict:
         result: dict = {}
@@ -1142,8 +1148,8 @@ class ChildElement(BaseModel):
         result["name"] = from_str(self.name)
         if self.aliases is not None:
             result["aliases"] = from_union([lambda x: from_list(from_str, x), from_none], self.aliases)
-        if self.isEnabledByDefault is not None:
-            result["isEnabledByDefault"] = from_union([from_bool, from_none], self.isEnabledByDefault)
+        if self.isDisabledByDefault is not None:
+            result["isDisabledByDefault"] = from_union([from_bool, from_none], self.isDisabledByDefault)
         result["parent"] = from_union([from_none, from_str], self.parent)
         return result
 
@@ -1152,7 +1158,7 @@ class Tag(BaseModel):
     children: List[ChildElement]
     name: str
     aliases: Optional[List[str]] = None
-    isEnabledByDefault: Optional[bool] = None
+    isDisabledByDefault: Optional[bool] = None
     parent: Optional[str] = None
 
     @staticmethod
@@ -1161,9 +1167,9 @@ class Tag(BaseModel):
         children = from_list(ChildElement.from_dict, obj.get("children"))
         name = from_str(obj.get("name"))
         aliases = from_union([lambda x: from_list(from_str, x), from_none], obj.get("aliases"))
-        isEnabledByDefault = from_union([from_bool, from_none], obj.get("isEnabledByDefault"))
+        isDisabledByDefault = from_union([from_bool, from_none], obj.get("isDisabledByDefault"))
         parent = from_union([from_none, from_str], obj.get("parent"))
-        return Tag(children, name, aliases, isEnabledByDefault, parent)
+        return Tag(children, name, aliases, isDisabledByDefault, parent)
 
     def to_dict(self) -> dict:
         result: dict = {}
@@ -1171,8 +1177,8 @@ class Tag(BaseModel):
         result["name"] = from_str(self.name)
         if self.aliases is not None:
             result["aliases"] = from_union([lambda x: from_list(from_str, x), from_none], self.aliases)
-        if self.isEnabledByDefault is not None:
-            result["isEnabledByDefault"] = from_union([from_bool, from_none], self.isEnabledByDefault)
+        if self.isDisabledByDefault is not None:
+            result["isDisabledByDefault"] = from_union([from_bool, from_none], self.isDisabledByDefault)
         result["parent"] = from_union([from_none, from_str], self.parent)
         return result
 

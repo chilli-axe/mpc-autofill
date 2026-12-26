@@ -32,6 +32,30 @@ test("default settings are returned when cookie data doesn't match schema", () =
   );
 });
 
+test("new editor settings use the backend's default exclusions", () => {
+  const tags = ["NSFW", "Hidden"];
+  expect(
+    getLocalStorageSearchSettings(sourceDocuments, tags).filterSettings
+      .excludesTags
+  ).toEqual(tags);
+});
+
+test("saved tag choices take precedence over new exclusions", () => {
+  const filterSettings = {
+    ...defaultSettings.filterSettings,
+    includesTags: ["Hidden"],
+    excludesTags: ["Other"],
+  };
+  window.localStorage.setItem(
+    SearchSettingsKey,
+    JSON.stringify({ ...defaultSettings, filterSettings })
+  );
+  expect(
+    getLocalStorageSearchSettings(sourceDocuments, ["NSFW", "Hidden", "New"])
+      .filterSettings
+  ).toEqual(filterSettings);
+});
+
 test("cookies with complete source order are respected", () => {
   // setting up some arbitrary non-default settings here
   const settingsWithCompleteSourceOrder = {
