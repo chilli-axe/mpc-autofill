@@ -37,7 +37,10 @@ import {
   getDefaultSearchSettings,
   selectSearchSettings,
 } from "@/store/slices/searchSettingsSlice";
-import { selectSourceDocuments } from "@/store/slices/sourceDocumentsSlice";
+import {
+  selectDefaultExcludedTags,
+  selectSourceDocuments,
+} from "@/store/slices/sourceDocumentsSlice";
 
 const HeightDelta = 200;
 
@@ -87,6 +90,7 @@ export function GridSelectorModal({
   );
   const index = useGridSelectorIndex(show ? cards : undefined);
   const sourceDocuments = useAppSelector(selectSourceDocuments);
+  const defaultExcludedTags = useAppSelector(selectDefaultExcludedTags);
 
   //# endregion
 
@@ -109,7 +113,7 @@ export function GridSelectorModal({
             ),
           },
         }
-      : getDefaultSearchSettings(sourceDocuments ?? {})
+      : getDefaultSearchSettings(sourceDocuments ?? {}, defaultExcludedTags)
   );
   const [filterSettings, setFilterSettings] = useState<FilterSettings>(
     initialSettings.filterSettings
