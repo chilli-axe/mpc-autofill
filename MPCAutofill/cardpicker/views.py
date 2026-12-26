@@ -10,7 +10,7 @@ from elasticsearch_dsl.index import Index
 from pydantic import ValidationError
 
 from django.conf import settings
-from django.db import connection
+from django.db import models, transaction
 from django.db.models import Q, Sum
 from django.db.models.functions import Coalesce
 from django.http import HttpRequest, HttpResponse, JsonResponse
@@ -26,7 +26,14 @@ from cardpicker.constants import (
 from cardpicker.documents import CardSearch
 from cardpicker.integrations.integrations import get_configured_game_integration
 from cardpicker.integrations.patreon import get_patreon_campaign_details, get_patrons
-from cardpicker.models import Card, CardTypes, DFCPair, Source, summarise_contributions
+from cardpicker.models import (
+    Card,
+    CardTypes,
+    DFCPair,
+    DownloadCount,
+    Source,
+    summarise_contributions,
+)
 from cardpicker.schema_types import CardbacksRequest, CardbacksResponse
 from cardpicker.schema_types import Cards as SampleCards
 from cardpicker.schema_types import (
@@ -587,14 +594,10 @@ def post_download_counts(request: HttpRequest) -> HttpResponse:
 
     body = DownloadCountsRequest.model_validate(json.loads(request.body))
     today = date.today()
-    with connection.cursor() as cursor:
-        cursor.execute(
-            """
-            INSERT INTO cardpicker_downloadcount (date, card_id, count)
-            SELECT %s, id, 1 FROM cardpicker_card WHERE identifier = ANY(%s)
-            ON CONFLICT (date, card_id)
-            DO UPDATE SET count = cardpicker_downloadcount.count + 1
-            """,
-            [today, list(body.cardIdentifiers)],
+    card_ids = list(Card.objects.filter(identifier__in=body.cardIdentifiers).values_list("id", flat=True))
+    with transaction.atomic():
+        DownloadCount.objects.bulk_create(
+            [DownloadCount(date=today, card_id=card_id) for card_id in card_ids], ignore_conflicts=True
         )
+        DownloadCount.objects.filter(date=today, card_id__in=card_ids).update(count=models.F("count") + 1)
     return JsonResponse({"status": "ok"})

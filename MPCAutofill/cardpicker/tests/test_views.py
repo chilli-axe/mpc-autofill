@@ -1541,14 +1541,16 @@ class TestPostDownloadCounts:
         assert response.json() == {"status": "ok"}
         assert DownloadCount.objects.get(card__identifier=Cards.BRAINSTORM.value.identifier).count == 1
 
-    def test_upsert_increments_count(self, client):
-        for _ in range(2):
+    def test_counts_each_known_card_once_per_request(self, client):
+        brainstorm = Cards.BRAINSTORM.value.identifier
+        island = Cards.ISLAND.value.identifier
+        for identifiers in [[brainstorm], [brainstorm, island, island, "unknown"]]:
             client.post(
                 reverse(views.post_download_counts),
-                {"cardIdentifiers": [Cards.BRAINSTORM.value.identifier]},
+                {"cardIdentifiers": identifiers},
                 content_type="application/json",
             )
-        assert DownloadCount.objects.get(card__identifier=Cards.BRAINSTORM.value.identifier).count == 2
+        assert dict(DownloadCount.objects.values_list("card__identifier", "count")) == {brainstorm: 2, island: 1}
 
     def test_unknown_identifiers_ignored(self, client):
         response = client.post(
