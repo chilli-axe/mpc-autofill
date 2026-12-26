@@ -144,14 +144,14 @@ class ManaStack(ImportSite):
 
     @classmethod
     def retrieve_card_list(cls, url: str) -> str:
-        path = urlparse(url).path
+        path = urlparse(url).path.rstrip("/")
         deck_id = path.split("/")[-1]
         if not deck_id:
             raise cls.InvalidURLException(url)
         response = cls.request(path=f"api/deck/list?slug={deck_id}")
-        response_json = response.json()
-        card_list = "\n".join([f"{item['count']} {item['card']['name']}" for item in response_json["list"]["cards"]])
-        return card_list
+        deck = response.json()["list"]
+        cards = deck.get("commander", []) + deck["cards"]
+        return "\n".join(f"{item['count']} {item['card']['name']}" for item in cards)
 
 
 class Moxfield(ImportSite):

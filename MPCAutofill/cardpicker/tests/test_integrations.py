@@ -68,7 +68,6 @@ class TestMTGIntegration:
         ARCHIDEKT_WITH_SLASH = "https://archidekt.com/decks/3380653/test"
         CUBECOBRA = "https://cubecobra.com/cube/overview/2fj4"
         CUBECOBRA_WITH_WWW = "https://www.cubecobra.com/cube/overview/2fj4"
-        MANASTACK = "https://manastack.com/deck/test-426"
         DECKSTATS = "https://deckstats.net/decks/216625/2754468-test"
         DECKSTATS_WITH_WWW = "https://www.deckstats.net/decks/216625/2754468-test"
         # MAGICVILLE = "https://magic-ville.com/fr/decks/showdeck?ref=948045"
@@ -135,6 +134,20 @@ class TestMTGIntegration:
             )
             decklist = MTGIntegration.query_import_site(self.Decks.DECKSTATS.value)
             assert decklist == "4 Brainstorm\n3 Past in Flames\n1 Delver of Secrets"
+
+    def test_manastack(self):
+        with requests_mock.Mocker() as mock:
+            mock.get(
+                "https://manastack.com/api/deck/list?slug=test-426",
+                json={
+                    "list": {
+                        "commander": [{"count": 1, "card": {"name": "Aminatou, Veil Piercer"}}],
+                        "cards": [{"count": 4, "card": {"name": "Brainstorm"}}],
+                    }
+                },
+            )
+            decklist = MTGIntegration.query_import_site("https://manastack.com/deck/test-426/")
+            assert decklist == "1 Aminatou, Veil Piercer\n4 Brainstorm"
 
     @pytest.mark.parametrize(
         "moxfield_secret, is_moxfield_enabled",
