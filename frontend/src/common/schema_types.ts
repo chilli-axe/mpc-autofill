@@ -389,6 +389,7 @@ export interface SearchEngineHealthResponse {
 }
 
 export interface SourcesResponse {
+  defaultExcludedTags?: string[];
   results: { [key: string]: Source };
 }
 
@@ -1399,7 +1400,14 @@ const typeMap: any = {
     false
   ),
   SourcesResponse: o(
-    [{ json: "results", js: "results", typ: m(r("Source")) }],
+    [
+      {
+        json: "defaultExcludedTags",
+        js: "defaultExcludedTags",
+        typ: u(undefined, a("")),
+      },
+      { json: "results", js: "results", typ: m(r("Source")) },
+    ],
     false
   ),
   TagsResponse: o([{ json: "tags", js: "tags", typ: a(r("Tag")) }], false),

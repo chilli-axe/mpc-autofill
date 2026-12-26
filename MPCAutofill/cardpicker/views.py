@@ -31,6 +31,7 @@ from cardpicker.models import (
     DFCPair,
     DownloadCount,
     Source,
+    Tag,
     summarise_contributions,
 )
 from cardpicker.schema_types import CardbacksRequest, CardbacksResponse
@@ -273,7 +274,7 @@ def get_sources(request: HttpRequest) -> HttpResponse:
         raise BadRequestException("Expected GET request.")
 
     results = {str(source.pk): source.serialise() for source in Source.objects.order_by("ordinal", "pk")}
-    return JsonResponse(SourcesResponse(results=results).model_dump())
+    return JsonResponse(SourcesResponse(results=results, defaultExcludedTags=Tag.default_excluded_tags()).model_dump())
 
 
 @csrf_exempt

@@ -457,6 +457,11 @@ class Tag(models.Model):
         return self.serialise().model_dump()
 
     @classmethod
+    def default_excluded_tags(cls) -> list[str]:
+        disabled = cls.objects.filter(is_disabled_by_default=True).exclude(name=NSFW).order_by("name")
+        return [NSFW, *disabled.values_list("name", flat=True)]
+
+    @classmethod
     def get_tags(cls) -> dict[str, list[str]]:
         return {tag.name: tag.aliases for tag in Tag.objects.all()}
 

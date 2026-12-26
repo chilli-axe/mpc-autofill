@@ -1106,16 +1106,22 @@ class SearchEngineHealthResponse(BaseModel):
 
 class SourcesResponse(BaseModel):
     results: Dict[str, Source]
+    defaultExcludedTags: Optional[List[str]] = None
 
     @staticmethod
     def from_dict(obj: Any) -> "SourcesResponse":
         assert isinstance(obj, dict)
         results = from_dict(Source.from_dict, obj.get("results"))
-        return SourcesResponse(results)
+        defaultExcludedTags = from_union([lambda x: from_list(from_str, x), from_none], obj.get("defaultExcludedTags"))
+        return SourcesResponse(results, defaultExcludedTags)
 
     def to_dict(self) -> dict:
         result: dict = {}
         result["results"] = from_dict(lambda x: to_class(Source, x), self.results)
+        if self.defaultExcludedTags is not None:
+            result["defaultExcludedTags"] = from_union(
+                [lambda x: from_list(from_str, x), from_none], self.defaultExcludedTags
+            )
         return result
 
 
