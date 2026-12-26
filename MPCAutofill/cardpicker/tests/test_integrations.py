@@ -68,11 +68,11 @@ class TestMTGIntegration:
         ARCHIDEKT_WITH_SLASH = "https://archidekt.com/decks/3380653/test"
         CUBECOBRA = "https://cubecobra.com/cube/overview/2fj4"
         CUBECOBRA_WITH_WWW = "https://www.cubecobra.com/cube/overview/2fj4"
-        # DECKSTATS = "https://deckstats.net/decks/216625/2754468-test"
-        # DECKSTATS_WITH_WWW = "https://www.deckstats.net/decks/216625/2754468-test"
-        MAGICVILLE = "https://magic-ville.com/fr/decks/showdeck?ref=948045"
-        MAGICVILLE_WITH_WWW = "https://www.magic-ville.com/fr/decks/showdeck?ref=948045"
         MANASTACK = "https://manastack.com/deck/test-426"
+        DECKSTATS = "https://deckstats.net/decks/216625/2754468-test"
+        DECKSTATS_WITH_WWW = "https://www.deckstats.net/decks/216625/2754468-test"
+        # MAGICVILLE = "https://magic-ville.com/fr/decks/showdeck?ref=948045"
+        # MAGICVILLE_WITH_WWW = "https://www.magic-ville.com/fr/decks/showdeck?ref=948045"
         MOXFIELD = "https://www.moxfield.com/decks/D42-or9pCk-uMi4XzRDziQ"
         MOXFIELD_WITHOUT_WWW = "https://moxfield.com/decks/D42-or9pCk-uMi4XzRDziQ"
         # MTGGOLDFISH = "https://www.mtggoldfish.com/deck/5149750"
@@ -120,6 +120,21 @@ class TestMTGIntegration:
                 ),
             )
             assert MTGIntegration.query_import_site(self.Decks.AETHERHUB.value) == "1 Urza's Saga"
+
+    def test_deckstats_sections_and_sideboard(self):
+        with requests_mock.Mocker() as mock:
+            mock.get(
+                "https://deckstats.net/api.php",
+                json={
+                    "sections": [
+                        {"cards": [{"amount": 4, "name": "Brainstorm"}]},
+                        {"cards": [{"amount": 3, "name": "Past in Flames"}]},
+                    ],
+                    "sideboard": [{"amount": 1, "name": "Delver of Secrets"}],
+                },
+            )
+            decklist = MTGIntegration.query_import_site(self.Decks.DECKSTATS.value)
+            assert decklist == "4 Brainstorm\n3 Past in Flames\n1 Delver of Secrets"
 
     @pytest.mark.parametrize(
         "moxfield_secret, is_moxfield_enabled",

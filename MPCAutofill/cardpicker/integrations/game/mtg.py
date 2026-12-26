@@ -103,35 +103,18 @@ class Deckstats(ImportSite):
 
     @classmethod
     def retrieve_card_list(cls, url: str) -> str:
-        path = urlparse(url).path
-        regex_results = re.compile(r"^/decks/(\d*)/(\d*)").search(path)
-        if regex_results is None:
+        match = re.match(r"/decks/(\d+)/(\d+)", urlparse(url).path)
+        if not match:
             raise cls.InvalidURLException(url)
-        owner_id, deck_id = regex_results.groups()
-        if not owner_id or not deck_id:
-            raise cls.InvalidURLException(url)
+        owner_id, deck_id = match.groups()
         response = cls.request(
-            path=(
-                f"api.php"
-                f"?action=get_deck"
-                f"&id_type=saved"
-                f"&owner_id={owner_id}"
-                f"&id={deck_id}"
-                f"&response_type=list"
-            )
+            path=f"api.php?action=get_deck&id_type=saved&id={deck_id}&key=&owner_id={owner_id}&response_type=json",
+            headers=MTG_HEADERS,
         )
-        card_list = response.json()["list"]
-        for x in [
-            "//Main\n",
-            "//Sideboard\n",
-            "SB: ",
-            "//Instant\n",
-            "//Sorcery\n",
-            "//Land\n",
-            " # !Commander",
-        ]:
-            card_list = card_list.replace(x, "")
-        return card_list
+        deck = response.json()
+        cards = [card for section in deck["sections"] for card in section["cards"]]
+        cards.extend(deck["sideboard"])
+        return "\n".join(f"{card['amount']} {card['name']}" for card in cards)
 
 
 class MagicVille(ImportSite):
@@ -392,8 +375,8 @@ class MTGIntegration(GameIntegration):
             Aetherhub,
             Archidekt,
             CubeCobra,
-            # Deckstats,  # broken by Cloudflare bot protection
-            MagicVille,
+            Deckstats,
+            # MagicVille,  # broken by Cloudflare bot protection
             ManaStack,
             *([Moxfield] if settings.MOXFIELD_SECRET else []),
             # MTGGoldfish,  # broken by Cloudflare bot protection
