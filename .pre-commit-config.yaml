@@ -14,6 +14,11 @@ repos:
     rev: v2.3.0
     hooks:
       - id: check-yaml
+        exclude: '^docker/docker-compose\.prod\.yml$'
+      - id: check-yaml
+        name: Check production Compose YAML syntax
+        files: '^docker/docker-compose\.prod\.yml$'
+        args: [--unsafe]
       - id: end-of-file-fixer
       - id: trailing-whitespace
         exclude: ".*/__snapshots__/.*" # trimming whitespace can break snapshot tests

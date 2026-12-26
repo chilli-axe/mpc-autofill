@@ -55,6 +55,7 @@ services:
       dockerfile: ./docker/nginx/Dockerfile
     depends_on:
       - django
+      - pgadmin
     ports:
       - "80:80" # TODO: support ports other than 80
 
@@ -64,8 +65,15 @@ services:
       service: postgres
     expose:
       - 5432
-    ports: []
+    ports: !reset []
+
+  pgadmin:
+    extends:
+      file: docker-compose.yml
+      service: pgadmin
+    ports: !reset []
 
 # Persistent storage for containers
 volumes:
   postgres_data:
+  pgadmin_data:
