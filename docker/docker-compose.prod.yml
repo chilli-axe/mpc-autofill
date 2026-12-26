@@ -55,7 +55,6 @@ services:
       dockerfile: ./docker/nginx/Dockerfile
     depends_on:
       - django
-      - pgadmin
     ports:
       - "80:80" # TODO: support ports other than 80
 
@@ -70,4 +69,3 @@ services:
 # Persistent storage for containers
 volumes:
   postgres_data:
-  pgadmin_data:
