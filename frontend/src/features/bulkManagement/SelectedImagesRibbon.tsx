@@ -14,13 +14,11 @@ import React, {
 import Dropdown from "react-bootstrap/Dropdown";
 import Stack from "react-bootstrap/Stack";
 
-import { SourceType } from "@/common/schema_types";
 import { Faces, Slots, useAppDispatch, useAppSelector } from "@/common/types";
 import { RightPaddedIcon } from "@/components/icon";
 import { OverflowList } from "@/components/OverflowList";
-import { useDoImageDownload } from "@/features/download/downloadImages";
+import { useDownloadImages } from "@/features/download/downloadImages";
 import { GridSelectorModal } from "@/features/gridSelector/GridSelectorModal";
-import { useRecordDownloadCounts } from "@/store/api";
 import { useCardDocumentsByIdentifier } from "@/store/slices/cardDocumentsSlice";
 import { showChangeQueryModal } from "@/store/slices/modalsSlice";
 import {
@@ -39,7 +37,6 @@ import {
   setSelectedImages,
 } from "@/store/slices/projectSlice";
 import { selectSearchResultsForQueryOrDefault } from "@/store/slices/searchResultsSlice";
-import { setNotification } from "@/store/slices/toastsSlice";
 
 const RibbonText = styled.p`
   font-size: 0.9em;
@@ -261,39 +258,18 @@ function DownloadSelectedImages({
   slots: Slots;
   inDropdown: boolean;
 }) {
-  const dispatch = useAppDispatch();
   const cardDocumentsByIdentifier = useCardDocumentsByIdentifier();
-  const queueImageDownload = useDoImageDownload();
-  const recordDownloadCounts = useRecordDownloadCounts();
+  const downloadImages = useDownloadImages();
   const identifiers = useAppSelector((state) =>
     selectUniqueCardIdentifiersInSlots(state, slots)
   );
 
   const onClick = () => {
-    const identifiersToDownload: string[] = [];
-    let n = 0;
-    identifiers.forEach((identifier) => {
-      if (
-        cardDocumentsByIdentifier[identifier] &&
-        cardDocumentsByIdentifier[identifier].sourceType ===
-          SourceType.GoogleDrive
-      ) {
-        queueImageDownload(cardDocumentsByIdentifier[identifier]);
-        identifiersToDownload.push(identifier);
-        n++;
-      }
-    });
-    recordDownloadCounts(identifiersToDownload);
-    dispatch(bulkSetMemberSelection({ selectedStatus: false, slots }));
-    dispatch(
-      setNotification([
-        Math.random().toString(),
-        {
-          name: "Enqueued Downloads",
-          message: `Enqueued ${n} image download${n != 1 ? "s" : ""}!`,
-          level: "info",
-        },
-      ])
+    downloadImages(
+      [...identifiers].map(
+        (identifier) => cardDocumentsByIdentifier[identifier]
+      ),
+      slots
     );
   };
 

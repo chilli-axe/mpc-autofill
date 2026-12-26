@@ -3,6 +3,7 @@ import { SourceType } from "@/common/schema_types";
 import { CardDocument, Slots, useAppDispatch } from "@/common/types";
 import { useClientSearchContext } from "@/features/clientSearch/clientSearchContext";
 import { downloadFile, useDoFileDownload } from "@/features/download/download";
+import { useRecordDownloadCounts } from "@/store/api";
 import { showDownloadImagesModal } from "@/store/slices/modalsSlice";
 import { bulkSetMemberSelection } from "@/store/slices/projectSlice";
 import { setNotification } from "@/store/slices/toastsSlice";
@@ -59,9 +60,11 @@ export function useQueueImageDownloads(): (
 ) => void {
   const dispatch = useAppDispatch();
   const queueImageDownload = useDoImageDownload();
+  const recordDownloadCounts = useRecordDownloadCounts();
 
   return (cardDocuments) => {
     cardDocuments.map(queueImageDownload);
+    recordDownloadCounts(cardDocuments.map((card) => card.identifier));
     const n = cardDocuments.length;
     dispatch(
       setNotification([

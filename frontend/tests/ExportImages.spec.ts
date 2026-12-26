@@ -44,6 +44,9 @@ test.describe("ExportImages", () => {
       cardbacksOneOtherResult,
       sourceDocumentsThreeResults,
       searchResultsSixResults,
+      http.post(`${localBackend.url}/2/downloadCounts/`, () =>
+        HttpResponse.json({ status: "ok" })
+      ),
       ...defaultHandlers
     );
     // playwright can't interact with the file picker
@@ -81,10 +84,14 @@ test.describe("ExportImages", () => {
     await expect(modal).toContainText("download 3 images");
     await modal.getByRole("button", { name: "Include Cardback" }).click();
     await expect(modal).toContainText("download 2 images");
+    const counts = page.waitForRequest("**/2/downloadCounts/");
     const downloadPromise = page.waitForEvent("download");
     await modal.getByRole("button", { name: "ZIP" }).click();
 
     const zip = await readFile(await (await downloadPromise).path());
+    expect((await counts).postDataJSON().cardIdentifiers.sort()).toEqual(
+      [cardDocument1.identifier, cardDocument2.identifier].sort()
+    );
     expect(Object.keys(unzipSync(zip)).sort()).toEqual([
       getFileName(cardDocument1),
       getFileName(cardDocument2),
@@ -173,6 +180,7 @@ test.describe("ExportImages", () => {
   });
 
   test("card images are downloaded individually", async ({ page }) => {
+    const counts = page.waitForRequest("**/2/downloadCounts/");
     const fileNames: Array<string> = [];
     page.on("download", (download) =>
       fileNames.push(download.suggestedFilename())
@@ -184,6 +192,13 @@ test.describe("ExportImages", () => {
       .click();
 
     await expect.poll(() => fileNames).toHaveLength(3);
+    expect((await counts).postDataJSON().cardIdentifiers.sort()).toEqual(
+      [
+        cardDocument1.identifier,
+        cardDocument2.identifier,
+        cardDocument5.identifier,
+      ].sort()
+    );
     expect(fileNames).toContain(getFileName(cardDocument1));
   });
 

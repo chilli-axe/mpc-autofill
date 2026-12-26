@@ -10,6 +10,7 @@ import {
 } from "@/features/download/downloadImages";
 import { writeImageZip } from "@/features/download/imageZip";
 import { openZipTarget } from "@/features/download/zipTargets";
+import { useRecordDownloadCounts } from "@/store/api";
 import {
   enqueueDownload,
   setDownloadProgress,
@@ -33,6 +34,7 @@ export function useDoImagesZipDownload(): (
   onStart: () => void
 ) => Promise<void> {
   const dispatch = useAppDispatch();
+  const recordDownloadCounts = useRecordDownloadCounts();
 
   return async (cardDocuments, onStart) => {
     const downloadId = Math.random().toString();
@@ -61,6 +63,7 @@ export function useDoImagesZipDownload(): (
       return;
     }
     onStart();
+    recordDownloadCounts(cardDocuments.map((card) => card.identifier));
 
     const abortController = new AbortController();
     abortControllers.set(downloadId, abortController);
