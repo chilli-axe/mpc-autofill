@@ -67,12 +67,6 @@ services:
       - 5432
     ports: !reset []
 
-  pgadmin:
-    extends:
-      file: docker-compose.yml
-      service: pgadmin
-    ports: !reset []
-
 # Persistent storage for containers
 volumes:
   postgres_data:
