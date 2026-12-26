@@ -415,13 +415,14 @@ class Card(models.Model):
             models.Index(
                 fields=["source", "card_type"],
                 condition=DEFAULT_BROWSE_FILTERS,
-                name="card_browse",
+                include=["tags"],
+                name="card_browse_tags",
             ),
             models.Index(
                 fields=["date_created"],
-                include=["source", "card_type", "searchq", "id"],
+                include=["source", "card_type", "searchq", "id", "tags"],
                 condition=DEFAULT_BROWSE_FILTERS,
-                name="card_browse_created",
+                name="card_browse_created_tags",
             ),
             models.Index(fields=["date_created"], name="card_created"),
             models.Index(fields=["date_modified"], name="card_modified"),
