@@ -20,11 +20,9 @@ services:
       - 8000
     depends_on:
       - postgres
-      - elasticsearch
     environment:
       # Do not change these variables
       - DATABASE_HOST=postgres
-      - ELASTICSEARCH_HOST=elasticsearch
       - DEBUG=False
       - ALLOWED_HOSTS=django-api
       # These variables may be customised
@@ -39,11 +37,9 @@ services:
       target: worker
     depends_on:
       - postgres
-      - elasticsearch
     environment:
       # Do not change these variables
       - DATABASE_HOST=postgres
-      - ELASTICSEARCH_HOST=elasticsearch
       - DEBUG=False
       - ALLOWED_HOSTS=django-api
       # These variables may be customised
@@ -59,6 +55,7 @@ services:
       dockerfile: ./docker/nginx/Dockerfile
     depends_on:
       - django
+      - pgadmin
     ports:
       - "80:80" # TODO: support ports other than 80
 
@@ -68,19 +65,9 @@ services:
       service: postgres
     expose:
       - 5432
-    ports: []
-  elasticsearch:
-    extends:
-      file: docker-compose.yml
-      service: elasticsearch
-    expose:
-      - 5432
-    ports: []
-    environment:
-      - discovery.type=single-node
-      - logger.level=WARN
+    ports: !reset []
 
 # Persistent storage for containers
 volumes:
   postgres_data:
-  elasticsearch_data:
+  pgadmin_data:

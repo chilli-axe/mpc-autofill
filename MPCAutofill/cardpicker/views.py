@@ -1,18 +1,18 @@
 import itertools
 import json
 from collections import defaultdict
-from datetime import date, timedelta
 from random import sample
 from typing import Any, Callable, TypeVar, Union, cast
 
 import pycountry
-from elasticsearch_dsl.index import Index
 from pydantic import ValidationError
 
 from django.conf import settings
-from django.db import models, transaction
-from django.db.models import Q, Sum
-from django.db.models.functions import Coalesce
+from django.contrib.postgres.aggregates import ArrayAgg
+from django.contrib.postgres.fields import array
+from django.db import DatabaseError
+from django.db.models import Count, Q
+from django.db.models.functions import Collate
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
@@ -23,7 +23,6 @@ from cardpicker.constants import (
     EXPLORE_SEARCH_MAX_PAGE_SIZE,
     NSFW,
 )
-from cardpicker.documents import CardSearch
 from cardpicker.integrations.integrations import get_configured_game_integration
 from cardpicker.integrations.patreon import get_patreon_campaign_details, get_patrons
 from cardpicker.models import (
@@ -69,10 +68,8 @@ from cardpicker.schema_types import (
     TagsResponse,
 )
 from cardpicker.search.search_functions import (
-    SearchExceptions,
     get_new_cards_paginator,
     get_search,
-    ping_elasticsearch,
     retrieve_card_identifiers,
     retrieve_cardback_identifiers,
 )
@@ -105,9 +102,6 @@ class ErrorWrappers:
                     errors=[dict(item) for item in e.errors()],
                 )
                 return JsonResponse(error.model_dump(), status=400)
-            except SearchExceptions.ElasticsearchOfflineException:
-                error = ErrorResponse(name="Search engine is offline", message=None)
-                return JsonResponse(error.model_dump(), status=500)
             except BadRequestException as bad_request_exception:
                 error = ErrorResponse(name="Bad request", message=bad_request_exception.args[0])
                 return JsonResponse(error.model_dump(), status=400)
@@ -126,10 +120,6 @@ def post_editor_search(request: HttpRequest) -> HttpResponse:
         raise BadRequestException("Expected POST request.")
 
     editor_search_request = EditorSearchRequest.model_validate(json.loads(request.body))
-    if not ping_elasticsearch():
-        raise SearchExceptions.ElasticsearchOfflineException()
-    if not Index(CardSearch.Index.name).exists():
-        raise SearchExceptions.IndexNotFoundException(CardSearch.__name__)
 
     if len(editor_search_request.queries) > EDITOR_SEARCH_MAX_QUERIES:
         raise BadRequestException(
@@ -170,10 +160,6 @@ def old_post_editor_search(request: HttpRequest) -> HttpResponse:
         raise BadRequestException("Expected POST request.")
 
     editor_search_request = OldEditorSearchRequest.model_validate(json.loads(request.body))
-    if not ping_elasticsearch():
-        raise SearchExceptions.ElasticsearchOfflineException()
-    if not Index(CardSearch.Index.name).exists():
-        raise SearchExceptions.IndexNotFoundException(CardSearch.__name__)
 
     if len(editor_search_request.queries) > EDITOR_SEARCH_MAX_QUERIES:
         raise BadRequestException(
@@ -204,56 +190,55 @@ def post_explore_search(request: HttpRequest) -> HttpResponse:
         raise BadRequestException(
             f"Invalid page size {explore_search_request.pageSize}. Must be less than or equal to {EXPLORE_SEARCH_MAX_PAGE_SIZE}."
         )
-    if not ping_elasticsearch():
-        raise SearchExceptions.ElasticsearchOfflineException()
-    if not Index(CardSearch.Index.name).exists():
-        raise SearchExceptions.IndexNotFoundException(CardSearch.__name__)
 
-    sort: dict[str, dict[str, str]] = {
-        SortBy.nameAscending: {"searchq_keyword": {"order": "asc"}},
-        SortBy.nameDescending: {"searchq_keyword": {"order": "desc"}},
-        SortBy.dateCreatedAscending: {"date_created": {"order": "asc"}, "searchq_keyword": {"order": "asc"}},
-        SortBy.dateCreatedDescending: {"date_created": {"order": "desc"}, "searchq_keyword": {"order": "asc"}},
-        SortBy.dateModifiedAscending: {"date_modified": {"order": "asc"}, "searchq_keyword": {"order": "asc"}},
-        SortBy.dateModifiedDescending: {"date_modified": {"order": "desc"}, "searchq_keyword": {"order": "asc"}},
-        SortBy.popularityTodayDescending: {"downloads_today": {"order": "desc"}, "searchq_keyword": {"order": "asc"}},
-        SortBy.popularityWeekDescending: {
-            "downloads_this_week": {"order": "desc"},
-            "searchq_keyword": {"order": "asc"},
-        },
-        SortBy.popularityMonthDescending: {
-            "downloads_this_month": {"order": "desc"},
-            "searchq_keyword": {"order": "asc"},
-        },
-        SortBy.popularityAllTimeDescending: {"total_downloads": {"order": "desc"}, "searchq_keyword": {"order": "asc"}},
+    name = Collate("searchq", "C")
+    popularity = {
+        SortBy.popularityTodayDescending: "-downloads_today",
+        SortBy.popularityWeekDescending: "-downloads_this_week",
+        SortBy.popularityMonthDescending: "-downloads_this_month",
+        SortBy.popularityAllTimeDescending: "-total_downloads",
+    }.get(explore_search_request.sortBy)
+    if popularity:
+        matches = get_search(
+            explore_search_request.searchSettings, explore_search_request.query, explore_search_request.cardTypes
+        )
+        start = explore_search_request.pageStart
+        ranked = matches.with_download_counts().order_by(popularity, name.asc(), "pk")
+        page_ids = list(ranked.values_list("pk", flat=True)[start : start + explore_search_request.pageSize])
+        by_id = Card.objects.for_serialisation().in_bulk(page_ids)
+        cards = [by_id[pk].serialise() for pk in page_ids if pk in by_id]
+        return JsonResponse(ExploreSearchResponse(cards=cards, count=matches.count()).model_dump())
+
+    sort = {
+        SortBy.nameAscending: [name.asc(), "pk"],
+        SortBy.nameDescending: [name.desc(), "-pk"],
+        SortBy.dateCreatedAscending: ["date_created", name.asc(), "pk"],
+        SortBy.dateCreatedDescending: ["-date_created", name.asc(), "-pk"],
+        SortBy.dateModifiedAscending: ["date_modified", name.asc(), "pk"],
+        SortBy.dateModifiedDescending: ["-date_modified", name.asc(), "-pk"],
     }[explore_search_request.sortBy]
-
-    s = get_search(
+    matches = get_search(
         search_settings=explore_search_request.searchSettings,
         query=explore_search_request.query,
         card_types=explore_search_request.cardTypes,
-    ).sort(sort)
-    count = s.extra(track_total_hits=True).count()
-
-    s_sliced = s[explore_search_request.pageStart : explore_search_request.pageStart + explore_search_request.pageSize]
-    card_ids = [man.identifier for man in s_sliced.execute()]
-    # TODO: the below code feels inefficient but is set up this way to ensure sorting from elasticsearch is respected.
-    card_id_object_dict = {
-        card.identifier: card.serialise()
-        for card in Card.objects.for_serialisation()
-        .filter(identifier__in=card_ids)
-        .annotate(
-            total_downloads=Coalesce(Sum("download_counts__count"), 0),
-            downloads_today=Coalesce(Sum("download_counts__count", filter=Q(download_counts__date=date.today())), 0),
-            downloads_this_week=Coalesce(
-                Sum("download_counts__count", filter=Q(download_counts__date__gte=date.today() - timedelta(days=7))), 0
-            ),
-            downloads_this_month=Coalesce(
-                Sum("download_counts__count", filter=Q(download_counts__date__gte=date.today().replace(day=1))), 0
-            ),
+    )
+    start = explore_search_request.pageStart
+    end = start + explore_search_request.pageSize
+    # PostgreSQL array subscripts are signed 32-bit integers.
+    if explore_search_request.query and end < 2**31:
+        # An ordered LIMIT can scan the entire date index when matches cluster at the other end.
+        result = matches.aggregate(
+            count=Count("*"),
+            page=array.SliceTransform(start + 1, end, ArrayAgg("pk", ordering=sort)),  # type: ignore[attr-defined]
         )
-    }
-    cards = [card_id_object_dict[card_id] for card_id in card_ids]
+        count = result["count"]
+        page_ids = result["page"] or []
+    else:
+        count = matches.count()
+        page_ids = list(matches.order_by(*sort).values_list("pk", flat=True)[start:end]) if start < count else []
+
+    by_id = Card.objects.for_serialisation().in_bulk(page_ids)
+    cards = [by_id[pk].serialise() for pk in page_ids if pk in by_id]
     return JsonResponse(ExploreSearchResponse(cards=cards, count=count).model_dump())
 
 
@@ -272,18 +257,7 @@ def post_cards(request: HttpRequest) -> HttpResponse:
 
     results = {
         card.identifier: card.serialise()
-        for card in Card.objects.for_serialisation()
-        .filter(identifier__in=cards_request.cardIdentifiers)
-        .annotate(
-            total_downloads=Coalesce(Sum("download_counts__count"), 0),
-            downloads_today=Coalesce(Sum("download_counts__count", filter=Q(download_counts__date=date.today())), 0),
-            downloads_this_week=Coalesce(
-                Sum("download_counts__count", filter=Q(download_counts__date__gte=date.today() - timedelta(days=7))), 0
-            ),
-            downloads_this_month=Coalesce(
-                Sum("download_counts__count", filter=Q(download_counts__date__gte=date.today().replace(day=1))), 0
-            ),
-        )
+        for card in Card.objects.for_serialisation().filter(identifier__in=cards_request.cardIdentifiers)
     }
     return JsonResponse(CardsResponse(results=results).model_dump())
 
@@ -583,7 +557,12 @@ def get_search_engine_health(request: HttpRequest) -> HttpResponse:
     if request.method != "GET":
         raise BadRequestException("Expected GET request.")
 
-    return JsonResponse(SearchEngineHealthResponse(online=ping_elasticsearch()).model_dump())
+    try:
+        Card.objects.exists()
+        online = True
+    except DatabaseError:
+        online = False
+    return JsonResponse(SearchEngineHealthResponse(online=online).model_dump())
 
 
 @csrf_exempt
@@ -593,11 +572,5 @@ def post_download_counts(request: HttpRequest) -> HttpResponse:
         raise BadRequestException("Expected POST request.")
 
     body = DownloadCountsRequest.model_validate(json.loads(request.body))
-    today = date.today()
-    card_ids = list(Card.objects.filter(identifier__in=body.cardIdentifiers).values_list("id", flat=True))
-    with transaction.atomic():
-        DownloadCount.objects.bulk_create(
-            [DownloadCount(date=today, card_id=card_id) for card_id in card_ids], ignore_conflicts=True
-        )
-        DownloadCount.objects.filter(date=today, card_id__in=card_ids).update(count=models.F("count") + 1)
+    DownloadCount.record(body.cardIdentifiers)
     return JsonResponse({"status": "ok"})

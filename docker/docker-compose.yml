@@ -16,20 +16,21 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
-  # Elasticsearch used by MPCAutofill
-  elasticsearch:
-    image: elasticsearch:7.14.1
-    container_name: mpcautofill_elasticsearch
+  pgadmin:
+    image: dpage/pgadmin4:9.20
+    container_name: mpcautofill_pgadmin
+    depends_on:
+      - postgres
     ports:
-      - "9200:9200"
+      - "127.0.0.1:5050:80"
     environment:
-      - discovery.type=single-node
-      - logger.level=WARN
-      - "ES_JAVA_OPTS=-Xms2048m -Xmx2048m"
+      - PGADMIN_DEFAULT_EMAIL=${PGADMIN_DEFAULT_EMAIL:?Set PGADMIN_DEFAULT_EMAIL in docker/.env}
+      - PGADMIN_DEFAULT_PASSWORD=${PGADMIN_DEFAULT_PASSWORD:?Set PGADMIN_DEFAULT_PASSWORD in docker/.env}
     volumes:
-      - elasticsearch_data:/usr/share/elasticsearch/data
+      - pgadmin_data:/var/lib/pgadmin
+      - ./pgadmin/servers.json:/pgadmin4/servers.json:ro
 
 # Persistent storage for containers
 volumes:
   postgres_data:
-  elasticsearch_data:
+  pgadmin_data:

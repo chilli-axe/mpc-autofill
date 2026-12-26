@@ -7,11 +7,11 @@ import pytest
 from requests import Response
 from syrupy import SnapshotAssertion
 
-from django.core.management import call_command
+from django.db import OperationalError
 from django.urls import reverse
 
 from cardpicker import views
-from cardpicker.models import CanonicalArtist, DownloadCount
+from cardpicker.models import CanonicalArtist, Card, DownloadCount
 from cardpicker.tests.constants import Cards, DummyImportSite, Sources
 from cardpicker.tests.factories import CanonicalCardFactory, CardFactory, SourceFactory
 
@@ -35,6 +35,29 @@ BASE_SEARCH_SETTINGS = {
         "excludesTags": [],
     },
 }
+
+
+class TestCardNameMatching:
+    @pytest.mark.parametrize(
+        "query, fuzzy, matches",
+        [
+            ("AEther Gust", False, True),
+            ("gust aether", True, True),
+            ("gust aether", False, False),
+            ("aether missing", True, False),
+            ("aeth", True, False),
+        ],
+    )
+    def test_name_matching(self, client, django_settings, example_drive_1, query, fuzzy, matches):
+        card = CardFactory(source=example_drive_1, name="Æther Gust")
+        settings = deepcopy(BASE_SEARCH_SETTINGS)
+        settings["searchTypeSettings"]["fuzzySearch"] = fuzzy
+        response = client.post(
+            reverse(views.post_editor_search),
+            {"searchSettings": settings, "queries": {"key": {"query": query, "cardType": "CARD"}}},
+            content_type="application/json",
+        )
+        assert response.json()["results"]["key"] == ([card.identifier] if matches else [])
 
 
 class TestPostEditorSearchResults:
@@ -787,6 +810,50 @@ class TestCardQueryCounts:
             ),
         ]
 
+    @freezegun.freeze_time("2026-05-20")
+    @pytest.mark.parametrize("query", [None, "island"])
+    @pytest.mark.parametrize(
+        "sort_by, classical_first",
+        [
+            ("popularityTodayDescending", True),
+            ("popularityWeekDescending", False),
+            ("popularityMonthDescending", True),
+            ("popularityAllTimeDescending", False),
+        ],
+    )
+    def test_explore_popularity(
+        self, client, django_settings, island, island_classical, query, sort_by, classical_first
+    ):
+        for card, days_ago, count in [
+            (island_classical, 0, 1),
+            (island, 3, 2),
+            (island_classical, 10, 3),
+            (island, 30, 4),
+        ]:
+            DownloadCount.objects.create(card=card, date=dt.date.today() - dt.timedelta(days=days_ago), count=count)
+
+        response = client.post(
+            reverse(views.post_explore_search),
+            {
+                "searchSettings": BASE_SEARCH_SETTINGS,
+                "query": query,
+                "cardTypes": ["CARD"],
+                "sortBy": sort_by,
+                "pageSize": 2,
+                "pageStart": 0,
+            },
+            content_type="application/json",
+        )
+        assert response.status_code == 200
+        assert response.json()["count"] == 2
+        cards = response.json()["cards"]
+        expected = [island_classical, island] if classical_first else [island, island_classical]
+        assert [row["identifier"] for row in cards] == [card.identifier for card in expected]
+        assert {row["identifier"]: row["downloads"] for row in cards} == {
+            island.identifier: {"today": 0, "thisWeek": 2, "thisMonth": 2, "total": 6},
+            island_classical.identifier: {"today": 1, "thisWeek": 1, "thisMonth": 4, "total": 4},
+        }
+
     def test_post_cards(self, client, cards, django_assert_num_queries):
         identifiers = [card.identifier for card in cards]
         with django_assert_num_queries(1):
@@ -797,8 +864,7 @@ class TestCardQueryCounts:
         assert set(response.json()["results"]) == set(identifiers)
 
     def test_explore_search(self, client, cards, django_assert_num_queries):
-        call_command("search_index", "--rebuild", "-f")
-        with django_assert_num_queries(1):
+        with django_assert_num_queries(3):
             response = client.post(
                 reverse(views.post_explore_search),
                 {
@@ -813,6 +879,66 @@ class TestCardQueryCounts:
             )
         assert response.status_code == 200
         assert {row["identifier"] for row in response.json()["cards"]} == {card.identifier for card in cards}
+
+    @pytest.mark.usefixtures("django_settings", "island", "island_classical", "mountain")
+    @pytest.mark.parametrize(
+        "query, start, expected_count, expected_cards",
+        [
+            ("island", 0, 2, [Cards.ISLAND_CLASSICAL.value.identifier]),
+            ("island", 1, 2, [Cards.ISLAND.value.identifier]),
+            ("island", 2, 2, []),
+            ("island", 2**31, 2, []),
+            ("zzzzzz", 0, 0, []),
+        ],
+    )
+    @pytest.mark.parametrize("fuzzy", [False, True])
+    def test_search_pagination(
+        self, client, django_assert_num_queries, query, start, expected_count, expected_cards, fuzzy
+    ):
+        settings = deepcopy(BASE_SEARCH_SETTINGS)
+        settings["searchTypeSettings"]["fuzzySearch"] = fuzzy
+        with django_assert_num_queries(2 if expected_cards else 1):
+            response = client.post(
+                reverse(views.post_explore_search),
+                {
+                    "searchSettings": settings,
+                    "query": query,
+                    "cardTypes": ["CARD"],
+                    "sortBy": "dateModifiedDescending",
+                    "pageSize": 1,
+                    "pageStart": start,
+                },
+                content_type="application/json",
+            )
+        assert response.status_code == 200
+        assert response.json()["count"] == expected_count
+        assert [card["identifier"] for card in response.json()["cards"]] == expected_cards
+
+    def test_explore_count_after_bulk_writes(self, client, cards):
+        def count(card_type):
+            response = client.post(
+                reverse(views.post_explore_search),
+                {
+                    "searchSettings": BASE_SEARCH_SETTINGS,
+                    "cardTypes": [card_type],
+                    "sortBy": "nameAscending",
+                    "pageSize": 1,
+                    "pageStart": 0,
+                },
+                content_type="application/json",
+            )
+            return response.json()["count"]
+
+        assert count("CARD") == len(cards)
+        assert count("TOKEN") == 0
+        card = CardFactory.build(source=cards[0].source)
+        Card.objects.bulk_create([card])
+        assert count("CARD") == len(cards) + 1
+        card.card_type = "TOKEN"
+        Card.objects.bulk_update([card], ["card_type"])
+        assert count("TOKEN") == 1
+        Card.objects.filter(pk=card.pk).delete()
+        assert count("TOKEN") == 0
 
     def test_sample_cards(self, client, cards, django_assert_num_queries):
         with django_assert_num_queries(4):
@@ -1270,7 +1396,6 @@ class TestGetSampleCards:
         self,
         client,
         django_settings,
-        elasticsearch,
         all_sources,
         # the endpoint should consistently return exactly these five cards (in a random order)
         brainstorm,
@@ -1292,7 +1417,7 @@ class TestGetSampleCards:
             for card_type, cards in json_body["cards"].items()
         } == snapshot
 
-    def test_get_no_cards(self, client, django_settings, elasticsearch, all_sources, snapshot):
+    def test_get_no_cards(self, client, django_settings, all_sources, snapshot):
         response = client.get(reverse(views.get_sample_cards))
         assert response.status_code == 200
         assert response.json()["cards"] == {"CARD": [], "TOKEN": [], "CARDBACK": []}
@@ -1301,7 +1426,6 @@ class TestGetSampleCards:
         self,
         client,
         django_settings,
-        elasticsearch,
         all_sources,
         brainstorm,
         island,
@@ -1319,7 +1443,6 @@ class TestGetSampleCards:
         self,
         client,
         django_settings,
-        elasticsearch,
         all_sources,
         brainstorm,
         island,
@@ -1384,12 +1507,19 @@ class TestGetInfo:
 
 
 class TestGetSearchEngineHealth:
-    def test_elasticsearch_healthy(self, client, django_settings, elasticsearch, snapshot):
+    def test_search_unavailable(self, client, monkeypatch):
+        def unavailable():
+            raise OperationalError()
+
+        monkeypatch.setattr(Card.objects, "exists", unavailable)
+        response = client.get(reverse(views.get_search_engine_health))
+        assert response.json() == {"online": False}
+
+    def test_search_healthy(self, client, django_settings, snapshot):
         response = client.get(reverse(views.get_search_engine_health))
         snapshot_response(response, snapshot)
         assert response.json()["online"] is True
 
-    # TODO: consider how to test elasticsearch being unhealthy
     def test_post_request(self, client, django_settings, snapshot):
         response = client.post(reverse(views.get_search_engine_health))
         snapshot_response(response, snapshot)

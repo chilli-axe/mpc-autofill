@@ -16,7 +16,7 @@ class TestUtils:
             # brackets removal
             ("Black Lotus (Masterpiece)", "black lotus"),
             ("Black Lotus (Masterpiece, But With Punctuation! )", "black lotus"),
-            ("Juzám Djinn", "juzám djinn"),  # elasticsearch will handle this
+            ("Juzám Djinn", "juzám djinn"),
             (" Expansion _ Explosion", "expansion explosion"),
             ("Kodama’s Reach", "kodamas reach"),
             ("消灭邪物", "消灭邪物"),

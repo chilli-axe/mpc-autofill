@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "MPC Autofill",
+      "Group": "Servers",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "mpcautofill",
+      "Username": "mpcautofill",
+      "SSLMode": "prefer"
+    }
+  }
+}
