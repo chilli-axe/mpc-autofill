@@ -1,6 +1,10 @@
 import { sanitiseWhitespace } from "@/common/processing";
 import { Tag } from "@/common/schema_types";
 
+export function flattenTags(tags: Tag[]): Tag[] {
+  return tags.flatMap((tag) => [tag, ...flattenTags(tag.children)]);
+}
+
 export const extractNameAndTags = (
   name: string | null | undefined,
   tags: Map<string, Tag>
@@ -62,7 +66,7 @@ export const extractNameAndTags = (
       let currentTag = tagObject;
       while (currentTag.parent !== null) {
         tagSet.add(currentTag.parent);
-        const parent = tags.get(currentTag.parent);
+        const parent = tags.get(currentTag.parent.toLowerCase());
         if (parent) {
           currentTag = parent;
         } else {

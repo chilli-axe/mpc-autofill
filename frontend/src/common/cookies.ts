@@ -38,7 +38,8 @@ export function getCSRFHeader(): HeadersInit | undefined {
  * with any new sources that weren't previously included added to the end and enabled.
  */
 export function getLocalStorageSearchSettings(
-  sourceDocuments: SourceDocuments
+  sourceDocuments: SourceDocuments,
+  defaultExcludedTags?: string[]
 ): SearchSettings {
   const serialisedRawSettings = localStorage.getItem(SearchSettingsKey) ?? "{}";
   try {
@@ -70,7 +71,7 @@ export function getLocalStorageSearchSettings(
     // quicktype will throw an error if the user's stored settings do not match the schema
     // e.g. upon first page load
     // just return the default settings
-    return getDefaultSearchSettings(sourceDocuments);
+    return getDefaultSearchSettings(sourceDocuments, defaultExcludedTags);
   }
 }
 

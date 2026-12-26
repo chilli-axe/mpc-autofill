@@ -8,7 +8,10 @@ import {
   getDefaultSearchSettings,
   selectSearchSettings,
 } from "@/store/slices/searchSettingsSlice";
-import { selectSourceDocuments } from "@/store/slices/sourceDocumentsSlice";
+import {
+  selectDefaultExcludedTags,
+  selectSourceDocuments,
+} from "@/store/slices/sourceDocumentsSlice";
 
 export const areSetsEqual = (a: Set<any>, b: Set<any>) =>
   a.size === b.size && a.isSubsetOf(b);
@@ -70,9 +73,10 @@ export const compareSourceSettings = (
 export const useCountSearchSettingsVaryingFromDefault = (): number => {
   const searchSettings = useAppSelector(selectSearchSettings);
   const sourceDocuments = useAppSelector(selectSourceDocuments);
+  const defaultExcludedTags = useAppSelector(selectDefaultExcludedTags);
   const defaultSearchSettings = getDefaultSearchSettings(
-    sourceDocuments ?? [],
-    false
+    sourceDocuments ?? {},
+    defaultExcludedTags
   );
   return (
     compareFilterSettings(
