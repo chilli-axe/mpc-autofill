@@ -204,7 +204,7 @@ class MTGGoldfish(ImportSite):
 class Scryfall(ImportSite):
     @staticmethod
     def get_headers() -> dict[str, Any]:
-        return {"User-Agent": "mpc-autofill/1.0", "Accept": "application/json"}
+        return {**MTG_HEADERS, "Accept": "application/json"}
 
     @staticmethod
     def get_host_names() -> list[str]:
@@ -232,12 +232,19 @@ class TappedOut(ImportSite):
 
     @classmethod
     def retrieve_card_list(cls, url: str) -> str:
-        path = urlparse(url).path
-        response = cls.request(path=f"{path}?fmt=txt")
-        card_list = response.content.decode("utf-8")
-        for line_to_remove in ["Sideboard:\r\n"]:
-            card_list = card_list.replace(line_to_remove, "")
-        return card_list
+        match = re.fullmatch(r"/mtg-decks/([\w-]+)/?", urlparse(url).path)
+        if not match:
+            raise cls.InvalidURLException(url)
+        response = cls.request(
+            path="api/deck/widget/",
+            method="POST",
+            headers=MTG_HEADERS,
+            data={"deck": match[1], "c": "type", "cols": "6"},
+        )
+        cards = response.json().get("cards")
+        if not cards:
+            raise cls.InvalidURLException(url)
+        return cards.replace("||", "\n")
 
 
 # endregion
