@@ -176,10 +176,16 @@ export interface FinishSettingsState {
 export type FileDownloadStatus = "success" | "failed" | "terminated";
 export type FileDownloadType =
   | "image"
+  | "image-zip"
   | "xml"
   | "text"
   | "pdf"
   | "desktop-tool";
+
+export interface FileDownloadProgress {
+  completed: number;
+  total: number;
+}
 
 export interface FileDownload {
   name: string;
@@ -188,10 +194,15 @@ export interface FileDownload {
   startedTimestamp?: string; // can't store dates in redux y'see
   completedTimestamp?: string; // can't store dates in redux y'see
   status?: FileDownloadStatus;
+  progress?: FileDownloadProgress;
+  missingFileNames?: Array<string>;
 }
 
 export interface EnqueueFileDownload
-  extends Omit<FileDownload, "completedTimestamp" | "status"> {
+  extends Omit<
+    FileDownload,
+    "completedTimestamp" | "status" | "progress" | "missingFileNames"
+  > {
   id: string;
 }
 
@@ -216,6 +227,7 @@ export type Modals =
   | "cardDetailedView"
   | "gridSelector"
   | "changeQuery"
+  | "downloadImages"
   | "supportDeveloper"
   | "supportBackend"
   | "invalidIdentifiers"
@@ -223,7 +235,7 @@ export type Modals =
 
 export type NoPropModals = Exclude<
   Modals,
-  "cardDetailedView" | "gridSelector" | "changeQuery"
+  "cardDetailedView" | "gridSelector" | "changeQuery" | "downloadImages"
 >;
 
 export interface CardDetailedViewModalState {
@@ -235,12 +247,18 @@ export interface ChangeQueryModalState {
   slots: Slots;
 }
 
+export interface DownloadImagesModalState {
+  identifiers: Array<string>;
+  slots: Slots;
+}
+
 export type ModalsState = {
   shownModal: Modals | null;
   props:
     | { cardDetailedView: CardDetailedViewModalState }
     | { gridSelector: null } // TODO
     | { changeQuery: ChangeQueryModalState }
+    | { downloadImages: DownloadImagesModalState }
     | null;
 };
 
@@ -261,6 +279,10 @@ export const OramaSchema = {
   sourceId: "number" as SearchableType,
   lastModifiedNumber: "number" as SearchableType,
   createdNumber: "number" as SearchableType,
+  downloadsToday: "number" as SearchableType,
+  downloadsThisWeek: "number" as SearchableType,
+  downloadsThisMonth: "number" as SearchableType,
+  totalDownloads: "number" as SearchableType,
   cardType: "enum",
   extension: "enum",
   language: "enum",
@@ -311,6 +333,10 @@ export type OramaCardDocument = Pick<
   lastModifiedNumber: number;
   created: Date;
   createdNumber: number;
+  downloadsToday: number;
+  downloadsThisWeek: number;
+  downloadsThisMonth: number;
+  totalDownloads: number;
   expansionCode: string;
   collectorNumber: string;
   artist: string;

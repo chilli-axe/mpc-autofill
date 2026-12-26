@@ -3,12 +3,9 @@ import uuid
 from typing import Type
 
 import pytest
-from pytest_elasticsearch import factories
-from testcontainers.elasticsearch import ElasticSearchContainer
 from testcontainers.postgres import PostgresContainer
 
 from django.conf import settings as conf_settings
-from django.core.management import call_command
 
 from cardpicker.integrations.game.base import GameIntegration
 from cardpicker.models import Card, CardTypes, DFCPair, Source, Tag
@@ -23,7 +20,6 @@ from cardpicker.tests.factories import (
 )
 
 POSTGRES_PORT = 47000
-ELASTICSEARCH_PORT = 9300  # this is the default expected by `elasticsearch_nooproc`
 
 
 @pytest.fixture(scope="session")
@@ -32,16 +28,6 @@ def postgres_container():
     postgres.start()
     yield postgres
     postgres.stop()
-
-
-@pytest.fixture(scope="session")
-def elasticsearch_container():
-    elasticsearch = ElasticSearchContainer("elasticsearch:7.17.23", mem_limit="1G").with_bind_ports(
-        9200, ELASTICSEARCH_PORT
-    )
-    elasticsearch.start()
-    yield elasticsearch
-    elasticsearch.stop()
 
 
 @pytest.fixture(scope="session")
@@ -77,15 +63,6 @@ def integration_setter(settings, monkeypatch):
 @pytest.fixture()
 def dummy_integration(integration_setter) -> Type[GameIntegration]:
     return integration_setter(DummyIntegration)
-
-
-@pytest.fixture(scope="session", autouse=True)
-def elasticsearch(elasticsearch_container):
-    conf_settings.ELASTICSEARCH_DSL["default"][
-        "hosts"
-    ] = f"{elasticsearch_container.get_container_host_ip()}:{ELASTICSEARCH_PORT}"
-    conf_settings.ELASTICSEARCH_PORT = ELASTICSEARCH_PORT
-    return factories.elasticsearch("elasticsearch_nooproc")
 
 
 # region Source fixtures
@@ -420,5 +397,5 @@ def another_tag_in_data(db) -> Tag:
 
 
 @pytest.fixture(scope="function")  # must be function scoped because the `db` fixture is fn-scoped
-def populated_database(django_settings, elasticsearch, all_sources, all_cards):
-    call_command("search_index", "--rebuild", "-f")
+def populated_database(django_settings, all_sources, all_cards):
+    pass

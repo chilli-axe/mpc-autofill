@@ -1,4 +1,5 @@
 import { expect, Locator, Page } from "@playwright/test";
+import { unzipSync } from "fflate";
 import { readFile } from "fs/promises";
 
 export const configureBackend = async (page: Page, url: string) => {
@@ -253,6 +254,27 @@ export const downloadDecklist = async (
   if (!path) throw new Error("Download path is null");
   const content = await readFile(path, "utf-8");
   return [content, download.suggestedFilename()];
+};
+
+export const openExportDropdown = (page: Page) =>
+  page.getByRole("button", { name: " Download" }).click();
+
+export const getDownloadImagesModal = (page: Page) =>
+  page.getByTestId("download-images-modal");
+
+export const downloadImagesZip = async (
+  page: Page
+): Promise<[Record<string, Uint8Array>, string]> => {
+  const downloadPromise = page.waitForEvent("download");
+  await openExportDropdown(page);
+  await page.getByTestId("export-images-button").click();
+  await getDownloadImagesModal(page)
+    .getByRole("button", { name: "ZIP" })
+    .click();
+  const download = await downloadPromise;
+  const path = await download.path();
+  if (!path) throw new Error("Download path is null");
+  return [unzipSync(await readFile(path)), download.suggestedFilename()];
 };
 
 export function normaliseString(text: string): string {

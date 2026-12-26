@@ -33,6 +33,7 @@ import {
   scmTemplateName,
   ScmVariant,
 } from "@/features/pdf/scm/scmLayout";
+import { useRecordDownloadCounts } from "@/store/api";
 import { useCardDocumentsByIdentifier } from "@/store/slices/cardDocumentsSlice";
 import {
   selectProjectCardback,
@@ -82,8 +83,20 @@ const useDownloadPDF = (
   setIsDownloading: (newState: boolean) => void
 ) => {
   const doFileDownload = useDoFileDownload();
-  return () =>
-    Promise.resolve(setIsDownloading(true))
+  const recordDownloadCounts = useRecordDownloadCounts();
+  const projectMembers = useAppSelector(selectProjectMembers);
+  return () => {
+    const identifiers = [
+      ...new Set(
+        projectMembers.flatMap((slot) =>
+          [slot.front?.selectedImage, slot.back?.selectedImage].filter(
+            (id): id is string => id != null
+          )
+        )
+      ),
+    ];
+    recordDownloadCounts(identifiers);
+    return Promise.resolve(setIsDownloading(true))
       .then(() =>
         doFileDownload(
           "pdf",
@@ -93,6 +106,7 @@ const useDownloadPDF = (
         )
       )
       .finally(() => setIsDownloading(false));
+  };
 };
 
 interface NumericFieldProps {
@@ -595,7 +609,80 @@ const SpacingAndMarginsSettings = ({
   );
 };
 
-interface SCMSettingsProps {
+interface BackCalibrationProps {
+  backOffsetXMM: number | undefined;
+  setBackOffsetXMM: (value: number | undefined) => void;
+  backOffsetYMM: number | undefined;
+  setBackOffsetYMM: (value: number | undefined) => void;
+  backOffsetAngleDeg: number | undefined;
+  setBackOffsetAngleDeg: (value: number | undefined) => void;
+}
+
+const BackCalibrationFields = ({
+  backOffsetXMM,
+  setBackOffsetXMM,
+  backOffsetYMM,
+  setBackOffsetYMM,
+  backOffsetAngleDeg,
+  setBackOffsetAngleDeg,
+}: BackCalibrationProps) => (
+  <>
+    <Col xs={6}>
+      <NumericField
+        label="Offset X (mm)"
+        value={backOffsetXMM}
+        setValue={setBackOffsetXMM}
+        step={0.1}
+      />
+    </Col>
+    <Col xs={6}>
+      <NumericField
+        label="Offset Y (mm)"
+        value={backOffsetYMM}
+        setValue={setBackOffsetYMM}
+        step={0.1}
+      />
+    </Col>
+    <Col xs={6} className="mt-1">
+      <NumericField
+        label="Angle (°)"
+        value={backOffsetAngleDeg}
+        setValue={setBackOffsetAngleDeg}
+        step={0.1}
+      />
+    </Col>
+  </>
+);
+
+const BackCalibrationSettings = ({
+  enabled,
+  ...calibration
+}: BackCalibrationProps & { enabled: boolean }) => {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <AutofillCollapse
+      expanded={expanded}
+      onClick={() => setExpanded(!expanded)}
+      zIndex={9}
+      title="Back Calibration"
+    >
+      <Container className="p-2">
+        <p className="text-muted mb-1">
+          {!enabled &&
+            "Select Fronts + Backs to calibrate back page alignment."}
+        </p>
+        <fieldset disabled={!enabled}>
+          <Row>
+            <BackCalibrationFields {...calibration} />
+          </Row>
+        </fieldset>
+      </Container>
+    </AutofillCollapse>
+  );
+};
+
+interface SCMSettingsProps extends BackCalibrationProps {
   scmPaperSize: ScmPaperSize;
   setScmPaperSize: (value: ScmPaperSize) => void;
   scmVariant: ScmVariant;
@@ -604,12 +691,6 @@ interface SCMSettingsProps {
   setScmRegistration: (value: ScmRegistration) => void;
   scmDuplex: boolean;
   setScmDuplex: (value: boolean) => void;
-  scmOffsetXMM: number | undefined;
-  setScmOffsetXMM: (value: number | undefined) => void;
-  scmOffsetYMM: number | undefined;
-  setScmOffsetYMM: (value: number | undefined) => void;
-  scmOffsetAngleDeg: number | undefined;
-  setScmOffsetAngleDeg: (value: number | undefined) => void;
 }
 
 const SCMSettings = ({
@@ -621,12 +702,7 @@ const SCMSettings = ({
   setScmRegistration,
   scmDuplex,
   setScmDuplex,
-  scmOffsetXMM,
-  setScmOffsetXMM,
-  scmOffsetYMM,
-  setScmOffsetYMM,
-  scmOffsetAngleDeg,
-  setScmOffsetAngleDeg,
+  ...calibration
 }: SCMSettingsProps) => {
   const [expanded, setExpanded] = useState<boolean>(true);
 
@@ -710,37 +786,14 @@ const SCMSettings = ({
             <Col xs={12}>
               <Form.Label>Back alignment offset</Form.Label>
               <p className="text-muted mb-1" style={{ fontSize: "0.8em" }}>
-                Millimetres. X+ = right, Y+ = up, angle+ = clockwise, relative
+                Millimetres. X+ = left, Y+ = down, angle+ = clockwise, relative
                 to the back page. SCM&apos;s <code>offset_pdf</code> uses pixels
                 at 300 DPI — your offsets ≈{" "}
-                <b>{scmOffsetMMToPx(scmOffsetXMM ?? 0)}</b>,{" "}
-                <b>{scmOffsetMMToPx(scmOffsetYMM ?? 0)}</b> px.
+                <b>{scmOffsetMMToPx(calibration.backOffsetXMM ?? 0)}</b>,{" "}
+                <b>{scmOffsetMMToPx(calibration.backOffsetYMM ?? 0)}</b> px.
               </p>
             </Col>
-            <Col xs={6}>
-              <NumericField
-                label="Offset X (mm)"
-                value={scmOffsetXMM}
-                setValue={setScmOffsetXMM}
-                step={0.1}
-              />
-            </Col>
-            <Col xs={6}>
-              <NumericField
-                label="Offset Y (mm)"
-                value={scmOffsetYMM}
-                setValue={setScmOffsetYMM}
-                step={0.1}
-              />
-            </Col>
-            <Col xs={6} className="mt-1">
-              <NumericField
-                label="Angle (°)"
-                value={scmOffsetAngleDeg}
-                setValue={setScmOffsetAngleDeg}
-                step={0.1}
-              />
-            </Col>
+            <BackCalibrationFields {...calibration} />
           </Row>
         )}
       </Container>
@@ -783,18 +836,27 @@ export const PDFGenerator = ({
   >(0.2);
   const [cutLineColor, setCutLineColor] = useState<string>("#FF0000");
 
+  const [backOffsetXMM, setBackOffsetXMM] = useState<number | undefined>(0);
+  const [backOffsetYMM, setBackOffsetYMM] = useState<number | undefined>(0);
+  const [backOffsetAngleDeg, setBackOffsetAngleDeg] = useState<
+    number | undefined
+  >(0);
+
+  const calibration = {
+    backOffsetXMM,
+    setBackOffsetXMM,
+    backOffsetYMM,
+    setBackOffsetYMM,
+    backOffsetAngleDeg,
+    setBackOffsetAngleDeg,
+  };
+
   // SCM (Silhouette Card Maker) mode state.
   const [scmMode, setScmMode] = useState<boolean>(false);
   const [scmPaperSize, setScmPaperSize] = useState<ScmPaperSize>("letter");
   const [scmVariant, setScmVariant] = useState<ScmVariant>("default");
   const [scmRegistration, setScmRegistration] = useState<ScmRegistration>(3);
   const [scmDuplex, setScmDuplex] = useState<boolean>(true);
-  const [scmOffsetXMM, setScmOffsetXMM] = useState<number | undefined>(0);
-  const [scmOffsetYMM, setScmOffsetYMM] = useState<number | undefined>(0);
-  const [scmOffsetAngleDeg, setScmOffsetAngleDeg] = useState<
-    number | undefined
-  >(0);
-
   const { clientSearchService } = useClientSearchContext();
   const projectMembers = useAppSelector(selectProjectMembers);
   const projectCardback = useAppSelector(selectProjectCardback);
@@ -848,9 +910,9 @@ export const PDFGenerator = ({
     scmVariant: scmVariant,
     scmRegistration: scmRegistration,
     scmDuplex: scmDuplex,
-    scmOffsetXMM: scmOffsetXMM ?? 0,
-    scmOffsetYMM: scmOffsetYMM ?? 0,
-    scmOffsetAngleDeg: scmOffsetAngleDeg ?? 0,
+    backOffsetXMM: backOffsetXMM ?? 0,
+    backOffsetYMM: backOffsetYMM ?? 0,
+    backOffsetAngleDeg: backOffsetAngleDeg ?? 0,
     // the following settings don't matter for previewing and should remain stable to prevent unnecessary re-renders.
     imageQuality: "small-thumbnail",
     imageDPI: undefined,
@@ -933,12 +995,7 @@ export const PDFGenerator = ({
                 setScmRegistration={setScmRegistration}
                 scmDuplex={scmDuplex}
                 setScmDuplex={setScmDuplex}
-                scmOffsetXMM={scmOffsetXMM}
-                setScmOffsetXMM={setScmOffsetXMM}
-                scmOffsetYMM={scmOffsetYMM}
-                setScmOffsetYMM={setScmOffsetYMM}
-                scmOffsetAngleDeg={scmOffsetAngleDeg}
-                setScmOffsetAngleDeg={setScmOffsetAngleDeg}
+                {...calibration}
               />
               <CardQualitySettings
                 imageDPI={imageDPI}
@@ -1004,6 +1061,10 @@ export const PDFGenerator = ({
                 setPageMarginLeftMM={setPageMarginLeftMM}
                 pageMarginRightMM={pageMarginRightMM}
                 setPageMarginRightMM={setPageMarginRightMM}
+              />
+              <BackCalibrationSettings
+                enabled={cardSelectionMode === "frontsAndBacks"}
+                {...calibration}
               />
             </>
           )}

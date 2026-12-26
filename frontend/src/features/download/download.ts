@@ -1,23 +1,25 @@
-import { Queue } from "async-await-queue";
 import { saveAs } from "file-saver";
 import { createContext, useContext } from "react";
 
-import { FileDownloadType, useAppDispatch } from "@/common/types";
-import { useClientSearchContext } from "@/features/clientSearch/clientSearchContext";
+import {
+  FileDownloadStatus,
+  FileDownloadType,
+  useAppDispatch,
+} from "@/common/types";
 import { ClientSearchService } from "@/features/clientSearch/clientSearchService";
+import { DownloadQueue } from "@/features/download/downloadQueue";
 import {
   enqueueDownload,
+  setDownloadProgress,
   startDownload,
   stopDownload,
 } from "@/store/slices/fileDownloadsSlice";
 import { setNotification } from "@/store/slices/toastsSlice";
 
-export type DownloadContext = Queue<symbol>;
-
-const downloadContext = createContext<DownloadContext | undefined>(undefined);
+const downloadContext = createContext<DownloadQueue | undefined>(undefined);
 export const DownloadContextProvider = downloadContext.Provider;
 
-export function useDownloadContext(): DownloadContext {
+export function useDownloadContext(): DownloadQueue {
   const context = useContext(downloadContext);
   if (!context) {
     throw new Error("Attempted to use downloadContext outside of provider");
@@ -57,6 +59,86 @@ export const downloadFile = async (
   }
 };
 
+interface DownloadWork {
+  signal: AbortSignal;
+  setProgress: (completed: number, total: number) => void;
+  runTask: <T>(work: () => Promise<T>) => Promise<T>;
+}
+
+type DownloadResult = boolean | { missingFileNames: Array<string> };
+
+export function useManagedDownload() {
+  const queue = useDownloadContext();
+  const dispatch = useAppDispatch();
+
+  return async (
+    type: FileDownloadType,
+    name: string,
+    work: (context: DownloadWork) => Promise<DownloadResult>,
+    schedule: "queued" | "coordinator"
+  ) => {
+    const id = Math.random().toString();
+    const controller = queue.register(id);
+    const { signal } = controller;
+    dispatch(
+      enqueueDownload({
+        id,
+        type,
+        name,
+        enqueuedTimestamp: new Date().toString(),
+      })
+    );
+
+    const start = () => {
+      dispatch(startDownload({ id, startedTimestamp: new Date().toString() }));
+      return work({
+        signal,
+        setProgress: (completed, total) =>
+          dispatch(setDownloadProgress({ id, progress: { completed, total } })),
+        runTask: (task) => queue.run(controller, task, "part"),
+      });
+    };
+
+    let status: FileDownloadStatus;
+    let missingFileNames: Array<string> | undefined;
+    try {
+      const result = await (schedule === "queued"
+        ? queue.run(controller, start)
+        : start());
+      status = result ? "success" : "failed";
+      if (typeof result === "object")
+        missingFileNames = result.missingFileNames;
+    } catch (error) {
+      if (signal.aborted) {
+        status = "terminated";
+      } else {
+        status = "failed";
+        if (schedule === "coordinator") queue.cancel(id);
+        dispatch(
+          setNotification([
+            `download-${id}-failed`,
+            {
+              name: "Download Failed",
+              message: error instanceof Error ? error.message : String(error),
+              level: "error",
+            },
+          ])
+        );
+      }
+    } finally {
+      queue.finish(id);
+    }
+    dispatch(
+      stopDownload({
+        id,
+        status,
+        missingFileNames,
+        completedTimestamp: new Date().toString(),
+      })
+    );
+  };
+}
+
 /**
  * This hook returns a function you can call to wrap file downloading functions.
  * Wrapping the function like this hooks your download into the download manager system.
@@ -69,79 +151,14 @@ export const downloadFile = async (
 export function useDoFileDownload(): (
   type: FileDownloadType,
   name: string,
-  callable: () => Promise<boolean>
+  work: () => Promise<boolean>
 ) => Promise<void> {
-  const queue = useDownloadContext();
-  const { clientSearchService } = useClientSearchContext();
-  const dispatch = useAppDispatch();
-  return (type, name, callable) => {
-    const downloadId = Math.random().toString();
-    const jobHash = Symbol.for(downloadId);
-    dispatch(
-      enqueueDownload({
-        id: downloadId,
-        type,
-        name,
-        enqueuedTimestamp: new Date().toString(),
-      })
-    );
-    return queue
-      .wait(jobHash, -1)
-      .then(async () => {
-        dispatch(
-          startDownload({
-            id: downloadId,
-            startedTimestamp: new Date().toString(),
-          })
-        );
-        return await callable();
-      })
-      .catch((reason) => {
-        dispatch(
-          setNotification([
-            `download-${downloadId}-failed`,
-            {
-              name: `Download Failed`,
-              message: reason.toString(),
-              level: "error",
-            },
-          ])
-        );
-        return false;
-      })
-      .then((isSuccess) => {
-        dispatch(
-          stopDownload({
-            id: downloadId,
-            status: isSuccess ? "success" : "failed",
-            completedTimestamp: new Date().toString(),
-          })
-        );
-      })
-      .finally(() => queue.end(jobHash));
-  };
+  const download = useManagedDownload();
+  return (type: FileDownloadType, name: string, work: () => Promise<boolean>) =>
+    download(type, name, work, "queued");
 }
 
 export function useTerminateQueuedDownloads() {
   const queue = useDownloadContext();
-  const dispatch = useAppDispatch();
-  return () => {
-    while (queue.queueWaiting.size() > 0) {
-      // pop the next job out of the queue
-      const job = queue.queueWaiting.pop();
-      // mark it as complete in redux
-      if (job !== undefined) {
-        const downloadId = Symbol.keyFor(job.hash);
-        if (downloadId !== undefined) {
-          dispatch(
-            stopDownload({
-              id: downloadId,
-              status: "terminated",
-              completedTimestamp: new Date().toString(),
-            })
-          );
-        }
-      }
-    }
-  };
+  return () => queue.terminateQueuedDownloads();
 }

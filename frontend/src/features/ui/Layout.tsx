@@ -1,5 +1,4 @@
 import styled from "@emotion/styled";
-import { Queue } from "async-await-queue";
 import { GoogleAnalytics } from "nextjs-google-analytics";
 import React, { useEffect, useReducer } from "react";
 import { PropsWithChildren } from "react";
@@ -16,10 +15,9 @@ import { useAppDispatch } from "@/common/types";
 import { useBackendSetter } from "@/features/backend/useBackendSetter";
 import { ClientSearchContextProvider } from "@/features/clientSearch/clientSearchContext";
 import { clientSearchService } from "@/features/clientSearch/clientSearchService";
-import {
-  DownloadContext,
-  DownloadContextProvider,
-} from "@/features/download/download";
+import { DownloadContextProvider } from "@/features/download/download";
+import { DownloadQueue } from "@/features/download/downloadQueue";
+import { removeStoredZips } from "@/features/download/zipTargets";
 import { Modals } from "@/features/modals/Modals";
 import { pdfRenderService } from "@/features/pdf/pdfRenderService";
 import { Toasts } from "@/features/toasts/Toasts";
@@ -67,13 +65,13 @@ export function ProjectContainer({
 
 export function LayoutWithoutReduxProvider({ children }: PropsWithChildren) {
   const consent = getGoogleAnalyticsConsent();
-  const downloadContext: DownloadContext = new Queue(10, 50);
+  const [downloadContext] = React.useState(() => new DownloadQueue());
   const [forceUpdateValue, forceUpdate] = useReducer((x: number) => x + 1, 0);
   useBackendSetter();
   const dispatch = useAppDispatch();
 
   /**
-   * Initialise local files service webworker andoad favourites on app init.
+   * Initialise local files service webworker, load favourites, and clean up old zips on app init.
    */
   useEffect(() => {
     const favorites = getLocalStorageFavorites();
@@ -82,7 +80,8 @@ export function LayoutWithoutReduxProvider({ children }: PropsWithChildren) {
     }
     clientSearchService.initialiseWorker();
     pdfRenderService.initialiseWorker();
-  }, []);
+    removeStoredZips();
+  }, [dispatch]);
 
   return (
     <DownloadContextProvider value={downloadContext}>

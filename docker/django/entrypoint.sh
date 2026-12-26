@@ -9,14 +9,6 @@ while ! nc -z postgres 5432; do
     sleep 5
 done
 
-# Wait for elasticsearch to come up
-echo "Waiting for Elasticsearch..."
-sleep 10
-until curl --silent --output /dev/null http://elasticsearch:9200/_cat/health?h=st; do
-    echo "Still waiting for Elasticsearch..."
-    sleep 5
-done
-
 # Gather static files
 python3 manage.py collectstatic --noinput
 

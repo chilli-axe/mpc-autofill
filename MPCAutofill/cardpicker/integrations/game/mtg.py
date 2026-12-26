@@ -3,6 +3,7 @@ import logging
 import re
 import time
 import uuid
+from html import unescape
 from pathlib import Path
 from typing import Any, Type
 from urllib.parse import parse_qs, urlparse
@@ -34,6 +35,8 @@ logger = logging.getLogger(__name__)
 
 # region import sites
 
+MTG_HEADERS = {"User-Agent": "mpc-autofill/1.0"}
+
 
 class Aetherhub(ImportSite):
     @staticmethod
@@ -42,11 +45,14 @@ class Aetherhub(ImportSite):
 
     @classmethod
     def retrieve_card_list(cls, url: str) -> str:
-        path = urlparse(url).path
-        deck_id = path.split("-")[-1]
-        if not deck_id:
+        match = re.fullmatch(r"/Deck/([\w-]+)/?", urlparse(url).path, re.IGNORECASE)
+        if not match:
             raise cls.InvalidURLException(url)
-        return cls.request(path=f"Deck/MtgoDeckExport/{deck_id}").text
+        response = cls.request(path=f"Deck/Embedded/{match[1]}", headers=MTG_HEADERS)
+        cards = re.findall(r'<a\b[^>]*href="#"[^>]*>\s*(\d+ [^<]+)', response.text)
+        if not cards:
+            raise cls.InvalidURLException(url)
+        return "\n".join(unescape(card.strip()) for card in cards)
 
 
 class Archidekt(ImportSite):
@@ -97,35 +103,18 @@ class Deckstats(ImportSite):
 
     @classmethod
     def retrieve_card_list(cls, url: str) -> str:
-        path = urlparse(url).path
-        regex_results = re.compile(r"^/decks/(\d*)/(\d*)").search(path)
-        if regex_results is None:
+        match = re.match(r"/decks/(\d+)/(\d+)", urlparse(url).path)
+        if not match:
             raise cls.InvalidURLException(url)
-        owner_id, deck_id = regex_results.groups()
-        if not owner_id or not deck_id:
-            raise cls.InvalidURLException(url)
+        owner_id, deck_id = match.groups()
         response = cls.request(
-            path=(
-                f"api.php"
-                f"?action=get_deck"
-                f"&id_type=saved"
-                f"&owner_id={owner_id}"
-                f"&id={deck_id}"
-                f"&response_type=list"
-            )
+            path=f"api.php?action=get_deck&id_type=saved&id={deck_id}&key=&owner_id={owner_id}&response_type=json",
+            headers=MTG_HEADERS,
         )
-        card_list = response.json()["list"]
-        for x in [
-            "//Main\n",
-            "//Sideboard\n",
-            "SB: ",
-            "//Instant\n",
-            "//Sorcery\n",
-            "//Land\n",
-            " # !Commander",
-        ]:
-            card_list = card_list.replace(x, "")
-        return card_list
+        deck = response.json()
+        cards = [card for section in deck["sections"] for card in section["cards"]]
+        cards.extend(deck["sideboard"])
+        return "\n".join(f"{card['amount']} {card['name']}" for card in cards)
 
 
 class MagicVille(ImportSite):
@@ -155,14 +144,14 @@ class ManaStack(ImportSite):
 
     @classmethod
     def retrieve_card_list(cls, url: str) -> str:
-        path = urlparse(url).path
+        path = urlparse(url).path.rstrip("/")
         deck_id = path.split("/")[-1]
         if not deck_id:
             raise cls.InvalidURLException(url)
         response = cls.request(path=f"api/deck/list?slug={deck_id}")
-        response_json = response.json()
-        card_list = "\n".join([f"{item['count']} {item['card']['name']}" for item in response_json["list"]["cards"]])
-        return card_list
+        deck = response.json()["list"]
+        cards = deck.get("commander", []) + deck["cards"]
+        return "\n".join(f"{item['count']} {item['card']['name']}" for item in cards)
 
 
 class Moxfield(ImportSite):
@@ -215,7 +204,7 @@ class MTGGoldfish(ImportSite):
 class Scryfall(ImportSite):
     @staticmethod
     def get_headers() -> dict[str, Any]:
-        return {"User-Agent": "mpc-autofill/1.0", "Accept": "application/json"}
+        return {**MTG_HEADERS, "Accept": "application/json"}
 
     @staticmethod
     def get_host_names() -> list[str]:
@@ -243,12 +232,19 @@ class TappedOut(ImportSite):
 
     @classmethod
     def retrieve_card_list(cls, url: str) -> str:
-        path = urlparse(url).path
-        response = cls.request(path=f"{path}?fmt=txt")
-        card_list = response.content.decode("utf-8")
-        for line_to_remove in ["Sideboard:\r\n"]:
-            card_list = card_list.replace(line_to_remove, "")
-        return card_list
+        match = re.fullmatch(r"/mtg-decks/([\w-]+)/?", urlparse(url).path)
+        if not match:
+            raise cls.InvalidURLException(url)
+        response = cls.request(
+            path="api/deck/widget/",
+            method="POST",
+            headers=MTG_HEADERS,
+            data={"deck": match[1], "c": "type", "cols": "6"},
+        )
+        cards = response.json().get("cards")
+        if not cards:
+            raise cls.InvalidURLException(url)
+        return cards.replace("||", "\n")
 
 
 # endregion
@@ -383,11 +379,11 @@ class MTGIntegration(GameIntegration):
     @classmethod
     def get_import_sites(cls) -> list[Type[ImportSite]]:
         return [
-            # Aetherhub,  # broken by Cloudflare bot protection + they don't offer an API
+            Aetherhub,
             Archidekt,
             CubeCobra,
-            # Deckstats,  # broken by Cloudflare bot protection
-            MagicVille,
+            Deckstats,
+            # MagicVille,  # broken by Cloudflare bot protection
             ManaStack,
             *([Moxfield] if settings.MOXFIELD_SECRET else []),
             # MTGGoldfish,  # broken by Cloudflare bot protection

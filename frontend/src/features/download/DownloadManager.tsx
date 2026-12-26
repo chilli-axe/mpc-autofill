@@ -10,7 +10,10 @@ import { FileDownload, useAppSelector } from "@/common/types";
 import { toTitleCase } from "@/common/utils";
 import { RightPaddedIcon } from "@/components/icon";
 import { Spinner } from "@/components/Spinner";
-import { useTerminateQueuedDownloads } from "@/features/download/download";
+import {
+  useDownloadContext,
+  useTerminateQueuedDownloads,
+} from "@/features/download/download";
 import { selectSortedFileDownloads } from "@/store/slices/fileDownloadsSlice";
 
 function DownloadIcon() {
@@ -52,24 +55,41 @@ const FixedHeightStack = styled(Stack)`
   height: 3.5em;
 `;
 
+interface FileDownloadEntryProps extends FileDownload {
+  id: string;
+}
+
 export function FileDownloadEntry({
+  id,
   name,
   type,
   enqueuedTimestamp,
   startedTimestamp,
   completedTimestamp,
   status,
-}: FileDownload) {
+  progress,
+  missingFileNames = [],
+}: FileDownloadEntryProps) {
+  const queue = useDownloadContext();
   const formattedTimestamp = completedTimestamp
     ? new Date(completedTimestamp).toLocaleString()
     : null;
   const downloadState =
-    status === undefined ? "Downloading..." : toTitleCase(status);
+    status !== undefined
+      ? toTitleCase(status)
+      : progress !== undefined
+      ? `Downloading ${progress.completed} of ${progress.total}...`
+      : "Downloading...";
+  const isCancellable =
+    status === undefined &&
+    progress !== undefined &&
+    progress.completed < progress.total;
   const downloadTypeIcon = (
     <RightPaddedIcon
       bootstrapIconName={
         {
           image: "image",
+          "image-zip": "file-zip",
           xml: "file-code",
           text: "card-text",
           pdf: "file-pdf",
@@ -107,8 +127,26 @@ export function FileDownloadEntry({
               {formattedTimestamp && " — " + formattedTimestamp}
             </Card.Subtitle>
           </div>
-          <div className="px-2 py-0 ms-auto">{downloadStatusIcon}</div>
+          <Stack direction="horizontal" gap={2} className="px-2 py-0 ms-auto">
+            {isCancellable && (
+              <Button
+                size="sm"
+                variant="outline-danger"
+                onClick={() => queue.cancel(id)}
+              >
+                Cancel
+              </Button>
+            )}
+            {downloadStatusIcon}
+          </Stack>
         </FixedHeightStack>
+        {missingFileNames.length > 0 && (
+          <p className="px-2 mb-1 text-warning text-break">
+            Missing {missingFileNames.length} image
+            {missingFileNames.length !== 1 && "s"}:{" "}
+            {missingFileNames.join(", ")}
+          </p>
+        )}
       </Card.Body>
     </Card>
   );
@@ -203,12 +241,15 @@ export function DownloadManager({ show, handleClose }: DownloadManagerProps) {
         {fileDownloads.map(({ id, fileDownload }) => (
           <FileDownloadEntry
             key={id}
+            id={id}
             name={fileDownload.name}
             type={fileDownload.type}
             enqueuedTimestamp={fileDownload.enqueuedTimestamp}
             startedTimestamp={fileDownload.startedTimestamp}
             completedTimestamp={fileDownload.completedTimestamp}
             status={fileDownload.status}
+            progress={fileDownload.progress}
+            missingFileNames={fileDownload.missingFileNames}
           />
         ))}
       </Offcanvas.Body>

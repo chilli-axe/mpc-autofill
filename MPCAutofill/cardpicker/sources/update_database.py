@@ -9,7 +9,6 @@ from django.conf import settings
 from django.db import transaction
 
 from cardpicker.constants import DEFAULT_LANGUAGE, MAX_SIZE_MB
-from cardpicker.documents import CardSearch
 from cardpicker.models import Card, CardTypes, Source
 from cardpicker.search.sanitisation import to_searchable
 from cardpicker.sources.api import Folder, Image
@@ -173,17 +172,17 @@ def bulk_sync_objects(source: Source, cards: list[Card]) -> None:
             | (incoming[identifier].canonical_card_id != existing[identifier].canonical_card_id)
             # or if the canonical artist this card is associated with has changed.
             | (incoming[identifier].canonical_artist_id != existing[identifier].canonical_artist_id)
+            # or if there was a change to searchq formulation that requires invalidation. this is probably really expensive.
+            | (incoming[identifier].searchq != existing[identifier].searchq)
         ):
             # record an update for this card
             incoming[identifier].pk = existing[identifier].pk  # this must be explicitly set for bulk_update.
             updated.append(incoming[identifier])
     deleted_ids = existing_ids - incoming_ids
-    deleted = [existing[identifier] for identifier in deleted_ids]
 
     with transaction.atomic():
         if created:
             Card.objects.bulk_create(created)
-            CardSearch().update(list(created), action="index")
         if updated:
             Card.objects.bulk_update(
                 updated,
@@ -208,12 +207,8 @@ def bulk_sync_objects(source: Source, cards: list[Card]) -> None:
                 ],
                 batch_size=1000,
             )
-            # as per this thread https://github.com/django-es/django-elasticsearch-dsl/issues/224#issuecomment-551955511
-            # action type "index" is used for indexing new objects as well as updating existing objects
-            CardSearch().update(list(updated), action="index")
         if deleted_ids:
             Card.objects.filter(identifier__in=deleted_ids).delete()
-            CardSearch().update(list(deleted), action="delete")
     print(
         f" and done! That took {TEXT_BOLD}{(time.time() - t0):.2f}{TEXT_END} seconds.\n"
         f"Created {TEXT_BOLD}{len(created)}{TEXT_END}, "

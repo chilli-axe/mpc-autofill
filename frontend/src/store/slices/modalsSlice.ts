@@ -4,6 +4,7 @@ import {
   CardDetailedViewModalState,
   ChangeQueryModalState,
   createAppSlice,
+  DownloadImagesModalState,
   ModalsState,
   NoPropModals,
 } from "@/common/types";
@@ -34,6 +35,13 @@ export const modalsSlice = createAppSlice({
       state.shownModal = "changeQuery";
       state.props = { changeQuery: action.payload };
     },
+    showDownloadImagesModal: (
+      state,
+      action: PayloadAction<DownloadImagesModalState>
+    ) => {
+      state.shownModal = "downloadImages";
+      state.props = { downloadImages: action.payload };
+    },
     hideModal: (state) => {
       // we deliberately keep the current modal data on state here in order for the modal to continue being rendered,
       // as this means the modal fades out properly.
@@ -47,6 +55,7 @@ export const {
   showModal,
   showCardDetailedViewModal,
   showChangeQueryModal,
+  showDownloadImagesModal,
   hideModal,
 } = modalsSlice.actions;
 

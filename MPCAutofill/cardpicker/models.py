@@ -1,20 +1,23 @@
 import itertools
 import uuid
 from collections import defaultdict
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Optional, Self
 
 from django.contrib.auth.models import User
 from django.contrib.postgres.fields import ArrayField
+from django.contrib.postgres.indexes import GinIndex
+from django.contrib.postgres.search import SearchVector
 from django.db import connection, models, transaction
+from django.db.models.functions import Collate
 from django.utils import dateformat, timezone
 from django.utils.translation import gettext_lazy
 
-from cardpicker.constants import DATE_FORMAT
+from cardpicker.constants import DATE_FORMAT, MAX_SIZE_MB, NSFW
 from cardpicker.schema_types import CanonicalArtistClass as SerialisedCanonicalArtist
 from cardpicker.schema_types import CanonicalCardClass as SerialisedCanonicalCard
 from cardpicker.schema_types import Card as SerialisedCard
-from cardpicker.schema_types import CardType, ChildElement, Game
+from cardpicker.schema_types import CardType, ChildElement, DownloadCounts, Game
 from cardpicker.schema_types import Source as SerialisedSource
 from cardpicker.schema_types import SourceContribution, SourceType
 from cardpicker.schema_types import Tag as SerialisedTag
@@ -248,14 +251,41 @@ def summarise_contributions() -> tuple[list[SourceContribution], dict[str, int],
     return sources, card_count_by_type, total_database_size
 
 
+class FoldCardName(models.Func):
+    function = "fold_card_name"
+    output_field = models.TextField()
+
+
+DEFAULT_BROWSE_FILTERS = models.Q(dpi__range=(0, 1500), size__lte=MAX_SIZE_MB * 1_000_000) & ~models.Q(
+    tags__overlap=[NSFW]
+)
+
+
 class CardQuerySet(models.QuerySet["Card"]):
     def for_serialisation(self) -> Self:
-        return self.select_related(
+        return self.with_download_counts().select_related(
             "source",
             "canonical_card__expansion",
             "canonical_card__artist",
             "inferred_canonical_card__expansion",
             "canonical_artist",
+        )
+
+    def with_download_counts(self) -> Self:
+        today = date.today()
+        return self.annotate(
+            total_downloads=models.Sum("download_counts__count", default=0),
+            downloads_today=models.Sum(
+                "download_counts__count", filter=models.Q(download_counts__date=today), default=0
+            ),
+            downloads_this_week=models.Sum(
+                "download_counts__count",
+                filter=models.Q(download_counts__date__gte=today - timedelta(days=7)),
+                default=0,
+            ),
+            downloads_this_month=models.Sum(
+                "download_counts__count", filter=models.Q(download_counts__date__gte=today.replace(day=1)), default=0
+            ),
         )
 
 
@@ -320,6 +350,12 @@ class Card(models.Model):
             mediumThumbnailUrl=self.get_medium_thumbnail_url() or "",
             tags=sorted(self.tags),
             language=self.language,
+            downloads=DownloadCounts(
+                today=self.get_downloads_today(),
+                thisWeek=self.get_downloads_this_week(),
+                thisMonth=self.get_downloads_this_month(),
+                total=self.get_total_downloads(),
+            ),
             canonicalCard=(
                 self.canonical_card.serialise()
                 if self.canonical_card
@@ -335,8 +371,19 @@ class Card(models.Model):
     def to_dict(self) -> dict[str, Any]:
         return self.serialise().model_dump()
 
-    def get_source_pk(self) -> int:
-        return self.source.pk
+    # These read from ORM-annotated values (Coalesce Sum over download_counts). Using getattr avoids
+    # an extra query per card when the queryset wasn't annotated — unannotated callers get 0 instead.
+    def get_total_downloads(self) -> int:
+        return getattr(self, "total_downloads", None) or 0
+
+    def get_downloads_today(self) -> int:
+        return getattr(self, "downloads_today", None) or 0
+
+    def get_downloads_this_week(self) -> int:
+        return getattr(self, "downloads_this_week", None) or 0
+
+    def get_downloads_this_month(self) -> int:
+        return getattr(self, "downloads_this_month", None) or 0
 
     def get_source_name(self) -> str:
         return self.source.name
@@ -360,14 +407,26 @@ class Card(models.Model):
             self.identifier
         )
 
-    def get_expansion_code(self) -> str | None:
-        return self.canonical_card.expansion.code.upper() if self.canonical_card else None
-
-    def get_collector_number(self) -> str | None:
-        return self.canonical_card.collector_number if self.canonical_card else None
-
     class Meta:
         ordering = ["-priority"]
+        indexes = [
+            models.Index(FoldCardName("searchq"), name="card_name_exact"),
+            GinIndex(SearchVector(FoldCardName("searchq"), config="simple"), name="card_name_words"),
+            models.Index(
+                fields=["source", "card_type"],
+                condition=DEFAULT_BROWSE_FILTERS,
+                name="card_browse",
+            ),
+            models.Index(
+                fields=["date_created"],
+                include=["source", "card_type", "searchq", "id"],
+                condition=DEFAULT_BROWSE_FILTERS,
+                name="card_browse_created",
+            ),
+            models.Index(fields=["date_created"], name="card_created"),
+            models.Index(fields=["date_modified"], name="card_modified"),
+            models.Index(Collate("searchq", "C"), "id", name="card_name_sort"),
+        ]
 
 
 class Tag(models.Model):
@@ -517,6 +576,23 @@ class ProjectMember(models.Model):
         }
 
 
+class DownloadCount(models.Model):
+    date = models.DateField()
+    card = models.ForeignKey("Card", on_delete=models.CASCADE, related_name="download_counts")
+    count = models.IntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["date", "card"], name="unique_downloadcount_date_card")]
+
+    @classmethod
+    def record(cls, identifiers: list[str]) -> None:
+        today = date.today()
+        card_ids = list(Card.objects.filter(identifier__in=identifiers).values_list("id", flat=True))
+        with transaction.atomic():
+            cls.objects.bulk_create([cls(date=today, card_id=card_id) for card_id in card_ids], ignore_conflicts=True)
+            cls.objects.filter(date=today, card_id__in=card_ids).update(count=models.F("count") + 1)
+
+
 __all__ = [
     "Faces",
     "CardTypes",
@@ -533,4 +609,5 @@ __all__ = [
     "get_default_cardback",
     "Project",
     "ProjectMember",
+    "DownloadCount",
 ]

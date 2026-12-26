@@ -4,7 +4,6 @@ from typing import Any, Optional
 from django.core.management.base import BaseCommand
 
 from cardpicker.models import Source
-from cardpicker.search.search_functions import ping_elasticsearch
 from cardpicker.sources.update_database import update_database
 from cardpicker.utils import log_hours_minutes_seconds_elapsed
 
@@ -16,8 +15,6 @@ class Command(BaseCommand):
         parser.add_argument("-d", "--drive", type=str, help="Only update a specific drive")
 
     def handle(self, *args: Any, **kwargs: str) -> None:
-        if not ping_elasticsearch():
-            raise Exception("Elasticsearch is offline!")
         # user can specify which drive should be searched - if no drive is specified, search all drives
         drive: Optional[str] = kwargs.get("drive", None)
         t0 = time.time()

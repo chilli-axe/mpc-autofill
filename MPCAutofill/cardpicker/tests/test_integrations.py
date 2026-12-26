@@ -60,19 +60,18 @@ class TestMTGIntegration:
 
     class Decks(Enum):
         # all of these decks have 4x brainstorm, 3x past in flames, and 1x delver of secrets // insectile aberration
-        # AETHERHUB = "https://aetherhub.com/Deck/test-796905"
-        # AETHERHUB_WITH_WWW = "https://www.aetherhub.com/Deck/test-796905"
+        AETHERHUB = "https://aetherhub.com/Deck/test-796905"
+        AETHERHUB_WITH_WWW = "https://www.aetherhub.com/Deck/test-796905"
         ARCHIDEKT = "https://archidekt.com/decks/3380653"
         ARCHIDEKT_WITH_WWW = "https://www.archidekt.com/decks/3380653"
         ARCHIDEKT_WITH_HASH = "https://archidekt.com/decks/3380653#test"
         ARCHIDEKT_WITH_SLASH = "https://archidekt.com/decks/3380653/test"
         CUBECOBRA = "https://cubecobra.com/cube/overview/2fj4"
         CUBECOBRA_WITH_WWW = "https://www.cubecobra.com/cube/overview/2fj4"
-        # DECKSTATS = "https://deckstats.net/decks/216625/2754468-test"
-        # DECKSTATS_WITH_WWW = "https://www.deckstats.net/decks/216625/2754468-test"
-        MAGICVILLE = "https://magic-ville.com/fr/decks/showdeck?ref=948045"
-        MAGICVILLE_WITH_WWW = "https://www.magic-ville.com/fr/decks/showdeck?ref=948045"
-        MANASTACK = "https://manastack.com/deck/test-426"
+        DECKSTATS = "https://deckstats.net/decks/216625/2754468-test"
+        DECKSTATS_WITH_WWW = "https://www.deckstats.net/decks/216625/2754468-test"
+        # MAGICVILLE = "https://magic-ville.com/fr/decks/showdeck?ref=948045"
+        # MAGICVILLE_WITH_WWW = "https://www.magic-ville.com/fr/decks/showdeck?ref=948045"
         MOXFIELD = "https://www.moxfield.com/decks/D42-or9pCk-uMi4XzRDziQ"
         MOXFIELD_WITHOUT_WWW = "https://moxfield.com/decks/D42-or9pCk-uMi4XzRDziQ"
         # MTGGOLDFISH = "https://www.mtggoldfish.com/deck/5149750"
@@ -110,6 +109,45 @@ class TestMTGIntegration:
         decklist = MTGIntegration.query_import_site(url)
         assert decklist
         assert Counter(decklist.splitlines()) == snapshot
+
+    def test_aetherhub_numbered_title(self):
+        with requests_mock.Mocker() as mock:
+            mock.get(
+                "https://aetherhub.com/Deck/Embedded/test-796905",
+                text=(
+                    '<a href="/Deck/test-796905">4 Colour Deck</a>' '<a href="#">1 Urza&#x27;s Saga<span></span></a>'
+                ),
+            )
+            assert MTGIntegration.query_import_site(self.Decks.AETHERHUB.value) == "1 Urza's Saga"
+
+    def test_deckstats_sections_and_sideboard(self):
+        with requests_mock.Mocker() as mock:
+            mock.get(
+                "https://deckstats.net/api.php",
+                json={
+                    "sections": [
+                        {"cards": [{"amount": 4, "name": "Brainstorm"}]},
+                        {"cards": [{"amount": 3, "name": "Past in Flames"}]},
+                    ],
+                    "sideboard": [{"amount": 1, "name": "Delver of Secrets"}],
+                },
+            )
+            decklist = MTGIntegration.query_import_site(self.Decks.DECKSTATS.value)
+            assert decklist == "4 Brainstorm\n3 Past in Flames\n1 Delver of Secrets"
+
+    def test_manastack(self):
+        with requests_mock.Mocker() as mock:
+            mock.get(
+                "https://manastack.com/api/deck/list?slug=test-426",
+                json={
+                    "list": {
+                        "commander": [{"count": 1, "card": {"name": "Aminatou, Veil Piercer"}}],
+                        "cards": [{"count": 4, "card": {"name": "Brainstorm"}}],
+                    }
+                },
+            )
+            decklist = MTGIntegration.query_import_site("https://manastack.com/deck/test-426/")
+            assert decklist == "1 Aminatou, Veil Piercer\n4 Brainstorm"
 
     @pytest.mark.parametrize(
         "moxfield_secret, is_moxfield_enabled",

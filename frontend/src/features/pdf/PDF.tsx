@@ -8,6 +8,10 @@ import {
   CornerRadiusMM,
 } from "@/common/constants";
 import { CardDocument, SlotProjectMembers } from "@/common/types";
+import {
+  BackCalibration,
+  getPageTransform,
+} from "@/features/pdf/backCalibration";
 import { getPDFImageURL, PDFImageQuality } from "@/features/pdf/pdfImage";
 import {
   ScmPaperSize,
@@ -222,7 +226,7 @@ const styles = StyleSheet.create({
   },
 });
 
-export interface PDFProps {
+export interface PDFProps extends BackCalibration {
   cardSelectionMode: keyof typeof CardSelectionMode;
   cutLinePlacement: keyof typeof CutLinePlacement;
   cutLineShape: keyof typeof CutLineShape;
@@ -258,9 +262,6 @@ export interface PDFProps {
   scmVariant: ScmVariant;
   scmRegistration: ScmRegistration;
   scmDuplex: boolean;
-  scmOffsetXMM: number;
-  scmOffsetYMM: number;
-  scmOffsetAngleDeg: number;
 }
 
 interface PDFCardThumbnailProps {
@@ -920,9 +921,9 @@ export const PDF = (props: PDFProps) => {
         scmVariant={props.scmVariant}
         scmRegistration={props.scmRegistration}
         scmDuplex={props.scmDuplex}
-        scmOffsetXMM={props.scmOffsetXMM}
-        scmOffsetYMM={props.scmOffsetYMM}
-        scmOffsetAngleDeg={props.scmOffsetAngleDeg}
+        backOffsetXMM={props.backOffsetXMM}
+        backOffsetYMM={props.backOffsetYMM}
+        backOffsetAngleDeg={props.backOffsetAngleDeg}
         cardDocumentsByIdentifier={props.cardDocumentsByIdentifier}
         projectMembers={props.projectMembers}
         projectCardback={props.projectCardback}
@@ -972,6 +973,7 @@ export const PDF = (props: PDFProps) => {
             key={i}
             size={{ width: size.width + "mm", height: size.height + "mm" }}
             style={{
+              transform: getPageTransform(props, i % 2 === 1),
               paddingTop: props.pageMarginTopMM + "mm",
               paddingBottom: props.pageMarginBottomMM + "mm",
               paddingLeft: props.pageMarginLeftMM + "mm",

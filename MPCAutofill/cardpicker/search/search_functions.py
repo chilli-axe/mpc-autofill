@@ -1,71 +1,17 @@
 import datetime as dt
-import threading
-from typing import Any, Callable, TypeVar, cast
 
 import pycountry
-from elasticsearch import Elasticsearch
-from elasticsearch.exceptions import ConnectionError as ElasticConnectionError
-from elasticsearch_dsl.query import Bool, Match, Range, Terms
 
-from django.conf import settings
+from django.contrib.postgres.search import SearchQuery, SearchVector
 from django.core.paginator import Paginator
-from django.db.models import Q, QuerySet
+from django.db.models import Q, QuerySet, Value
+from django.db.models.functions import Lower
 from django.utils import timezone
 
 from cardpicker.constants import NEW_CARDS_DAYS, NEW_CARDS_PAGE_SIZE
-from cardpicker.documents import CardSearch
-from cardpicker.models import Card, CardTypes, Source
+from cardpicker.models import Card, CardQuerySet, CardTypes, FoldCardName, Source
 from cardpicker.schema_types import CardType, SearchSettings
 from cardpicker.search.sanitisation import to_searchable
-
-thread_local = threading.local()  # Should only be called once per thread
-
-# https://mypy.readthedocs.io/en/stable/generics.html#declaring-decorators
-F = TypeVar("F", bound=Callable[..., Any])
-
-
-class SearchExceptions:
-    class ElasticsearchOfflineException(Exception):
-        def __init__(self) -> None:
-            self.message = "The search engine is offline."
-            super().__init__(self.message)
-
-    class IndexNotFoundException(Exception):
-        def __init__(self, index: str) -> None:
-            self.message = (
-                f"The search index {index} does not exist. Usually, this happens because the database "
-                f"is in the middle of updating - check back in a few minutes!"
-            )
-            super().__init__(self.message)
-
-    class ConnectionTimedOutException(Exception):
-        def __init__(self) -> None:
-            self.message = "Unable to connect to the search engine (timed out)."
-            super().__init__(self.message)
-
-
-def get_elasticsearch_connection() -> Elasticsearch:
-    if (es := getattr(thread_local, "elasticsearch", None)) is None:
-        es = Elasticsearch([settings.ELASTICSEARCH_HOST], port=settings.ELASTICSEARCH_PORT)
-    return es
-
-
-def ping_elasticsearch() -> bool:
-    return get_elasticsearch_connection().ping()
-
-
-def elastic_connection(func: F) -> F:
-    """
-    Small function wrapper which makes elasticsearch's connection error more readable.
-    """
-
-    def wrapper(*args: Any, **kwargs: dict[str, Any]) -> F:
-        try:
-            return func(*args, **kwargs)
-        except ElasticConnectionError:
-            raise SearchExceptions.ConnectionTimedOutException
-
-    return cast(F, wrapper)
 
 
 def get_source_order(search_settings: SearchSettings) -> dict[int, int]:
@@ -94,67 +40,37 @@ def get_search(
     card_types: list[CardType],
     expansion_code: str | None = None,
     collector_number: str | None = None,
-) -> CardSearch:
-    """
-    This is the core search function for MPC Autofill - queries Elasticsearch for `self` given `search_settings`
-    and returns the list of corresponding `Card` identifiers.
-    Expects that the search index exists. Since this function is called many times, it makes sense to check this
-    once at the call site rather than in the body of this function.
-    """
-
-    # set up search - match the query and use the AND operator
-    s = (
-        CardSearch.search()
-        .filter(
-            Bool(
-                should=Terms(source_pk=get_enabled_source_pks(search_settings=search_settings)),
-                minimum_should_match=1,
-            )
-        )
-        .filter(
-            Range(
-                dpi={
-                    "gte": search_settings.filterSettings.minimumDPI,
-                    "lte": search_settings.filterSettings.maximumDPI,
-                }
-            )
-        )
-        .filter(Range(size={"lte": get_scaled_maximum_size(search_settings=search_settings)}))
-        .source(fields=["identifier", "source_pk", "searchq"])
+) -> CardQuerySet:
+    filters = search_settings.filterSettings
+    cards = Card.objects.filter(
+        source_id__in=get_enabled_source_pks(search_settings),
+        dpi__range=(filters.minimumDPI, filters.maximumDPI),
+        size__lte=get_scaled_maximum_size(search_settings),
     )
     if query:
-        query_parsed = to_searchable(query)
+        name = FoldCardName(Value(to_searchable(query)))
         if search_settings.searchTypeSettings.fuzzySearch:
-            match = Match(searchq_fuzzy={"query": query_parsed, "operator": "AND"})
+            words = SearchVector(FoldCardName("searchq"), config="simple")
+            cards = cards.alias(words=words).filter(words=SearchQuery(name, config="simple"))
         else:
-            match = Match(searchq_precise={"query": query_parsed, "operator": "AND"})
-        s = s.query(match)
+            cards = cards.alias(folded_name=FoldCardName("searchq")).filter(folded_name=name)
     if card_types:
-        s = s.filter(
-            Bool(
-                should=Terms(card_type=[card_type.value for card_type in card_types]),
-                minimum_should_match=1,
-            )
-        )
+        cards = cards.filter(card_type__in=[card_type.value for card_type in card_types])
     if expansion_code:
-        s = s.filter("term", expansion_code=expansion_code.upper())
+        cards = cards.filter(canonical_card__expansion__code__iexact=expansion_code)
     if collector_number:
-        s = s.filter("term", collector_number=collector_number)
-    if search_settings.filterSettings.languages:
-        s = s.filter(
-            Bool(
-                should=Terms(language=get_enabled_languages(search_settings=search_settings)),
-                minimum_should_match=1,
-            )
+        cards = cards.filter(canonical_card__collector_number=collector_number)
+    if filters.languages:
+        cards = cards.alias(language_code=Lower("language")).filter(
+            language_code__in=get_enabled_languages(search_settings)
         )
-    if search_settings.filterSettings.includesTags:
-        s = s.filter(Bool(should=Terms(tags=search_settings.filterSettings.includesTags), minimum_should_match=1))
-    if search_settings.filterSettings.excludesTags:
-        s = s.filter(Bool(must_not=Terms(tags=search_settings.filterSettings.excludesTags)))
-    return s
+    if filters.includesTags:
+        cards = cards.filter(tags__overlap=filters.includesTags)
+    if filters.excludesTags:
+        cards = cards.exclude(tags__overlap=filters.excludesTags)
+    return cards
 
 
-@elastic_connection
 def retrieve_card_identifiers(
     search_settings: SearchSettings,
     query: str,
@@ -162,20 +78,10 @@ def retrieve_card_identifiers(
     expansion_code: str | None = None,
     collector_number: str | None = None,
 ) -> list[str]:
-    hits_iterable = (
-        get_search(
-            search_settings=search_settings,
-            query=query,
-            card_types=[card_type],
-            expansion_code=expansion_code,
-            collector_number=collector_number,
-        )
-        .sort({"priority": {"order": "desc"}})
-        .params(preserve_order=True)
-        .scan()
-    )
-    source_order = get_source_order(search_settings=search_settings)
-    return [result.identifier for result in sorted(hits_iterable, key=lambda result: source_order[result.source_pk])]
+    cards = get_search(search_settings, query, [card_type], expansion_code, collector_number)
+    hits = cards.order_by("-priority", "pk").values_list("source_id", "identifier")
+    source_order = get_source_order(search_settings)
+    return [identifier for _, identifier in sorted(hits, key=lambda hit: source_order[hit[0]])]
 
 
 def retrieve_cardback_identifiers(search_settings: SearchSettings) -> list[str]:
@@ -234,10 +140,6 @@ def get_new_cards_paginator(source: Source) -> Paginator[QuerySet[Card]]:
 
 
 __all__ = [
-    "SearchExceptions",
-    "get_elasticsearch_connection",
-    "ping_elasticsearch",
-    "elastic_connection",
     "get_search",
     "retrieve_card_identifiers",
     "retrieve_cardback_identifiers",
