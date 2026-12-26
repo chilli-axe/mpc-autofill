@@ -880,6 +880,36 @@ class TestCardQueryCounts:
         assert response.status_code == 200
         assert {row["identifier"] for row in response.json()["cards"]} == {card.identifier for card in cards}
 
+    @pytest.mark.usefixtures("django_settings", "island", "island_classical", "mountain")
+    @pytest.mark.parametrize(
+        "query, start, expected_count, expected_cards",
+        [
+            ("island", 0, 2, [Cards.ISLAND_CLASSICAL.value.identifier]),
+            ("island", 1, 2, [Cards.ISLAND.value.identifier]),
+            ("island", 2, 2, []),
+            ("zzzzzz", 0, 0, []),
+        ],
+    )
+    def test_fuzzy_pagination(self, client, django_assert_num_queries, query, start, expected_count, expected_cards):
+        settings = deepcopy(BASE_SEARCH_SETTINGS)
+        settings["searchTypeSettings"]["fuzzySearch"] = True
+        with django_assert_num_queries(3 if expected_cards else 1):
+            response = client.post(
+                reverse(views.post_explore_search),
+                {
+                    "searchSettings": settings,
+                    "query": query,
+                    "cardTypes": ["CARD"],
+                    "sortBy": "dateModifiedDescending",
+                    "pageSize": 1,
+                    "pageStart": start,
+                },
+                content_type="application/json",
+            )
+        assert response.status_code == 200
+        assert response.json()["count"] == expected_count
+        assert [card["identifier"] for card in response.json()["cards"]] == expected_cards
+
     def test_explore_count_after_bulk_writes(self, client, cards):
         def count(card_type):
             response = client.post(

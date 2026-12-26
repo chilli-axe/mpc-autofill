@@ -222,8 +222,16 @@ def post_explore_search(request: HttpRequest) -> HttpResponse:
     )
     count = matches.count()
     start = explore_search_request.pageStart
-    page = matches.for_serialisation().order_by(*sort)[start : start + explore_search_request.pageSize]
-    cards = [card.serialise() for card in page]
+    page = matches.order_by(*sort)[start : start + explore_search_request.pageSize]
+    if start >= count:
+        cards = []
+    elif explore_search_request.query:
+        # Joining before pagination can make PostgreSQL scan the date index instead of the search index.
+        page_ids = list(page.values_list("pk", flat=True))
+        by_id = Card.objects.for_serialisation().in_bulk(page_ids)
+        cards = [by_id[pk].serialise() for pk in page_ids if pk in by_id]
+    else:
+        cards = [card.serialise() for card in page.for_serialisation()]
     return JsonResponse(ExploreSearchResponse(cards=cards, count=count).model_dump())
 
 
