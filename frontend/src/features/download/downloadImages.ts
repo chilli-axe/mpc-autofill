@@ -1,7 +1,18 @@
 import { getWorkerImageURL } from "@/common/image";
-import { CardDocument } from "@/common/types";
+import { SourceType } from "@/common/schema_types";
+import { CardDocument, Slots, useAppDispatch } from "@/common/types";
 import { useClientSearchContext } from "@/features/clientSearch/clientSearchContext";
 import { downloadFile, useDoFileDownload } from "@/features/download/download";
+import { showDownloadImagesModal } from "@/store/slices/modalsSlice";
+import { bulkSetMemberSelection } from "@/store/slices/projectSlice";
+import { setNotification } from "@/store/slices/toastsSlice";
+
+export const getFullImageURL = (
+  cardDocument: CardDocument
+): string | undefined => getWorkerImageURL(cardDocument, "full", 1500);
+
+export const getImageFileName = (cardDocument: CardDocument): string =>
+  `${cardDocument.name} (${cardDocument.identifier}).${cardDocument.extension}`;
 
 export function useDoImageDownload(): (
   cardDocument: CardDocument
@@ -11,7 +22,7 @@ export function useDoImageDownload(): (
 
   async function doImageDownload(cardDocument: CardDocument): Promise<boolean> {
     try {
-      const imageURL = getWorkerImageURL(cardDocument, "full", 1500);
+      const imageURL = getFullImageURL(cardDocument);
       if (!imageURL) {
         return Promise.reject(
           `Failed to formulate download URL for ${cardDocument.name} (${cardDocument.identifier})`
@@ -21,7 +32,7 @@ export function useDoImageDownload(): (
         await downloadFile(
           undefined,
           new URL(imageURL),
-          `${cardDocument.name} (${cardDocument.identifier}).${cardDocument.extension}`,
+          getImageFileName(cardDocument),
           clientSearchService
         );
       } catch (err) {
@@ -41,4 +52,67 @@ export function useDoImageDownload(): (
     doFileDownload("image", cardDocument.name, () =>
       doImageDownload(cardDocument)
     );
+}
+
+export function useQueueImageDownloads(): (
+  cardDocuments: Array<CardDocument>
+) => void {
+  const dispatch = useAppDispatch();
+  const queueImageDownload = useDoImageDownload();
+
+  return (cardDocuments) => {
+    cardDocuments.map(queueImageDownload);
+    const n = cardDocuments.length;
+    dispatch(
+      setNotification([
+        Math.random().toString(),
+        {
+          name: "Enqueued Downloads",
+          message: `Enqueued ${n} image download${n != 1 ? "s" : ""}!`,
+          level: "info",
+        },
+      ])
+    );
+  };
+}
+
+export function useDeselectSlots(): (slots: Slots) => void {
+  const dispatch = useAppDispatch();
+
+  return (slots) => {
+    if (slots.length > 0) {
+      dispatch(bulkSetMemberSelection({ selectedStatus: false, slots }));
+    }
+  };
+}
+
+/**
+ * Only images from Google Drive can be downloaded, so any others are ignored.
+ * If there are multiple images, this asks the user whether to download them individually or as a zip.
+ * Any `slots` specified are deselected once the download starts.
+ */
+export function useDownloadImages(): (
+  cardDocuments: Array<CardDocument>,
+  slots?: Slots
+) => void {
+  const dispatch = useAppDispatch();
+  const queueImageDownloads = useQueueImageDownloads();
+  const deselectSlots = useDeselectSlots();
+
+  return (cardDocuments, slots = []) => {
+    const downloadableCardDocuments = cardDocuments.filter(
+      (cardDocument) => cardDocument?.sourceType === SourceType.GoogleDrive
+    );
+    if (downloadableCardDocuments.length > 1) {
+      dispatch(
+        showDownloadImagesModal({
+          cardDocuments: downloadableCardDocuments,
+          slots,
+        })
+      );
+    } else {
+      queueImageDownloads(downloadableCardDocuments);
+      deselectSlots(slots);
+    }
+  };
 }

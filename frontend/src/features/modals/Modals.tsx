@@ -3,6 +3,7 @@ import React from "react";
 import { useAppDispatch, useAppSelector } from "@/common/types";
 import { MemoizedCardDetailedView } from "@/features/cardDetailedView/CardDetailedViewModal";
 import { ChangeQueryModal } from "@/features/changeQuery/ChangeQueryModal";
+import { DownloadImagesModal } from "@/features/download/DownloadImagesModal";
 import { InvalidIdentifiersModal } from "@/features/invalidIdentifiers/InvalidIdentifiersModal";
 import { PDFGeneratorModal } from "@/features/pdf/PDFGeneratorModal";
 import { SupportBackendModal } from "@/features/support/SupportBackendModal";
@@ -46,6 +47,14 @@ export function Modals() {
               slots={modalProps.changeQuery.slots}
               query={modalProps.changeQuery.query}
               show={shownModal === "changeQuery"}
+              handleClose={handleClose}
+            />
+          )}
+          {"downloadImages" in modalProps && (
+            <DownloadImagesModal
+              cardDocuments={modalProps.downloadImages.cardDocuments}
+              slots={modalProps.downloadImages.slots}
+              show={shownModal === "downloadImages"}
               handleClose={handleClose}
             />
           )}

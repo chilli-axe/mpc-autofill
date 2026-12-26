@@ -20,6 +20,7 @@ import {
   DownloadContext,
   DownloadContextProvider,
 } from "@/features/download/download";
+import { removeStoredZips } from "@/features/download/zipTargets";
 import { Modals } from "@/features/modals/Modals";
 import { pdfRenderService } from "@/features/pdf/pdfRenderService";
 import { Toasts } from "@/features/toasts/Toasts";
@@ -73,7 +74,7 @@ export function LayoutWithoutReduxProvider({ children }: PropsWithChildren) {
   const dispatch = useAppDispatch();
 
   /**
-   * Initialise local files service webworker andoad favourites on app init.
+   * Initialise local files service webworker, load favourites, and clean up old zips on app init.
    */
   useEffect(() => {
     const favorites = getLocalStorageFavorites();
@@ -82,6 +83,7 @@ export function LayoutWithoutReduxProvider({ children }: PropsWithChildren) {
     }
     clientSearchService.initialiseWorker();
     pdfRenderService.initialiseWorker();
+    removeStoredZips();
   }, []);
 
   return (
