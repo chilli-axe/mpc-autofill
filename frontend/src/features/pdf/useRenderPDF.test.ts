@@ -48,9 +48,9 @@ const pdfProps: Omit<PDFProps, "fileHandles"> = {
   scmVariant: "default",
   scmRegistration: 3,
   scmDuplex: true,
-  scmOffsetXMM: 0,
-  scmOffsetYMM: 0,
-  scmOffsetAngleDeg: 0,
+  backOffsetXMM: 0,
+  backOffsetYMM: 0,
+  backOffsetAngleDeg: 0,
 };
 
 beforeEach(() => {

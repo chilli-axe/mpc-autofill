@@ -39,9 +39,9 @@ export const useRenderPDF = (
     scmVariant,
     scmRegistration,
     scmDuplex,
-    scmOffsetXMM,
-    scmOffsetYMM,
-    scmOffsetAngleDeg,
+    backOffsetXMM,
+    backOffsetYMM,
+    backOffsetAngleDeg,
   }: Omit<PDFProps, "fileHandles">,
   isVisible: boolean
 ) => {
@@ -89,9 +89,9 @@ export const useRenderPDF = (
       scmVariant,
       scmRegistration,
       scmDuplex,
-      scmOffsetXMM,
-      scmOffsetYMM,
-      scmOffsetAngleDeg,
+      backOffsetXMM,
+      backOffsetYMM,
+      backOffsetAngleDeg,
       fileHandles,
     });
   }, [
@@ -125,9 +125,9 @@ export const useRenderPDF = (
     scmVariant,
     scmRegistration,
     scmDuplex,
-    scmOffsetXMM,
-    scmOffsetYMM,
-    scmOffsetAngleDeg,
+    backOffsetXMM,
+    backOffsetYMM,
+    backOffsetAngleDeg,
     isVisible,
   ]);
 

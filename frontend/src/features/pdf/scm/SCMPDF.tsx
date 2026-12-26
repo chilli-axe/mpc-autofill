@@ -3,6 +3,10 @@ import React from "react";
 
 import { BleedEdgeMM } from "@/common/constants";
 import { CardDocument } from "@/common/types";
+import {
+  BackCalibration,
+  getBackTransform,
+} from "@/features/pdf/backCalibration";
 import { getPDFImageURL, PDFImageQuality } from "@/features/pdf/pdfImage";
 import {
   CARD_DISTANCE_MM,
@@ -15,24 +19,15 @@ import {
   ScmVariant,
 } from "@/features/pdf/scm/scmLayout";
 
-// Offsets are entered in millimetres; react-pdf transforms are in points.
-// (SCM's offset_pdf uses px @ 300 PPI — see scmOffsetPxToMM in scmLayout.ts to
-// convert SCM calibration values to mm.)
-const MM_TO_PT = 72 / 25.4;
-
 /** SCM places cards with ~0.625mm bleed between neighbours (half of the 1.25mm
  * card distance). We show at most that much of the MPC source bleed. */
 const SCM_BLEED_MM = Math.min(BleedEdgeMM, CARD_DISTANCE_MM / 2);
 
-export interface SCMPDFProps {
+export interface SCMPDFProps extends BackCalibration {
   scmPaperSize: ScmPaperSize;
   scmVariant: ScmVariant;
   scmRegistration: ScmRegistration;
   scmDuplex: boolean;
-  /** Back-page calibration offsets in millimetres. */
-  scmOffsetXMM: number;
-  scmOffsetYMM: number;
-  scmOffsetAngleDeg: number;
   cardDocumentsByIdentifier: { [identifier: string]: CardDocument };
   projectMembers: Array<{
     front: { selectedImage?: string } | null;
@@ -252,21 +247,7 @@ export const SCMPDF = (props: SCMPDFProps) => {
     fileHandles: props.fileHandles,
   };
 
-  const offsetActive =
-    props.scmOffsetXMM !== 0 ||
-    props.scmOffsetYMM !== 0 ||
-    props.scmOffsetAngleDeg !== 0;
-
-  // Offset (back pages only): mirror SCM offset_images — shift the back-page
-  // raster by (-x, +y) then rotate by the angle about the page centre. In
-  // react-pdf transform space, translate is applied before rotate (CSS
-  // right-to-left), matching SCM's "offset then rotate". Signs match SCM's
-  // ImageChops.offset(-x, +y): translateX(-x) = left, translateY(+y) = down.
-  const backTransform = offsetActive
-    ? `rotate(${props.scmOffsetAngleDeg}deg) translateX(${
-        -props.scmOffsetXMM * MM_TO_PT
-      }) translateY(${props.scmOffsetYMM * MM_TO_PT})`
-    : undefined;
+  const backTransform = getBackTransform(props);
 
   const renderPage = (
     cardsForPage: CardPair[],
