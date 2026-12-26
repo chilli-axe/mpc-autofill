@@ -13,7 +13,7 @@ from django.db.models.functions import Collate
 from django.utils import dateformat, timezone
 from django.utils.translation import gettext_lazy
 
-from cardpicker.constants import DATE_FORMAT
+from cardpicker.constants import DATE_FORMAT, MAX_SIZE_MB, NSFW
 from cardpicker.schema_types import CanonicalArtistClass as SerialisedCanonicalArtist
 from cardpicker.schema_types import CanonicalCardClass as SerialisedCanonicalCard
 from cardpicker.schema_types import Card as SerialisedCard
@@ -256,6 +256,11 @@ class FoldCardName(models.Func):
     output_field = models.TextField()
 
 
+DEFAULT_BROWSE_FILTERS = models.Q(dpi__range=(0, 1500), size__lte=MAX_SIZE_MB * 1_000_000) & ~models.Q(
+    tags__overlap=[NSFW]
+)
+
+
 class CardQuerySet(models.QuerySet["Card"]):
     def for_serialisation(self) -> Self:
         return self.with_download_counts().select_related(
@@ -407,6 +412,17 @@ class Card(models.Model):
         indexes = [
             models.Index(FoldCardName("searchq"), name="card_name_exact"),
             GinIndex(SearchVector(FoldCardName("searchq"), config="simple"), name="card_name_words"),
+            models.Index(
+                fields=["source", "card_type"],
+                condition=DEFAULT_BROWSE_FILTERS,
+                name="card_browse",
+            ),
+            models.Index(
+                fields=["date_created"],
+                include=["source", "card_type", "searchq", "id"],
+                condition=DEFAULT_BROWSE_FILTERS,
+                name="card_browse_created",
+            ),
             models.Index(fields=["date_created"], name="card_created"),
             models.Index(fields=["date_modified"], name="card_modified"),
             models.Index(Collate("searchq", "C"), "id", name="card_name_sort"),

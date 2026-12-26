@@ -8,8 +8,10 @@ import pycountry
 from pydantic import ValidationError
 
 from django.conf import settings
+from django.contrib.postgres.aggregates import ArrayAgg
+from django.contrib.postgres.fields import array
 from django.db import DatabaseError
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.db.models.functions import Collate
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
@@ -220,18 +222,23 @@ def post_explore_search(request: HttpRequest) -> HttpResponse:
         query=explore_search_request.query,
         card_types=explore_search_request.cardTypes,
     )
-    count = matches.count()
     start = explore_search_request.pageStart
-    page = matches.order_by(*sort)[start : start + explore_search_request.pageSize]
-    if start >= count:
-        cards = []
-    elif explore_search_request.query:
-        # Joining before pagination can make PostgreSQL scan the date index instead of the search index.
-        page_ids = list(page.values_list("pk", flat=True))
-        by_id = Card.objects.for_serialisation().in_bulk(page_ids)
-        cards = [by_id[pk].serialise() for pk in page_ids if pk in by_id]
+    end = start + explore_search_request.pageSize
+    # PostgreSQL array subscripts are signed 32-bit integers.
+    if explore_search_request.query and end < 2**31:
+        # An ordered LIMIT can scan the entire date index when matches cluster at the other end.
+        result = matches.aggregate(
+            count=Count("*"),
+            page=array.SliceTransform(start + 1, end, ArrayAgg("pk", ordering=sort)),  # type: ignore[attr-defined]
+        )
+        count = result["count"]
+        page_ids = result["page"] or []
     else:
-        cards = [card.serialise() for card in page.for_serialisation()]
+        count = matches.count()
+        page_ids = list(matches.order_by(*sort).values_list("pk", flat=True)[start:end]) if start < count else []
+
+    by_id = Card.objects.for_serialisation().in_bulk(page_ids)
+    cards = [by_id[pk].serialise() for pk in page_ids if pk in by_id]
     return JsonResponse(ExploreSearchResponse(cards=cards, count=count).model_dump())
 
 

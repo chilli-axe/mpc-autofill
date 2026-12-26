@@ -864,7 +864,7 @@ class TestCardQueryCounts:
         assert set(response.json()["results"]) == set(identifiers)
 
     def test_explore_search(self, client, cards, django_assert_num_queries):
-        with django_assert_num_queries(2):
+        with django_assert_num_queries(3):
             response = client.post(
                 reverse(views.post_explore_search),
                 {
@@ -887,13 +887,17 @@ class TestCardQueryCounts:
             ("island", 0, 2, [Cards.ISLAND_CLASSICAL.value.identifier]),
             ("island", 1, 2, [Cards.ISLAND.value.identifier]),
             ("island", 2, 2, []),
+            ("island", 2**31, 2, []),
             ("zzzzzz", 0, 0, []),
         ],
     )
-    def test_fuzzy_pagination(self, client, django_assert_num_queries, query, start, expected_count, expected_cards):
+    @pytest.mark.parametrize("fuzzy", [False, True])
+    def test_search_pagination(
+        self, client, django_assert_num_queries, query, start, expected_count, expected_cards, fuzzy
+    ):
         settings = deepcopy(BASE_SEARCH_SETTINGS)
-        settings["searchTypeSettings"]["fuzzySearch"] = True
-        with django_assert_num_queries(3 if expected_cards else 1):
+        settings["searchTypeSettings"]["fuzzySearch"] = fuzzy
+        with django_assert_num_queries(2 if expected_cards else 1):
             response = client.post(
                 reverse(views.post_explore_search),
                 {
