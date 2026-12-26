@@ -3,18 +3,19 @@ import Button from "react-bootstrap/Button";
 import Modal from "react-bootstrap/Modal";
 
 import { Cardback } from "@/common/constants";
-import { CardDocument, Slots, useAppSelector } from "@/common/types";
+import { Slots, useAppSelector } from "@/common/types";
 import { RightPaddedIcon } from "@/components/icon";
 import {
   useDeselectSlots,
   useQueueImageDownloads,
 } from "@/features/download/downloadImages";
 import { useDoImagesZipDownload } from "@/features/download/downloadImagesZip";
+import { selectCardDocumentsByIdentifiers } from "@/store/slices/cardDocumentsSlice";
 import { selectIsImagesZipDownloading } from "@/store/slices/fileDownloadsSlice";
 import { Toggle } from "@/vendor/react-bootstrap-toggle";
 
 interface DownloadImagesModalProps {
-  cardDocuments: Array<CardDocument>;
+  identifiers: Array<string>;
   slots: Slots;
   show: boolean;
   handleClose: {
@@ -24,11 +25,14 @@ interface DownloadImagesModalProps {
 }
 
 export function DownloadImagesModal({
-  cardDocuments,
+  identifiers,
   slots,
   show,
   handleClose,
 }: DownloadImagesModalProps) {
+  const cardDocumentsByIdentifier = useAppSelector((state) =>
+    selectCardDocumentsByIdentifiers(state, identifiers)
+  );
   const isImagesZipDownloading = useAppSelector(selectIsImagesZipDownloading);
   const queueImageDownloads = useQueueImageDownloads();
   const doImagesZipDownload = useDoImagesZipDownload();
@@ -40,6 +44,9 @@ export function DownloadImagesModal({
       setIncludeCardback(true);
     }
   }, [show]);
+  const cardDocuments = identifiers
+    .map((identifier) => cardDocumentsByIdentifier[identifier])
+    .filter((cardDocument) => cardDocument != null);
   const nonCardbacks = cardDocuments.filter(
     ({ cardType }) => cardType !== Cardback
   );

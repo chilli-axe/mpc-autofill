@@ -52,7 +52,7 @@ export function Modals() {
           )}
           {"downloadImages" in modalProps && (
             <DownloadImagesModal
-              cardDocuments={modalProps.downloadImages.cardDocuments}
+              identifiers={modalProps.downloadImages.identifiers}
               slots={modalProps.downloadImages.slots}
               show={shownModal === "downloadImages"}
               handleClose={handleClose}

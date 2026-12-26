@@ -248,7 +248,7 @@ export interface ChangeQueryModalState {
 }
 
 export interface DownloadImagesModalState {
-  cardDocuments: Array<CardDocument>;
+  identifiers: Array<string>;
   slots: Slots;
 }
 

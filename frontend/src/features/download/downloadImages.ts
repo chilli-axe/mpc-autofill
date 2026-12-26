@@ -109,7 +109,9 @@ export function useDownloadImages(): (
     if (downloadableCardDocuments.length > 1) {
       dispatch(
         showDownloadImagesModal({
-          cardDocuments: downloadableCardDocuments,
+          identifiers: downloadableCardDocuments.map(
+            ({ identifier }) => identifier
+          ),
           slots,
         })
       );
