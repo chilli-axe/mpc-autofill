@@ -399,7 +399,7 @@ export interface TagsResponse {
 export interface Tag {
   aliases?: string[];
   children: ChildElement[];
-  isEnabledByDefault?: boolean;
+  isDisabledByDefault?: boolean;
   name: string;
   parent: null | string;
 }
@@ -407,7 +407,7 @@ export interface Tag {
 export interface ChildElement {
   aliases?: string[];
   children: ChildElement[];
-  isEnabledByDefault?: boolean;
+  isDisabledByDefault?: boolean;
   name: string;
   parent: null | string;
 }
@@ -1408,8 +1408,8 @@ const typeMap: any = {
       { json: "aliases", js: "aliases", typ: u(undefined, a("")) },
       { json: "children", js: "children", typ: a(r("ChildElement")) },
       {
-        json: "isEnabledByDefault",
-        js: "isEnabledByDefault",
+        json: "isDisabledByDefault",
+        js: "isDisabledByDefault",
         typ: u(undefined, true),
       },
       { json: "name", js: "name", typ: "" },
@@ -1422,8 +1422,8 @@ const typeMap: any = {
       { json: "aliases", js: "aliases", typ: u(undefined, a("")) },
       { json: "children", js: "children", typ: a(r("ChildElement")) },
       {
-        json: "isEnabledByDefault",
-        js: "isEnabledByDefault",
+        json: "isDisabledByDefault",
+        js: "isDisabledByDefault",
         typ: u(undefined, true),
       },
       { json: "name", js: "name", typ: "" },
