@@ -55,9 +55,10 @@ class ImportSite(ABC):
         is_response_valid: Callable[[requests.Response], bool] = default_is_response_valid,
         netloc: Optional[str] = None,
         headers: Optional[dict[str, Any]] = None,
+        data: dict[str, str] | None = None,
     ) -> requests.Response:
         url = urljoin(f"https://{netloc or cls.get_host_names()[0]}", path)
-        response = requests.request(url=url, method=method, headers=headers)
+        response = requests.request(url=url, method=method, headers=headers, data=data)
         if not is_response_valid(response):
             sentry_sdk.capture_message(response.text)
             raise cls.InvalidURLException(url)

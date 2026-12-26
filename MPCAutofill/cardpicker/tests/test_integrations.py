@@ -60,8 +60,8 @@ class TestMTGIntegration:
 
     class Decks(Enum):
         # all of these decks have 4x brainstorm, 3x past in flames, and 1x delver of secrets // insectile aberration
-        # AETHERHUB = "https://aetherhub.com/Deck/test-796905"
-        # AETHERHUB_WITH_WWW = "https://www.aetherhub.com/Deck/test-796905"
+        AETHERHUB = "https://aetherhub.com/Deck/test-796905"
+        AETHERHUB_WITH_WWW = "https://www.aetherhub.com/Deck/test-796905"
         ARCHIDEKT = "https://archidekt.com/decks/3380653"
         ARCHIDEKT_WITH_WWW = "https://www.archidekt.com/decks/3380653"
         ARCHIDEKT_WITH_HASH = "https://archidekt.com/decks/3380653#test"
@@ -110,6 +110,16 @@ class TestMTGIntegration:
         decklist = MTGIntegration.query_import_site(url)
         assert decklist
         assert Counter(decklist.splitlines()) == snapshot
+
+    def test_aetherhub_numbered_title(self):
+        with requests_mock.Mocker() as mock:
+            mock.get(
+                "https://aetherhub.com/Deck/Embedded/test-796905",
+                text=(
+                    '<a href="/Deck/test-796905">4 Colour Deck</a>' '<a href="#">1 Urza&#x27;s Saga<span></span></a>'
+                ),
+            )
+            assert MTGIntegration.query_import_site(self.Decks.AETHERHUB.value) == "1 Urza's Saga"
 
     @pytest.mark.parametrize(
         "moxfield_secret, is_moxfield_enabled",

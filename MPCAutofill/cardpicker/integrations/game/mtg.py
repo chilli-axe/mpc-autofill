@@ -3,6 +3,7 @@ import logging
 import re
 import time
 import uuid
+from html import unescape
 from pathlib import Path
 from typing import Any, Type
 from urllib.parse import parse_qs, urlparse
@@ -34,6 +35,8 @@ logger = logging.getLogger(__name__)
 
 # region import sites
 
+MTG_HEADERS = {"User-Agent": "mpc-autofill/1.0"}
+
 
 class Aetherhub(ImportSite):
     @staticmethod
@@ -42,11 +45,14 @@ class Aetherhub(ImportSite):
 
     @classmethod
     def retrieve_card_list(cls, url: str) -> str:
-        path = urlparse(url).path
-        deck_id = path.split("-")[-1]
-        if not deck_id:
+        match = re.fullmatch(r"/Deck/([\w-]+)/?", urlparse(url).path, re.IGNORECASE)
+        if not match:
             raise cls.InvalidURLException(url)
-        return cls.request(path=f"Deck/MtgoDeckExport/{deck_id}").text
+        response = cls.request(path=f"Deck/Embedded/{match[1]}", headers=MTG_HEADERS)
+        cards = re.findall(r'<a\b[^>]*href="#"[^>]*>\s*(\d+ [^<]+)', response.text)
+        if not cards:
+            raise cls.InvalidURLException(url)
+        return "\n".join(unescape(card.strip()) for card in cards)
 
 
 class Archidekt(ImportSite):
@@ -383,7 +389,7 @@ class MTGIntegration(GameIntegration):
     @classmethod
     def get_import_sites(cls) -> list[Type[ImportSite]]:
         return [
-            # Aetherhub,  # broken by Cloudflare bot protection + they don't offer an API
+            Aetherhub,
             Archidekt,
             CubeCobra,
             # Deckstats,  # broken by Cloudflare bot protection
