@@ -1,4 +1,4 @@
-import { createSelector } from "@reduxjs/toolkit";
+import { createSelector, PayloadAction } from "@reduxjs/toolkit";
 
 import { MaximumDPI, MaximumSize, MinimumDPI } from "@/common/constants";
 import {
@@ -24,6 +24,7 @@ export function getDefaultSourceSettings(
 
 export function getDefaultSearchSettings(
   sourceDocuments: SourceDocuments,
+  defaultExcludedTags: string[] = [],
   fuzzySearchByDefault: boolean = false
 ): SearchSettings {
   return {
@@ -38,7 +39,7 @@ export function getDefaultSearchSettings(
       maximumSize: MaximumSize,
       languages: [],
       includesTags: [],
-      excludesTags: ["NSFW"],
+      excludesTags: Array.from(new Set(["NSFW", ...defaultExcludedTags])),
     },
   };
 }
@@ -49,20 +50,12 @@ export const searchSettingsSlice = createAppSlice({
   name: "searchSettings",
   initialState,
   reducers: {
-    setSearchTypeSettings: (state, action) => {
-      state.searchTypeSettings = action.payload;
-    },
-    setSourceSettings: (state, action) => {
-      state.sourceSettings = action.payload;
-    },
-    setFilterSettings: (state, action) => {
-      state.filterSettings = action.payload;
-    },
+    setSearchSettings: (state, action: PayloadAction<SearchSettings>) =>
+      action.payload,
   },
 });
 
-export const { setSearchTypeSettings, setSourceSettings, setFilterSettings } =
-  searchSettingsSlice.actions;
+export const { setSearchSettings } = searchSettingsSlice.actions;
 export default searchSettingsSlice.reducer;
 
 //# endregion
