@@ -5,8 +5,10 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from functools import cache
 from typing import Any, Generator, Optional
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import attr
+import click
 import enlighten
 from InquirerPy import inquirer
 from selenium.common import exceptions as sl_exc
@@ -20,6 +22,7 @@ from selenium.webdriver.support.expected_conditions import (
 )
 from selenium.webdriver.support.ui import Select, WebDriverWait
 
+from src import safari
 from src.constants import (
     PROJECT_MAX_SIZE,
     THREADS,
@@ -54,6 +57,7 @@ class AutofillDriver:
 
     # internal properties (init=False)
     state: str = attr.ib(init=False, default=States.initialising)
+    editing_existing_project: bool = attr.ib(init=False, default=False)
     action: Optional[str] = attr.ib(init=False, default=None)
     manager: enlighten.Manager = attr.ib(init=False, default=attr.Factory(enlighten.get_manager))
     status_bar: enlighten.StatusBar = attr.ib(init=False, default=False)
@@ -65,7 +69,7 @@ class AutofillDriver:
 
     def initialise_driver(self) -> None:
         try:
-            driver = self.browser.value(headless=self.headless, binary_location=self.binary_location)  # type: ignore  # TODO
+            driver: WebDriver = self.browser.value(headless=self.headless, binary_location=self.binary_location)
             driver.set_window_size(1200, 900)
             driver.implicitly_wait(5)
             driver.get(self.starting_url)
@@ -75,6 +79,11 @@ class AutofillDriver:
                 f"targeting {bold(self.target_site.name)}.\n"
             )
         except (AttributeError, ValueError, sl_exc.WebDriverException) as e:
+            if self.browser == Browsers.safari:
+                raise Exception(
+                    "Could not start Safari. Run 'safaridriver --enable' once in Terminal, "
+                    f"quit Safari with Command-Q and try again.\n\n{bold(e)}"
+                ) from e
             raise Exception(
                 f"An error occurred while attempting to configure the webdriver for your specified browser. "
                 f"Please make sure you have installed the browser & that it is up to date:\n\n{bold(e)}"
@@ -112,7 +121,8 @@ class AutofillDriver:
     def initialise_order(self, order: CardOrder) -> None:
         logger.info(f"Auto-filling {bold(order.name or 'Unnamed Project')}")
         logger.info("  " + order.get_overview())
-        self.driver.get(f"{self.target_site.value.starting_url}")
+        if not self.editing_existing_project:
+            self.driver.get(self.target_site.value.starting_url)
         self.set_state(States.defining_order)
 
     def __attrs_post_init__(self) -> None:
@@ -156,6 +166,11 @@ class AutofillDriver:
         logger.debug(f"Switching to frame {frame}...")
         in_frame = True
         try:
+            self.wait_for_safari_page(
+                "document.getElementById(arguments[0])?.contentDocument?.readyState === 'complete' "
+                "&& typeof document.getElementById(arguments[0]).contentWindow.setMode === 'function'",
+                frame,
+            )
             self.driver.switch_to.frame(frame)
             logger.debug(f"Successfully switched to frame {frame}.")
         except (sl_exc.NoSuchFrameException, sl_exc.NoSuchElementException) as e:
@@ -212,6 +227,23 @@ class AutofillDriver:
         if self.state != expected_state:
             raise InvalidStateException(expected_state, self.state)
 
+    def wait_for_safari_page(self, condition: str, *args: str) -> None:
+        if self.browser == Browsers.safari:
+            safari.page_wait(self.driver).until(
+                lambda driver: driver.execute_script(
+                    f"return document.readyState === 'complete' && {condition}", *args
+                ),
+                message=f"Timed out waiting for {condition}",
+            )
+
+    def wait_for_image_slots(self, count: int) -> None:
+        # Safari can still see the old upload control while MPC rebuilds the card layout.
+        self.wait_for_safari_page(
+            "document.getElementById('uploadId') != null "
+            "&& window.PageLayout?.prototype?.getElement3?.('dnImg', arguments[0]) != null",
+            str(count - 1),
+        )
+
     def raw_execute_javascript(self, js: str, return_: bool = False) -> Any:
         """
         Executes the given JavaScript command in self.driver
@@ -256,33 +288,27 @@ class AutofillDriver:
 
         self.wait()
         self.wait_until_javascript_object_is_defined("oDesign.setNextStep")
+        previous_url = self.driver.current_url if self.browser == Browsers.safari else None
         self.execute_javascript("oDesign.setNextStep();")
+        if previous_url:
+            self.wait_for_safari_page("location.href !== arguments[0]", previous_url)
 
     @alert_handler
     @exception_retry_skip_handler
     @ignore_javascript_errors
-    def different_images(self) -> None:
-        """
-        Sets each card in the current face to use different images.
-        """
-
-        logger.debug("Configuring the site with different images for each card in this face.")
+    def set_image_mode(self, *, same_image: bool) -> None:
         self.wait_until_javascript_object_is_defined("setMode")
-        self.wait_until_javascript_object_is_defined("oRenderFeature")  # looks weird but it goes
-        self.raw_execute_javascript("setMode('ImageText', 0);")
-
-    @alert_handler
-    @exception_retry_skip_handler
-    @ignore_javascript_errors
-    def same_images(self) -> None:
-        """
-        Sets each card in the current face to use the same image.
-        """
-
-        logger.debug("Configuring the site with the same image for each card in this face.")
-        self.wait_until_javascript_object_is_defined("setMode")
-        self.wait_until_javascript_object_is_defined("oRenderFeature")  # looks weird but it goes
-        self.raw_execute_javascript("setMode('ImageText', 1);")
+        self.wait_until_javascript_object_is_defined("oRenderFeature")
+        try:
+            self.raw_execute_javascript(f"setMode('ImageText', {int(same_image)});")
+        except sl_exc.NoSuchWindowException:
+            if self.browser != Browsers.safari:
+                raise
+            # MPC can remove the settings frame before Safari returns from setMode.
+            self.driver.switch_to.default_content()
+            self.wait_for_safari_page(
+                "!document.getElementById('sysifm_loginFrame') && !!document.getElementById('uploadId')"
+            )
 
     @alert_handler
     @exception_retry_skip_handler
@@ -304,10 +330,7 @@ class AutofillDriver:
 
     @exception_retry_skip_handler
     def get_ssid(self) -> Optional[str]:
-        try:
-            return self.driver.current_url.split("?ssid=")[1]
-        except IndexError:
-            return None
+        return parse_qs(urlsplit(self.driver.current_url).query).get("ssid", [None])[0]
 
     @exception_retry_skip_handler
     def handle_alert(self) -> None:
@@ -468,18 +491,18 @@ class AutofillDriver:
     ) -> None:
         image_count = len(images.cards_by_id)
         logger.debug(f"Inserting {image_count} images into face {images.face}...")
-        for i in range(image_count):
+        unsaved_images = 0
+        for _ in range(image_count):
             drive_id, downloaded = images.queue.get()
-            if downloaded:
-                project_mutated = self.upload_and_insert_image(images.cards_by_id[drive_id])
-                if (
-                    auto_save_threshold is not None
-                    and project_mutated
-                    and ((i % auto_save_threshold) == (auto_save_threshold - 1) or i == (image_count - 1))
-                ):
+            if downloaded and self.upload_and_insert_image(images.cards_by_id[drive_id]):
+                unsaved_images += 1
+                if unsaved_images == auto_save_threshold:
                     self.save_project_to_user_account(order=order)
+                    unsaved_images = 0
             self.upload_bar.update()
             self.upload_bar.refresh()
+        if auto_save_threshold is not None and unsaved_images:
+            self.save_project_to_user_account(order=order)
         logger.debug(f"Finished inserting {image_count} images into face {images.face}!")
 
     # endregion
@@ -490,8 +513,21 @@ class AutofillDriver:
     def is_user_authenticated(self) -> bool:
         return len(self.driver.find_elements(By.XPATH, f'//a[@href="{self.target_site.value.logout_url}"]')) == 1
 
-    @exception_retry_skip_handler
     def authenticate(self) -> None:
+        if self.browser != Browsers.safari:
+            self.wait_for_manual_sign_in()
+            return
+        if not self.browser.supports_accounts(self.target_site):
+            raise click.ClickException("Safari account features are only available on MakePlayingCards.")
+        self.set_state(States.defining_order, "Awaiting user sign-in")
+        try:
+            safari.sign_in(self.driver)
+        except sl_exc.WebDriverException:
+            raise click.ClickException("Safari could not complete MakePlayingCards sign-in.") from None
+        logger.info("Successfully signed in!")
+
+    @exception_retry_skip_handler
+    def wait_for_manual_sign_in(self) -> None:
         if self.is_user_authenticated():
             return
         logger.debug("Attempting to authenticate the user with the targeted site...")
@@ -589,19 +625,15 @@ class AutofillDriver:
         logger.debug("Finished defining the project!")
         self.set_state(States.paging_to_fronts)
 
-    @alert_handler
-    @exception_retry_skip_handler
-    def redefine_project(self, order: CardOrder, fulfilment_method: OrderFulfilmentMethod) -> CardOrder:
-        """
-        Called when continuing to edit an existing project in the targeted site.
-        Ensures that the project's size and bracket align with the order's size and bracket.
-        """
-
-        new_order = order
-
-        logger.debug("Redefining the project...")
+    def open_saved_project(self) -> str:
         self.set_state(States.defining_order, "Awaiting user input")
-        self.driver.get(f"{self.target_site.value.saved_projects_url}")
+        self.driver.get(self.target_site.value.saved_projects_url)
+        if self.browser == Browsers.safari:
+            try:
+                return safari.select_project(self.driver)
+            except sl_exc.WebDriverException:
+                raise click.ClickException("Safari could not load your saved MakePlayingCards projects.") from None
+
         input(
             textwrap.dedent(
                 f"""
@@ -621,12 +653,17 @@ class AutofillDriver:
                     f"then return to the console window and press {bold('Enter')}."
                 )
             )
-        logger.info("Successfully entered the editor for an existing project!")
-        self.set_state(States.defining_order, "Configuring order")
+        return ssid
 
-        # navigate to insert fronts page
-        logger.debug("Navigating to insert fronts page...")
-        self.execute_javascript(f"oTrackerBar.setFlow('{self.target_site.value.insert_fronts_url}?ssid={ssid}');")
+    @alert_handler
+    @exception_retry_skip_handler
+    def redefine_project(self, order: CardOrder, fulfilment_method: OrderFulfilmentMethod, ssid: str) -> CardOrder:
+        """Resize the saved project and offset the incoming slots when appending."""
+        self.set_state(States.defining_order, "Configuring order")
+        new_order = order
+        fronts_url = f"{self.target_site.value.insert_fronts_url}?{urlencode({'ssid': ssid})}"
+        self.execute_javascript(f"oTrackerBar.setFlow('{fronts_url}');")
+        self.wait_for_safari_page("location.pathname === arguments[0]", urlsplit(fronts_url).path)
         self.wait()
 
         self.render_design_count()
@@ -634,8 +671,6 @@ class AutofillDriver:
             logger.debug("Executing displayTotalCount()...")
             self.wait_until_javascript_object_is_defined("displayTotalCount")
 
-            # read the current project size and calculate the new projcet size
-            # truncate the project if it would exceed the max size
             qty_element = self.driver.find_element(by=By.ID, value="txt_card_number")
             current_project_size = int(qty_element.get_attribute("value"))  # type: ignore
             new_project_size = order.details.quantity
@@ -660,7 +695,8 @@ class AutofillDriver:
             self.set_bracket(quantity=new_project_size, dropdown_id="dro_total_count")
             qty_element.clear()
             qty_element.send_keys(str(new_project_size))
-            self.different_images()
+            self.set_image_mode(same_image=False)
+        self.wait_for_image_slots(new_project_size)
         self.wait()
         self.set_state(States.inserting_fronts)
         logger.debug("Finished redefining the project!")
@@ -670,27 +706,21 @@ class AutofillDriver:
     def save_project_to_user_account(self, order: CardOrder) -> None:
         logger.debug("Saving the project to the user's account...")
         self.set_state(self.state, f"Saving project to {self.target_site.name} account")
-        project_name_element = self.driver.find_element(by=By.ID, value="txt_temporaryname")
-        project_name = self.get_project_name(order_name=order.name)
-        if project_name_element.text != project_name:
-            project_name_element.clear()
-            project_name_element.send_keys(project_name)
+        if not self.editing_existing_project:
+            project_name_element = self.driver.find_element(by=By.ID, value="txt_temporaryname")
+            project_name = self.get_project_name(order_name=order.name)
+            if project_name_element.get_attribute("value") != project_name:  # type: ignore[no-untyped-call]
+                project_name_element.clear()
+                project_name_element.send_keys(project_name)
         self.wait_until_javascript_object_is_defined("oDesign.setTemporarySave")
         self.execute_javascript("oDesign.setTemporarySave();")
 
-        wait_timeout_seconds = 30
-        try:
-            WebDriverWait(self.driver, wait_timeout_seconds).until(
-                text_to_be_present_in_element(
-                    (By.ID, "div_temporarysavestatus"), self.target_site.value.saved_successfully_text
-                )
-            )
-        except sl_exc.TimeoutException:
-            logger.info(
-                f"Waited for longer than {wait_timeout_seconds}s for the {self.target_site.name} page to respond - "
-                "attempting to resolve with a page refresh..."
-            )
-            self.driver.refresh()
+        WebDriverWait(self.driver, 30).until(
+            text_to_be_present_in_element(
+                (By.ID, "div_temporarysavestatus"), self.target_site.value.saved_successfully_text
+            ),
+            message=f"{self.target_site.name} did not confirm the save. Check the project before continuing.",
+        )
         logger.debug("Finished saving the project to the user's account!")
 
     # endregion
@@ -711,8 +741,9 @@ class AutofillDriver:
             qty = self.driver.find_element(by=By.ID, value="txt_card_number")
             qty.clear()
             qty.send_keys(str(order.details.quantity))
-            self.different_images()
+            self.set_image_mode(same_image=False)
 
+        self.wait_for_image_slots(order.details.quantity)
         self.set_state(States.inserting_fronts)
         logger.debug("Finished paging to fronts!")
 
@@ -744,32 +775,27 @@ class AutofillDriver:
         self.wait()
 
         try:
-            is_same_images = order.details.quantity > 1 and self.raw_execute_javascript(
+            has_shared_back = order.details.quantity > 1 and self.raw_execute_javascript(
                 js=f"{self.get_element_for_slot_js(1)} === null", return_=True
             )
         except sl_exc.JavascriptException:
-            is_same_images = True
+            has_shared_back = True
 
-        changed_from_single_to_different_images = False
+        use_shared_back = (
+            has_shared_back and len(order.backs.cards_by_id) == 1 and order.backs.slots() == order.backs.all_slots()
+        )
         self.render_design_count()
         with self.switch_to_frame("sysifm_loginFrame"):
-            if is_same_images and len(order.backs.cards_by_id) == 1:
-                # Same cardback for every card
-                self.same_images()
-            else:
-                # Different cardbacks
-                self.different_images()
-                if is_same_images:
-                    changed_from_single_to_different_images = True
+            self.set_image_mode(same_image=use_shared_back)
 
+        self.wait_for_image_slots(1 if use_shared_back else order.details.quantity)
         self.set_state(States.inserting_backs)
 
-        if changed_from_single_to_different_images:
-            pid = self.get_pid_of_image_in_slot(slot=0)
-            slots: set[int] = set(range(1, order.details.quantity)) - set().union(
-                *(card.slots for card in order.backs.cards_by_id.values())
-            )
-            self.insert_image(image=CardImage(slots=slots, name="Cardback", pid=pid))
+        if has_shared_back and not use_shared_back:
+            original_slots = set(range(1, order.details.quantity)) - order.backs.slots()
+            if original_slots:
+                pid = self.get_pid_of_image_in_slot(slot=0)
+                self.insert_image(image=CardImage(slots=original_slots, name="Cardback", pid=pid))
 
         logger.debug("Finished paging to backs!")
 
@@ -804,6 +830,10 @@ class AutofillDriver:
     ) -> None:
         t = time.time()
         self.configure_bars_for_order(order=order)
+        self.editing_existing_project = fulfilment_method != OrderFulfilmentMethod.new_project
+        if self.editing_existing_project or auto_save_threshold is not None:
+            self.authenticate()
+
         with ThreadPoolExecutor(max_workers=THREADS) as pool:
             order.fronts.download_images(
                 pool=pool, download_bar=self.download_bar, post_processing_config=post_processing_config
@@ -811,14 +841,6 @@ class AutofillDriver:
             order.backs.download_images(
                 pool=pool, download_bar=self.download_bar, post_processing_config=post_processing_config
             )
-            if any(
-                [
-                    fulfilment_method == OrderFulfilmentMethod.append_to_project,
-                    fulfilment_method == OrderFulfilmentMethod.continue_project,
-                    auto_save_threshold is not None,
-                ]
-            ):
-                self.authenticate()
 
             self.initialise_order(order=order)
             if fulfilment_method == OrderFulfilmentMethod.new_project:
@@ -826,7 +848,8 @@ class AutofillDriver:
                 self.define_project(order=order)
                 self.page_to_fronts(order=order)
             else:
-                order = self.redefine_project(order=order, fulfilment_method=fulfilment_method)
+                ssid = self.open_saved_project()
+                order = self.redefine_project(order=order, fulfilment_method=fulfilment_method, ssid=ssid)
 
             self.insert_fronts(order=order, auto_save_threshold=auto_save_threshold)
             self.page_to_backs(order=order)
@@ -860,15 +883,13 @@ class AutofillDriver:
         for i, order in enumerate(orders, start=1):
             logger.info(f"Auto-filling project {bold(i)} of {bold(len(orders))}.")
 
-            fulfilment_method: OrderFulfilmentMethod = inquirer.select(
-                message="How would you like to upload this order?",
-                choices=[
-                    OrderFulfilmentMethod.new_project,
-                    OrderFulfilmentMethod.append_to_project,
-                    OrderFulfilmentMethod.continue_project,
-                ],
-                default=OrderFulfilmentMethod.new_project,
-            ).execute()
+            fulfilment_method = OrderFulfilmentMethod.new_project
+            if self.browser.supports_accounts(self.target_site):
+                fulfilment_method = inquirer.select(
+                    message="How would you like to upload this order?",
+                    choices=list(OrderFulfilmentMethod),
+                    default=OrderFulfilmentMethod.new_project,
+                ).execute()
 
             self.execute_order(
                 order=order,

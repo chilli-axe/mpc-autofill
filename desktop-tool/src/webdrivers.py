@@ -1,7 +1,7 @@
 import sys
 from typing import Optional
 
-from selenium.webdriver import Chrome, Edge, Firefox
+from selenium.webdriver import Chrome, Edge, Firefox, Safari
 from selenium.webdriver.chrome.options import Options as ChromeOptions
 from selenium.webdriver.chromium.options import ChromiumOptions
 from selenium.webdriver.chromium.webdriver import ChromiumDriver
@@ -69,6 +69,16 @@ def get_edge_driver(headless: bool = False, binary_location: Optional[str] = Non
     driver: ChromiumDriver = Edge(options=options)  # type: ignore
     driver.set_network_conditions(offline=False, latency=5, throughput=5 * 125000)
     return driver
+
+
+def get_safari_driver(headless: bool = False, binary_location: Optional[str] = None) -> Safari:
+    if sys.platform != "darwin":
+        raise ValueError("Safari requires macOS.")
+    if headless:
+        raise ValueError("Safari does not support headless mode.")
+    if binary_location is not None:
+        raise ValueError("Safari uses the system browser and does not support --binary-location.")
+    return Safari()
 
 
 # note: firefox is not currently supported

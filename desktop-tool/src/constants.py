@@ -76,7 +76,11 @@ class Browsers(Enum):
     chrome = member(partial(wd.get_chrome_driver))
     brave = member(partial(wd.get_brave_driver))
     edge = member(partial(wd.get_edge_driver))
+    safari = member(partial(wd.get_safari_driver))
     # TODO: add support for firefox
+
+    def supports_accounts(self, site: "TargetSites") -> bool:
+        return self != Browsers.safari or site == TargetSites.MakePlayingCards
 
 
 # Google Drive API constants
