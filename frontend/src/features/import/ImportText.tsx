@@ -41,7 +41,7 @@ import { selectFuzzySearch } from "@/store/slices/searchSettingsSlice";
 
 interface ImportTextProps {
   onImportComplete?: () => void;
-  textareaRef?: React.RefObject<HTMLTextAreaElement>;
+  textareaRef?: React.RefObject<HTMLTextAreaElement | null>;
   textValue?: string;
   onTextChange?: (value: string) => void;
 }

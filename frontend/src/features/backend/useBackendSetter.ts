@@ -46,10 +46,11 @@ export function useBackendSetter() {
     } else if (formattedURL != null) {
       dispatch(setURL(formattedURL));
       setLocalStorageBackendURL(formattedURL);
-      if (server != null && typeof server == "string" && server.length > 0) {
-        // @ts-ignore  // TODO
-        router.replace({ server }, undefined, { shallow: true });
-      }
+      const query = { ...router.query };
+      delete query.server;
+      router.replace({ pathname: router.pathname, query }, undefined, {
+        shallow: true,
+      });
     }
   }, [router.isReady, backendConfigured, formattedURL, dispatch, backendURL]);
 }

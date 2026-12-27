@@ -3,7 +3,8 @@
 Pre-commit hooks:
 
 - We use pre-commit hooks for enforcing type checks and code styling: https://pre-commit.com/
-- CI verifies the hooks pass on the entire codebase
+- Each TypeScript project has its own ESLint hook. Run `npm ci` in each project you edit (`frontend`, `github-release-reverse-proxy`, `image-cdn`, or `schemas`).
+- CI runs ESLint across each changed project and the other hooks across the entire codebase.
 - Install hooks: `pre-commit install`
 - The hooks are configured to write changes to files which fail the hooks. The standard workflow is:
   - Attempt to commit some staged changes

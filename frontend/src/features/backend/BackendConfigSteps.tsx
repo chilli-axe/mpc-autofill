@@ -1,7 +1,5 @@
 import { RightPaddedIcon } from "@/components/icon";
 
-require("bootstrap-icons/font/bootstrap-icons.css");
-
 export enum ValidationState {
   IN_PROGRESS = "record-circle-fill",
   SUCCEEDED = "check-circle-fill",

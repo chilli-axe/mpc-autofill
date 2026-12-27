@@ -31,8 +31,7 @@ export const handleImageRequest = async (url: URL, request: Request, env: Env, c
         case "large":
           return R2Service.getThumbnail(env, ctx, getImageURL(imageType, imageSize, undefined, jpgQuality, imageIdentifier), imageKey);
         case "full":
-          const url = getImageURL(imageType, imageSize, dpi, jpgQuality, imageIdentifier);
-          return fetch(url);
+          return fetch(getImageURL(imageType, imageSize, dpi, jpgQuality, imageIdentifier));
         default:
           throw new Error(`Invalid image size ${imageSize}`);
       }

@@ -6,7 +6,9 @@ interface OverflowColProps {
   scrollable?: boolean;
 }
 
-export const OverflowCol = styled(Col)<OverflowColProps>`
+export const OverflowCol = styled(Col, {
+  shouldForwardProp: (prop) => prop !== "heightDelta" && prop !== "scrollable",
+})<OverflowColProps>`
   position: relative;
   // define height twice - first as a fallback for older browser compatibility,
   // then using dvh to account for the ios address bar

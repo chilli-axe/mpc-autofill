@@ -28,7 +28,7 @@ import { setNotification } from "@/store/slices/toastsSlice";
 
 interface ImportURLProps {
   onImportComplete?: () => void;
-  inputRef?: React.RefObject<HTMLInputElement>;
+  inputRef?: React.RefObject<HTMLInputElement | null>;
 }
 
 export function ImportURL({ onImportComplete, inputRef }: ImportURLProps) {
