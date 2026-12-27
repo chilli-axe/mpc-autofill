@@ -10,11 +10,11 @@ const testWithNetwork = testBase.extend<Fixtures>({
 });
 
 export const test = testWithNetwork.extend<Fixtures>({
-  network: async ({ page, network }, use) => {
+  network: async ({ page, network }, runTest) => {
     await page.route("https://img.mpcautofill.com/**", (route) =>
       route.fulfill({ path: "public/blank.png" })
     );
-    await use(network);
+    await runTest(network);
     await page.unrouteAll({ behavior: "wait" });
   },
 });

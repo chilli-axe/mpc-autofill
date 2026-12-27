@@ -1,3 +1,4 @@
+import "bootstrap-icons/font/bootstrap-icons.css";
 import "@/styles/styles.scss";
 import "@/styles/custom.css";
 import "@/vendor/react-dropdown-tree-select/styles.css";

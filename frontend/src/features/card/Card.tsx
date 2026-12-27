@@ -6,7 +6,6 @@
  */
 
 import styled from "@emotion/styled";
-import { OnLoadingComplete } from "next/dist/shared/lib/get-img-props";
 import Image from "next/image";
 import React, {
   memo,
@@ -41,7 +40,10 @@ const HiddenImage = styled(Image)`
   opacity: 0;
 `;
 
-const VisibleImage = styled(Image)<{
+const VisibleImage = styled(Image, {
+  shouldForwardProp: (prop) =>
+    !["imageIsLoading", "showDetailedViewOnClick", "zIndex"].includes(prop),
+})<{
   imageIsLoading?: boolean;
   showDetailedViewOnClick?: boolean;
   zIndex?: number;
@@ -125,7 +127,7 @@ export const useImageSrc = (
   small: boolean
 ): {
   imageSrc: string | undefined;
-  onLoadingComplete: OnLoadingComplete;
+  onLoad: () => void;
   onError: React.ReactEventHandler<HTMLImageElement>;
   imageIsLoading: boolean;
   imageRef: Ref<HTMLImageElement>;
@@ -144,7 +146,7 @@ export const useImageSrc = (
 
   /**
    * Ensure that the small thumbnail fades in each time the selected image changes.
-   * Next.js seems to not fire `onLoadingComplete` when opening a page with a cached image.
+   * Next.js seems to not fire `onLoad` when opening a page with a cached image.
    * This implementation was retrieved from https://stackoverflow.com/a/59809184
    */
   useEffect(() => {
@@ -155,7 +157,7 @@ export const useImageSrc = (
     );
   }, [cardDocument.identifier]);
 
-  const onLoadingComplete: OnLoadingComplete = (img) => {
+  const onLoad = () => {
     if (imageState === "loading-from-bucket") {
       setImageState("loaded-from-bucket");
     } else if (imageState === "loading-from-fallback") {
@@ -177,7 +179,7 @@ export const useImageSrc = (
   if (localFileImageSrc !== undefined) {
     return {
       imageSrc: localFileImageSrc,
-      onLoadingComplete,
+      onLoad,
       onError,
       imageIsLoading,
       imageRef,
@@ -217,7 +219,7 @@ export const useImageSrc = (
 
   return {
     imageSrc,
-    onLoadingComplete,
+    onLoad,
     onError,
     imageIsLoading,
     imageRef,
@@ -245,14 +247,8 @@ function CardImage({
     }
   };
 
-  const {
-    imageSrc,
-    onLoadingComplete,
-    onError,
-    imageIsLoading,
-    imageRef,
-    imageState,
-  } = useImageSrc(cardDocument, small);
+  const { imageSrc, onLoad, onError, imageIsLoading, imageRef, imageState } =
+    useImageSrc(cardDocument, small);
 
   // if loading from fallback fails, display a 404 error image
   const errorImageSrc = small ? "/error_404.png" : "/error_404_med.png";
@@ -281,7 +277,7 @@ function CardImage({
             className="card-img"
             loading="lazy"
             src={imageSrc}
-            onLoadingComplete={onLoadingComplete}
+            onLoad={onLoad}
             onErrorCapture={onError}
             alt={imageAlt}
             fill={true}
@@ -309,7 +305,7 @@ function CardImage({
                   imageIsLoading={imageIsLoading}
                   showDetailedViewOnClick={showDetailedViewOnClick}
                   src={imageSrc}
-                  onLoadingComplete={onLoadingComplete}
+                  onLoad={onLoad}
                   onErrorCapture={onError}
                   onClick={handleShowDetailedView}
                   alt={imageAlt}

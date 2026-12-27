@@ -26,18 +26,4 @@ const createJestConfig = nextJest({
   dir: "./",
 });
 
-const jestConfigWithOverrides = async (...args) => {
-  const fn = createJestConfig(customJestConfig);
-  const res = await fn(...args);
-
-  res.transformIgnorePatterns = res.transformIgnorePatterns.map((pattern) => {
-    if (pattern === "/node_modules/") {
-      return "node_modules/(?!(until-async)|(node-fetch)|(data-uri-to-buffer)|(fetch-blob)|(formdata-polyfill)/)";
-    }
-    return pattern;
-  });
-
-  return res;
-};
-
-export default jestConfigWithOverrides;
+export default createJestConfig(customJestConfig);

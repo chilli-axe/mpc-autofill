@@ -23,7 +23,7 @@ export interface OverflowListProps<T> {
   onOverflow?: (items: T[]) => void;
   collapseFrom?: CollapseDirection;
   className?: string;
-  tagName?: keyof JSX.IntrinsicElements;
+  tagName?: keyof React.JSX.IntrinsicElements;
   alwaysRenderOverflow?: boolean;
 }
 
@@ -56,31 +56,6 @@ export function OverflowList<T>(props: OverflowListProps<T>) {
 
   const spacer = React.useRef<HTMLDivElement>(null);
 
-  useShallowCompareEffect(() => {
-    repartition(false);
-  }, [state]);
-
-  useMount(() => {
-    repartition(false);
-  });
-
-  useUpdateEffect(() => {
-    setState(() => ({
-      overflowDirection: "none",
-      lastOverflowCount: 0,
-      overflow: [],
-      visible: items,
-      opacity: 0,
-    }));
-  }, [items]);
-
-  const WrapperComponent = tagName as React.ElementType;
-
-  const maybeOverflow =
-    state.overflow.length === 0 && !alwaysRenderOverflow
-      ? null
-      : overflowRenderer(state.overflow);
-
   const repartition = useCallback(
     (growing: boolean) => {
       if (!spacer.current) {
@@ -95,7 +70,7 @@ export function OverflowList<T>(props: OverflowListProps<T>) {
               ? state.overflow.length
               : state.lastOverflowCount,
           overflow: [],
-          visible: props.items,
+          visible: items,
           opacity: 0,
         }));
       } else if (spacer.current.getBoundingClientRect().width < 0.9) {
@@ -129,8 +104,33 @@ export function OverflowList<T>(props: OverflowListProps<T>) {
         });
       }
     },
-    [collapseFrom, minVisibleItems, props.items]
+    [collapseFrom, minVisibleItems, items]
   );
+
+  useShallowCompareEffect(() => {
+    repartition(false);
+  }, [state]);
+
+  useMount(() => {
+    repartition(false);
+  });
+
+  useUpdateEffect(() => {
+    setState(() => ({
+      overflowDirection: "none",
+      lastOverflowCount: 0,
+      overflow: [],
+      visible: items,
+      opacity: 0,
+    }));
+  }, [items]);
+
+  const WrapperComponent = tagName as React.ElementType;
+
+  const maybeOverflow =
+    state.overflow.length === 0 && !alwaysRenderOverflow
+      ? null
+      : overflowRenderer(state.overflow);
 
   const [ref, { width }] = useMeasure<any>();
   const previousWidth = usePrevious(width);
