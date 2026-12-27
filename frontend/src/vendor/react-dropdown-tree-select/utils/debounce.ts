@@ -2,12 +2,15 @@
  * Modified debounce that always invokes on leading edge
  * See unmodified: https://gist.github.com/mrchief/a7e8938ee96774f05644905b37f09536
  */
-const debounce = (func, wait) => {
-  let timeout;
+const debounce = <T extends unknown[]>(
+  func: (...args: T) => void,
+  wait: number
+) => {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
 
-  return (...args) => {
+  return (...args: T) => {
     const later = () => {
-      timeout = null;
+      timeout = undefined;
       func(...args);
     };
 

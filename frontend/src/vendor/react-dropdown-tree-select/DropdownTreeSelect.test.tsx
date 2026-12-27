@@ -1,0 +1,93 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import DropdownTreeSelect from "./index";
+
+it("selects a nested tag found through inline search", async () => {
+  const user = userEvent.setup();
+  const onChange = jest.fn();
+  const foil = { label: "Foil", value: "foil" };
+  const data = [
+    {
+      label: "Finish",
+      value: "finish",
+      children: [foil, { label: "Matte", value: "matte" }],
+    },
+  ];
+  render(
+    <DropdownTreeSelect data={data} inlineSearchInput onChange={onChange} />
+  );
+
+  await user.click(screen.getByRole("button"));
+  await user.type(screen.getByRole("textbox"), "foil");
+  await user.click(await screen.findByText("Foil"));
+  expect(onChange).toHaveBeenCalledWith(expect.objectContaining(foil), [
+    expect.objectContaining(foil),
+  ]);
+});
+
+it("replaces the selection and closes the menu in radio mode", async () => {
+  const user = userEvent.setup();
+  const onChange = jest.fn();
+  const data = [
+    { label: "Name", value: "name", checked: true },
+    { label: "Date", value: "date" },
+  ];
+  render(
+    <DropdownTreeSelect
+      data={data}
+      inlineSearchInput
+      mode="radioSelect"
+      onChange={onChange}
+    />
+  );
+
+  await user.click(screen.getByRole("button", { expanded: false }));
+  await user.click(screen.getByText("Date"));
+  expect(onChange).toHaveBeenCalledWith(
+    expect.objectContaining({ value: "date" }),
+    [expect.objectContaining({ value: "date" })]
+  );
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+});
+
+it("updates a partial parent and removes the selected group without mutating the input", async () => {
+  const user = userEvent.setup();
+  const data = [
+    {
+      label: "Finish",
+      value: "finish",
+      expanded: true,
+      children: [
+        { label: "Foil", value: "foil", checked: true },
+        { label: "Matte", value: "matte" },
+      ],
+    },
+  ];
+  const onChange = jest.fn();
+  render(
+    <DropdownTreeSelect
+      data={data}
+      onChange={onChange}
+      showPartiallySelected
+      inlineSearchInput
+    />
+  );
+  await user.click(screen.getByRole("button", { expanded: false }));
+  const finish = screen.getByRole("checkbox", { name: "Finish" });
+  expect(finish).toBePartiallyChecked();
+  await user.click(screen.getByRole("checkbox", { name: "Matte" }));
+  expect(finish).toBeChecked();
+  expect(onChange).toHaveBeenLastCalledWith(
+    expect.objectContaining({ value: "matte" }),
+    [expect.objectContaining({ value: "finish" })]
+  );
+  await user.click(screen.getByRole("button", { name: "Remove Finish" }));
+  expect(finish).not.toBeChecked();
+  expect(onChange).toHaveBeenLastCalledWith(
+    expect.objectContaining({ value: "finish" }),
+    []
+  );
+  expect(data[0].children[0].checked).toBe(true);
+  expect(data[0].children[1].checked).toBeUndefined();
+});

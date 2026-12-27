@@ -1,9 +1,9 @@
-const generateUID = (prefix) => {
+const generateUID = (prefix: string) => {
   let counter = 1;
 
-  let map = new WeakMap();
+  let map = new WeakMap<object, number>();
 
-  const get = (item) => {
+  const get = (item: object) => {
     if (!map.has(item)) {
       map.set(item, counter++);
     }
@@ -11,7 +11,7 @@ const generateUID = (prefix) => {
   };
 
   const reset = () => {
-    map = new WeakMap();
+    map = new WeakMap<object, number>();
     counter = 1;
   };
 
