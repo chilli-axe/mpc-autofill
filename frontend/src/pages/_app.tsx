@@ -1,5 +1,6 @@
 import "@/styles/styles.scss";
 import "@/styles/custom.css";
+import "@/vendor/react-dropdown-tree-select/styles.css";
 
 import { AppProps } from "next/app";
 // unfortunately, for static deployment, we need to specify our Bootswatch theme font here again :/

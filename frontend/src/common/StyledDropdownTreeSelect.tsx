@@ -1,5 +1,6 @@
 import styled from "@emotion/styled";
-import DropdownTreeSelect from "react-dropdown-tree-select";
+
+import DropdownTreeSelect from "@/vendor/react-dropdown-tree-select";
 
 export const StyledDropdownTreeSelect = styled(DropdownTreeSelect)`
   .tag {
