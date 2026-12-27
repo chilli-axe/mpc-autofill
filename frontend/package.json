@@ -21,7 +21,7 @@
     "@emotion/styled": "^11.14.1",
     "@orama/orama": "^3.1.18",
     "@popperjs/core": "^2.11.6",
-    "@react-pdf/renderer": "^4.3.2",
+    "@react-pdf/renderer": "^4.9.2",
     "@reduxjs/toolkit": "^2.3.0",
     "@sentry/nextjs": "^10.75.2",
     "@tanstack/react-virtual": "^3.15.4",
