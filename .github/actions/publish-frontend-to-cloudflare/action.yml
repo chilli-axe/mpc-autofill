@@ -16,10 +16,13 @@ runs:
       with:
         path: frontend/out
         key: frontend-build-${{ github.run_id }}
+    - uses: actions/setup-node@v6
+      with:
+        node-version: "22"
     - name: Deploy frontend to Cloudflare
       uses: cloudflare/wrangler-action@v3
       with:
-        wranglerVersion: "4.100.0"
+        wranglerVersion: "4.177.0"
         accountId: ${{ inputs.cloudflare-account-id }}
         apiToken: ${{ inputs.cloudflare-api-token }}
         command: deploy --assets ../frontend/out

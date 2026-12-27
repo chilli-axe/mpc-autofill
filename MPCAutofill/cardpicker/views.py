@@ -11,7 +11,7 @@ from django.conf import settings
 from django.contrib.postgres.aggregates import ArrayAgg
 from django.contrib.postgres.fields import array
 from django.db import DatabaseError
-from django.db.models import Count, Q
+from django.db.models import Count
 from django.db.models.functions import Collate
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
@@ -21,7 +21,6 @@ from cardpicker.constants import (
     DEFAULT_LANGUAGE,
     EDITOR_SEARCH_MAX_QUERIES,
     EXPLORE_SEARCH_MAX_PAGE_SIZE,
-    NSFW,
 )
 from cardpicker.integrations.integrations import get_configured_game_integration
 from cardpicker.integrations.patreon import get_patreon_campaign_details, get_patrons
@@ -31,6 +30,7 @@ from cardpicker.models import (
     DFCPair,
     DownloadCount,
     Source,
+    Tag,
     summarise_contributions,
 )
 from cardpicker.schema_types import CardbacksRequest, CardbacksResponse
@@ -273,7 +273,7 @@ def get_sources(request: HttpRequest) -> HttpResponse:
         raise BadRequestException("Expected GET request.")
 
     results = {str(source.pk): source.serialise() for source in Source.objects.order_by("ordinal", "pk")}
-    return JsonResponse(SourcesResponse(results=results).model_dump())
+    return JsonResponse(SourcesResponse(results=results, defaultExcludedTags=Tag.default_excluded_tags()).model_dump())
 
 
 @csrf_exempt
@@ -325,7 +325,9 @@ def get_tags(request: HttpRequest) -> HttpResponse:
         raise BadRequestException("Expected GET request.")
     return JsonResponse(
         TagsResponse(
-            tags=sorted([tag.serialise() for tag in Tags().tags.values() if tag.parent is None], key=lambda x: x.name)
+            tags=sorted(
+                [tag.serialise() for tag in Tags.get_tags().values() if tag.parent is None], key=lambda x: x.name
+            )
         ).model_dump()
     )
 
@@ -403,11 +405,9 @@ def get_sample_cards(request: HttpRequest) -> HttpResponse:
     if request.method != "GET":
         raise BadRequestException("Expected GET request.")
 
-    # sample some large number of identifiers from the database (while avoiding sampling NSFW cards)
+    visible_cards = Card.objects.exclude(tags__overlap=Tag.default_excluded_tags())
     identifiers = {
-        card_type: list(
-            Card.objects.filter(~Q(tags__overlap=[NSFW]) & Q(card_type=card_type)).values_list("id", flat=True)[0:5000]
-        )
+        card_type: list(visible_cards.filter(card_type=card_type).values_list("id", flat=True)[0:5000])
         for card_type in CardTypes
     }
 

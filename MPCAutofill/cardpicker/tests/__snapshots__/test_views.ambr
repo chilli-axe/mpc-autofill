@@ -396,6 +396,9 @@
 # name: TestGetSources.test_get_multiple_sources
   dict({
     'json': dict({
+      'defaultExcludedTags': list([
+        'NSFW',
+      ]),
       'results': dict({
         '0': dict({
           'description': 'Description for example_drive_1',

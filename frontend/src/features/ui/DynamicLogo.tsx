@@ -1,5 +1,5 @@
 import { css, keyframes } from "@emotion/react";
-import styled, { StyledComponent } from "@emotion/styled";
+import styled from "@emotion/styled";
 import Image from "next/image";
 import React, { useEffect, useState } from "react";
 import Col from "react-bootstrap/Col";
@@ -260,10 +260,7 @@ export function DynamicLogo() {
   //# region computed constants
 
   const displayCards: Array<
-    [
-      CardDocument | null,
-      StyledComponent<typeof ImageTransformWrapperBase, any>
-    ]
+    [CardDocument | null, typeof FirstImageTransformWrapper]
   > = [
     [
       sampleCardsQuery.isSuccess

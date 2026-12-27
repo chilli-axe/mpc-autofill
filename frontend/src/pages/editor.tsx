@@ -5,7 +5,6 @@ import { NoBackendDefault } from "@/components/NoBackendDefault";
 import ProjectEditor from "@/components/ProjectEditor";
 import { ProjectContainer } from "@/features/ui/Layout";
 import { useAnyBackendConfigured } from "@/store/slices/backendSlice";
-require("bootstrap-icons/font/bootstrap-icons.css");
 
 function ProjectEditorOrDefault() {
   const anyBackendConfigured = useAnyBackendConfigured();

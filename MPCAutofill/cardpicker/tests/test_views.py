@@ -11,7 +11,7 @@ from django.db import OperationalError
 from django.urls import reverse
 
 from cardpicker import views
-from cardpicker.models import CanonicalArtist, Card, DownloadCount
+from cardpicker.models import CanonicalArtist, Card, DownloadCount, Tag
 from cardpicker.tests.constants import Cards, DummyImportSite, Sources
 from cardpicker.tests.factories import CanonicalCardFactory, CardFactory, SourceFactory
 
@@ -941,7 +941,7 @@ class TestCardQueryCounts:
         assert count("TOKEN") == 0
 
     def test_sample_cards(self, client, cards, django_assert_num_queries):
-        with django_assert_num_queries(4):
+        with django_assert_num_queries(5):
             response = client.get(reverse(views.get_sample_cards))
         assert response.status_code == 200
         assert {row["identifier"] for row in response.json()["cards"]["CARD"]} == {card.identifier for card in cards}
@@ -1082,22 +1082,55 @@ class TestGetLanguages:
 
 
 class TestGetTags:
+    def test_explore_default_tag_exclusions(self, client, django_settings, example_drive_1):
+        Tag.objects.create(name="Hidden", is_disabled_by_default=True)
+        CardFactory(source=example_drive_1, tags=["Hidden"])
+        CardFactory(source=example_drive_1, tags=["NSFW"])
+        visible = CardFactory(source=example_drive_1, tags=["Other"])
+        settings = deepcopy(BASE_SEARCH_SETTINGS)
+        settings["filterSettings"]["excludesTags"] = client.get(reverse(views.get_sources)).json()[
+            "defaultExcludedTags"
+        ]
+        response = client.post(
+            reverse(views.post_explore_search),
+            {
+                "searchSettings": settings,
+                "query": None,
+                "cardTypes": [],
+                "sortBy": "dateCreatedDescending",
+                "pageSize": 20,
+                "pageStart": 0,
+            },
+            content_type="application/json",
+        )
+        assert response.json()["count"] == 1
+        assert [card["identifier"] for card in response.json()["cards"]] == [visible.identifier]
+
+    def test_default_exclusions(self, client, django_settings):
+        parent = Tag.objects.create(name="Parent")
+        Tag.objects.create(name="Child", parent=parent, is_disabled_by_default=True)
+        Tag.objects.create(name="NSFW")
+        assert client.get(reverse(views.get_sources)).json()["defaultExcludedTags"] == ["NSFW", "Child"]
+        nsfw, parent_data = client.get(reverse(views.get_tags)).json()["tags"]
+        assert nsfw["isDisabledByDefault"]
+        assert parent_data["children"][0]["isDisabledByDefault"]
+
     def test_get_no_data_tags(self, client, django_settings):
         response = client.get(reverse(views.get_tags))
         assert response.json()["tags"] == [
-            {"name": "NSFW", "parent": None, "aliases": [], "children": [], "isEnabledByDefault": True},
+            {"name": "NSFW", "parent": None, "aliases": [], "children": [], "isDisabledByDefault": True},
         ]
 
     def test_get_one_data_tag(self, client, django_settings, tag_in_data):
         response = client.get(reverse(views.get_tags))
         assert response.json()["tags"] == [
-            {"name": "NSFW", "parent": None, "aliases": [], "children": [], "isEnabledByDefault": True},
+            {"name": "NSFW", "parent": None, "aliases": [], "children": [], "isDisabledByDefault": True},
             {
                 "name": "Tag in Data",
                 "parent": None,
                 "aliases": ["TaginData"],
                 "children": [],
-                "isEnabledByDefault": True,
+                "isDisabledByDefault": False,
             },
         ]
 
@@ -1109,39 +1142,39 @@ class TestGetTags:
                 "parent": None,
                 "aliases": ["AnotherTaginData"],
                 "children": [],
-                "isEnabledByDefault": True,
+                "isDisabledByDefault": False,
             },
-            {"name": "NSFW", "parent": None, "aliases": [], "children": [], "isEnabledByDefault": True},
+            {"name": "NSFW", "parent": None, "aliases": [], "children": [], "isDisabledByDefault": True},
             {
                 "name": "Tag in Data",
                 "parent": None,
                 "aliases": ["TaginData"],
                 "children": [],
-                "isEnabledByDefault": True,
+                "isDisabledByDefault": False,
             },
         ]
 
     def test_get_hierarchical_tags(self, client, django_settings, grandchild_tag):
         response = client.get(reverse(views.get_tags))
         assert response.json()["tags"] == [
-            {"name": "NSFW", "parent": None, "aliases": [], "isEnabledByDefault": True, "children": []},
+            {"name": "NSFW", "parent": None, "aliases": [], "isDisabledByDefault": True, "children": []},
             {
                 "name": "Tag in Data",
                 "parent": None,
                 "aliases": ["TaginData"],
-                "isEnabledByDefault": True,
+                "isDisabledByDefault": False,
                 "children": [
                     {
                         "name": "Child Tag",
                         "parent": "Tag in Data",
                         "aliases": ["ChildTag"],
-                        "isEnabledByDefault": True,
+                        "isDisabledByDefault": False,
                         "children": [
                             {
                                 "name": "Grandchild Tag",
                                 "parent": "Child Tag",
                                 "aliases": ["GrandchildTag"],
-                                "isEnabledByDefault": True,
+                                "isDisabledByDefault": False,
                                 "children": [],
                             }
                         ],
@@ -1392,6 +1425,14 @@ class TestPostImportSiteDecklist:
 
 
 class TestGetSampleCards:
+    def test_excludes_disabled_tags(self, client, django_settings):
+        Tag.objects.create(name="Hidden", is_disabled_by_default=True)
+        CardFactory(tags=["Hidden"])
+        CardFactory(tags=["NSFW"])
+        visible = CardFactory(tags=["Other"])
+        cards = client.get(reverse(views.get_sample_cards)).json()["cards"]["CARD"]
+        assert [card["identifier"] for card in cards] == [visible.identifier]
+
     def test_get_five_sample_cards(
         self,
         client,

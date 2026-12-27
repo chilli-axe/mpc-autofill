@@ -3,6 +3,31 @@ description: Validate code styling and type safety with pre-commit hooks
 runs:
   using: composite
   steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version: "22"
+        cache: npm
+        cache-dependency-path: "*/package-lock.json"
+    - name: Install lint dependencies for changed TypeScript projects
+      shell: bash
+      env:
+        BEFORE: ${{ github.event.before }}
+      run: |
+        if [[ -n "$BEFORE" && "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
+          git fetch --no-tags --depth=1 origin "$BEFORE" || BEFORE=""
+        else
+          BEFORE=""
+        fi
+
+        skip=()
+        for project in frontend github-release-reverse-proxy image-cdn schemas; do
+          if [[ -n "$BEFORE" ]] && git diff --quiet "$BEFORE" HEAD -- "$project/" .pre-commit-config.yaml .github/actions/test-pre-commit/; then
+            skip+=("eslint-$project")
+          else
+            npm ci --ignore-scripts --prefix "$project"
+          fi
+        done
+        (IFS=,; echo "SKIP=${skip[*]}" >> "$GITHUB_ENV")
     - name: Set up Python 3.13
       uses: actions/setup-python@v6
       with:

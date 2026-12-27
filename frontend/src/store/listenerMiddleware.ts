@@ -49,15 +49,10 @@ import {
   fetchSearchResults,
   selectSearchResultsForQueryOrDefault,
 } from "@/store/slices/searchResultsSlice";
-import {
-  setFilterSettings,
-  setSearchTypeSettings,
-  setSourceSettings,
-} from "@/store/slices/searchSettingsSlice";
+import { setSearchSettings } from "@/store/slices/searchSettingsSlice";
 import {
   fetchSourceDocuments,
   fetchSourceDocumentsAndReportError,
-  selectSourceDocuments,
 } from "@/store/slices/sourceDocumentsSlice";
 
 import type { AppDispatch, RootState } from "./store";
@@ -125,15 +120,14 @@ startAppListening({
    * Populate search settings in the Redux store from search settings
    * whenever the list of sources changes.
    */
-  effect: async (action, { getState, dispatch }) => {
-    const state = getState();
-    const maybeSourceDocuments = selectSourceDocuments(state);
-    if (maybeSourceDocuments != null) {
-      const localStorageSettings =
-        getLocalStorageSearchSettings(maybeSourceDocuments);
-      dispatch(setSearchTypeSettings(localStorageSettings.searchTypeSettings));
-      dispatch(setSourceSettings(localStorageSettings.sourceSettings));
-      dispatch(setFilterSettings(localStorageSettings.filterSettings));
+  effect: (action, { dispatch }) => {
+    if (action.payload) {
+      const { results, defaultExcludedTags } = action.payload;
+      dispatch(
+        setSearchSettings(
+          getLocalStorageSearchSettings(results, defaultExcludedTags)
+        )
+      );
     }
   },
 });

@@ -15,9 +15,10 @@ export const getImageURL = (
         case "small":
         case "large":
           return GoogleDriveService.getImageURL(imageIdentifier, ImageSizes[imageSize], jpgQuality);
-        case "full":
+        case "full": {
           const height = dpi ? (dpi * 1110) / 300 : undefined;
           return GoogleDriveService.getImageURL(imageIdentifier, height, jpgQuality);
+        }
         default:
           return assertUnreachable(imageSize);
       }

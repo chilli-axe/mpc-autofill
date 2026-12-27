@@ -12,7 +12,9 @@ const TableWrapper = styled.div`
   overflow-x: scroll;
 `;
 
-const BorderedTable = styled(Table)<{
+const BorderedTable = styled(Table, {
+  shouldForwardProp: (prop) => !prop.startsWith("$"),
+})<{
   $uniformWidth?: boolean;
   $bordered?: boolean;
 }>`

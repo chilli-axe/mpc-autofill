@@ -66,23 +66,31 @@ repos:
     rev: "v2.7.1"
     hooks:
       - id: prettier
-  - repo: https://github.com/pre-commit/mirrors-eslint
-    rev: "v8.24.0"
+  - repo: local
     hooks:
-      - id: eslint
-        files: \.tsx?$
-        types: [file]
-        additional_dependencies:
-          - eslint@8.24.0
-          - typescript@4.9.4
-          - eslint-config-prettier@v8.5.0
-          - eslint-config-next@v14.2.16
-          - eslint-plugin-promise@v6.0.1
-          - eslint-plugin-n@v15.3.0
-          - eslint-plugin-import@v2.26.0
-          - eslint-config-standard@v17.0.0
-          - eslint-plugin-simple-import-sort@10.0.0
-          - "@typescript-eslint/eslint-plugin@6.5.0"
-          - "@typescript-eslint/parser@5.49.0"
-        args:
-          - --fix
+      - id: eslint-frontend
+        name: ESLint (frontend)
+        language: system
+        entry: node frontend/node_modules/eslint/bin/eslint.js --config frontend/eslint.config.js --fix
+        files: ^frontend/.*\.tsx?$
+        require_serial: true
+      - id: eslint-github-release-reverse-proxy
+        name: ESLint (github-release-reverse-proxy)
+        language: system
+        entry: node github-release-reverse-proxy/node_modules/eslint/bin/eslint.js --config github-release-reverse-proxy/eslint.config.mjs --fix
+        files: ^github-release-reverse-proxy/.*\.tsx?$
+        exclude: /worker-configuration\.d\.ts$
+        require_serial: true
+      - id: eslint-image-cdn
+        name: ESLint (image-cdn)
+        language: system
+        entry: node image-cdn/node_modules/eslint/bin/eslint.js --config image-cdn/eslint.config.mjs --fix
+        files: ^image-cdn/.*\.tsx?$
+        exclude: /worker-configuration\.d\.ts$
+        require_serial: true
+      - id: eslint-schemas
+        name: ESLint (schemas)
+        language: system
+        entry: node schemas/node_modules/eslint/bin/eslint.js --config schemas/eslint.config.mjs --fix
+        files: ^schemas/.*\.tsx?$
+        require_serial: true

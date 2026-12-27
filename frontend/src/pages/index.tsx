@@ -1,7 +1,6 @@
 import Head from "next/head";
 import Link from "next/link";
 import React from "react";
-import Button from "react-bootstrap/Button";
 import Col from "react-bootstrap/Col";
 import Row from "react-bootstrap/Row";
 
@@ -21,11 +20,11 @@ function JumpIntoEditorButton() {
     <Row className="justify-content-center">
       <Col xl={6} lg={6} md={8} sm={12} xs={12}>
         {anyBackendConfigured ? (
-          <Link href="/editor" passHref legacyBehavior>
-            <div className="d-grid gap-0">
-              <Button>Jump into the project editor!</Button>
-            </div>
-          </Link>
+          <div className="d-grid gap-0">
+            <Link href="/editor" className="btn btn-primary">
+              Jump into the project editor!
+            </Link>
+          </div>
         ) : (
           <p style={{ textAlign: "center" }}>
             Click the <b>Sources</b> button in the top-right to get started!

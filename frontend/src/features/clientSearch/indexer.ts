@@ -22,7 +22,7 @@ import {
   RemoteFileHandleParams,
 } from "@/common/types";
 import { OramaSchema } from "@/common/types";
-import { extractNameAndTags } from "@/features/clientSearch/tags";
+import { extractNameAndTags, flattenTags } from "@/features/clientSearch/tags";
 
 import {
   DriveMetadata,
@@ -211,7 +211,7 @@ abstract class Indexer {
       },
     });
     const tagsMap = new Map(
-      (tags ?? []).map((tag) => [tag.name.toLowerCase(), tag])
+      flattenTags(tags ?? []).map((tag) => [tag.name.toLowerCase(), tag])
     );
     const allImages = (
       await Promise.all(folders.map((folder) => this.exploreFolder(folder)))

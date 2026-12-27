@@ -51,7 +51,6 @@ import {
   SearchQuery,
   SearchResults,
   SearchSettings,
-  SourceDocuments,
 } from "@/common/types";
 import { useRemoteBackendConfigured } from "@/store/slices/backendSlice";
 import { RootState } from "@/store/store";
@@ -422,7 +421,7 @@ export async function APIEditorSearch(
 
 export async function APIGetSources(
   backendURL: string
-): Promise<SourceDocuments> {
+): Promise<SourcesResponse> {
   const rawResponse = await fetch(formatURL(backendURL, "/2/sources/"), {
     method: "GET",
     credentials: "same-origin",
@@ -430,7 +429,7 @@ export async function APIGetSources(
   });
   return rawResponse.json().then((content) => {
     if (rawResponse.status === 200 && content.results != null) {
-      return (content as SourcesResponse).results;
+      return content as SourcesResponse;
     }
     throw { name: content.name, message: content.message };
   });
