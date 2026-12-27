@@ -5,7 +5,7 @@ runs:
   steps:
     - uses: actions/setup-node@v6
       with:
-        node-version: 22.15
+        node-version: "22"
         cache: npm
         cache-dependency-path: "*/package-lock.json"
     - name: Install lint dependencies for changed TypeScript projects
