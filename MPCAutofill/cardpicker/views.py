@@ -3,6 +3,7 @@ import json
 from collections import defaultdict
 from random import sample
 from typing import Any, Callable, TypeVar, Union, cast
+from uuid import UUID
 
 import pycountry
 from pydantic import ValidationError
@@ -17,6 +18,7 @@ from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
 from cardpicker.constants import (
+    CANONICAL_CARD_SEARCH_MAX_PAGE_SIZE,
     CARDS_PAGE_SIZE,
     DEFAULT_LANGUAGE,
     EDITOR_SEARCH_MAX_QUERIES,
@@ -33,6 +35,7 @@ from cardpicker.models import (
     summarise_contributions,
 )
 from cardpicker.schema_types import (
+    CanonicalCardSearchRequest,
     CardbacksRequest,
     CardbacksResponse,
     CardsRequest,
@@ -66,6 +69,7 @@ from cardpicker.schema_types import (
     TagsResponse,
 )
 from cardpicker.schema_types import Cards as SampleCards
+from cardpicker.search.canonical import search_canonical_cards
 from cardpicker.search.search_functions import (
     get_new_cards_paginator,
     get_search,
@@ -173,6 +177,38 @@ def old_post_editor_search(request: HttpRequest) -> HttpResponse:
             )
             results[query][card_type.value] = hits
     return JsonResponse(OldEditorSearchResponse(results=results).model_dump())
+
+
+@csrf_exempt
+@ErrorWrappers.to_json
+def post_canonical_card_search(request: HttpRequest) -> HttpResponse:
+    if request.method != "POST":
+        raise BadRequestException("Expected POST request.")
+
+    try:
+        payload = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError) as e:
+        raise BadRequestException("Invalid JSON.") from e
+    search = CanonicalCardSearchRequest.model_validate(payload)
+    if payload.keys() - CanonicalCardSearchRequest.model_fields.keys():
+        raise BadRequestException("Unexpected canonical search field.")
+    if any(len(row) != 2 for row in search.searchSettings.sourceSettings.sources):
+        raise BadRequestException("Expected source ID and enabled flag for each source.")
+    if search.pageStart < 0 or not 0 < search.pageSize <= CANONICAL_CARD_SEARCH_MAX_PAGE_SIZE:
+        raise BadRequestException("Invalid page start or page size.")
+    oracle_id = None
+    if "canonicalId" in search.model_fields_set:
+        if search.query is not None:
+            raise BadRequestException("Provide either a query or a canonicalId.")
+        try:
+            oracle_id = UUID(search.canonicalId or "")
+        except ValueError as e:
+            raise BadRequestException("Expected an Oracle UUID for canonicalId.") from e
+    elif "query" not in search.model_fields_set:
+        raise BadRequestException("Provide a query or canonicalId.")
+
+    result = search_canonical_cards(search, oracle_id)
+    return JsonResponse(result.model_dump(exclude_none=True))
 
 
 @csrf_exempt
