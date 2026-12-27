@@ -5,7 +5,7 @@ runs:
     - name: Install npm
       uses: actions/setup-node@v6
       with:
-        node-version: 22.15
+        node-version: "22"
     - name: Compile image CDN
       working-directory: image-cdn
       run: |
