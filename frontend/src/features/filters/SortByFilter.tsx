@@ -1,9 +1,9 @@
 import { useMemo } from "react";
-import { TreeNode } from "react-dropdown-tree-select";
 
 import { SortByOptions } from "@/common/constants";
 import { SortBy } from "@/common/schema_types";
 import { StyledDropdownTreeSelect } from "@/common/StyledDropdownTreeSelect";
+import type { TreeNode } from "@/vendor/react-dropdown-tree-select";
 
 const getSortByOptions = (sortBy: SortBy | undefined) =>
   Object.entries(SortByOptions).map(([value, label]) => ({

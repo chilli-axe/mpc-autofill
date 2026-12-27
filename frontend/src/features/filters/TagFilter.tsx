@@ -1,10 +1,10 @@
 import { useCallback, useMemo, useState } from "react";
 import Form from "react-bootstrap/Form";
-import { TreeNode } from "react-dropdown-tree-select";
 
 import { FilterSettings, Tag } from "@/common/schema_types";
 import { StyledDropdownTreeSelect } from "@/common/StyledDropdownTreeSelect";
 import { useGetTagsQuery } from "@/store/api";
+import type { TreeNode } from "@/vendor/react-dropdown-tree-select";
 
 interface TagFilterProps {
   filterSettings: FilterSettings;

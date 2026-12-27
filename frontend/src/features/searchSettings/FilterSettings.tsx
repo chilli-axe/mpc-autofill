@@ -5,7 +5,6 @@
  */
 
 import React from "react";
-require("react-dropdown-tree-select/dist/styles.css");
 
 import { FilterSettings as FilterSettingsType } from "@/common/types";
 

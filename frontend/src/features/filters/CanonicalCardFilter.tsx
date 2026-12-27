@@ -2,12 +2,12 @@
 
 import { useCallback, useMemo, useState } from "react";
 import Form from "react-bootstrap/Form";
-import { TreeNode } from "react-dropdown-tree-select";
 
 import { Printing, Unknown } from "@/common/constants";
 import { StyledDropdownTreeSelect } from "@/common/StyledDropdownTreeSelect";
 import { useAppSelector } from "@/common/types";
 import { selectCardDocumentsByIdentifiers } from "@/store/slices/cardDocumentsSlice";
+import type { TreeNode } from "@/vendor/react-dropdown-tree-select";
 
 /**
  * Resolve the flat list of selected tree nodes from the printing dropdown into
