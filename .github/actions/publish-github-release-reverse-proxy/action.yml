@@ -10,10 +10,13 @@ inputs:
 runs:
   using: composite
   steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version: "22"
     - name: Deploy GitHub release reverse proxy Worker
       uses: cloudflare/wrangler-action@v3
       with:
-        wranglerVersion: "4.100.0"
+        wranglerVersion: "4.177.0"
         apiToken: ${{ inputs.cloudflare-api-token }}
         accountId: ${{ inputs.cloudflare-account-id }}
         workingDirectory: github-release-reverse-proxy
