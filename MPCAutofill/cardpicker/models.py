@@ -1,6 +1,5 @@
 import itertools
 import uuid
-from collections import defaultdict
 from datetime import date, datetime, timedelta
 from typing import Any, Optional, Self
 
@@ -8,7 +7,7 @@ from django.contrib.auth.models import User
 from django.contrib.postgres.fields import ArrayField
 from django.contrib.postgres.indexes import GinIndex
 from django.contrib.postgres.search import SearchVector
-from django.db import connection, models, transaction
+from django.db import models, transaction
 from django.db.models.functions import Collate
 from django.utils import dateformat, timezone
 from django.utils.translation import gettext_lazy
@@ -131,25 +130,19 @@ class Source(models.Model):
         )
 
     def count(self) -> tuple[str, str, str, str, float]:
-        # return the number of cards that this Source created, and the Source's average DPI
-        qty_cards = Card.objects.filter(source=self).filter(card_type=CardTypes.CARD).count()
-        qty_cardbacks = Card.objects.filter(source=self).filter(card_type=CardTypes.CARDBACK).count()
-        qty_tokens = Card.objects.filter(source=self).filter(card_type=CardTypes.TOKEN).count()
-        qty_all = qty_cards + qty_cardbacks + qty_tokens
-
-        # if this source has any cards/cardbacks/tokens, average the dpi of all of their things
-        avg_dpi = 0
-        if qty_all > 0:
-            avg_dpi = int(
-                (Card.objects.filter(source=self).aggregate(models.Sum("dpi"))["dpi__sum"] if qty_cards > 0 else 0)
-                / qty_all
-            )
+        counts = Card.objects.filter(source=self).aggregate(
+            total=models.Count("pk"),
+            cards=models.Count("pk", filter=models.Q(card_type=CardTypes.CARD)),
+            cardbacks=models.Count("pk", filter=models.Q(card_type=CardTypes.CARDBACK)),
+            tokens=models.Count("pk", filter=models.Q(card_type=CardTypes.TOKEN)),
+            avg_dpi=models.Avg("dpi", default=0),
+        )
         return (
-            f"{qty_all :,d}",
-            f"{qty_cards :,d}",
-            f"{qty_cardbacks :,d}",
-            f"{qty_tokens :,d}",
-            avg_dpi,
+            f"{counts['total']:,d}",
+            f"{counts['cards']:,d}",
+            f"{counts['cardbacks']:,d}",
+            f"{counts['tokens']:,d}",
+            int(counts["avg_dpi"]),
         )
 
     class Meta:
@@ -176,88 +169,40 @@ class Source(models.Model):
 
 
 def summarise_contributions() -> tuple[list[SourceContribution], dict[str, int], int]:
-    """
-    Report on the number of cards, cardbacks, and tokens that each Source has, as well as the average DPI across all
-    three card types.
-    Rawdogging the SQL here to minimise the number of hits to the database. I might come back to this at some point
-    to rewrite in Django ORM at a later point.
-    """
-
-    with connection.cursor() as cursor:
-        cursor.execute(
-            """
-            SELECT
-                cardpicker_source.name,
-                cardpicker_source.identifier,
-                cardpicker_source.source_type,
-                cardpicker_source.external_link,
-                cardpicker_source.description,
-                cardpicker_source.ordinal,
-                cardpicker_source.is_public,
-                COALESCE(SUM(cardpicker_card.dpi), 0),
-                COUNT(cardpicker_card.dpi),
-                COALESCE(SUM(cardpicker_card.size), 0)
-            FROM cardpicker_source
-            LEFT JOIN cardpicker_card ON cardpicker_source.id = cardpicker_card.source_id
-            GROUP BY cardpicker_source.name,
-                cardpicker_source.identifier,
-                cardpicker_source.source_type,
-                cardpicker_source.external_link,
-                cardpicker_source.description,
-                cardpicker_source.ordinal,
-                cardpicker_source.is_public
-            ORDER BY cardpicker_source.ordinal, cardpicker_source.name
-            """
+    contributions = (
+        Source.objects.alias(
+            active_cards=models.FilteredRelation("card", condition=models.Q(card__deactivated_at__isnull=True))
         )
-        results_1 = cursor.fetchall()
-        cursor.execute(
-            """
-            SELECT
-                cardpicker_source.identifier,
-                cardpicker_card.card_type,
-                COUNT(cardpicker_card.card_type)
-            FROM cardpicker_source
-            LEFT JOIN cardpicker_card ON cardpicker_source.id = cardpicker_card.source_id
-            GROUP BY cardpicker_source.identifier, cardpicker_card.card_type
-            """
+        .annotate(
+            cards=models.Count("active_cards", filter=models.Q(active_cards__card_type=CardTypes.CARD)),
+            cardbacks=models.Count("active_cards", filter=models.Q(active_cards__card_type=CardTypes.CARDBACK)),
+            tokens=models.Count("active_cards", filter=models.Q(active_cards__card_type=CardTypes.TOKEN)),
+            avg_dpi=models.Avg("active_cards__dpi"),
+            total_size=models.Sum("active_cards__size", default=0),
         )
-        results_2 = cursor.fetchall()
-
-    source_card_count_by_type: dict[str, dict[str, int]] = defaultdict(dict)
-    card_count_by_type: dict[str, int] = {card_type: 0 for card_type in CardTypes}
-    for identifier, card_type, count in results_2:
-        if card_type is not None:
-            source_card_count_by_type[identifier][card_type] = count
-            card_count_by_type[card_type] += count
+        .order_by("ordinal", "name")
+    )
     sources = []
+    card_count_by_type: dict[str, int] = {card_type: 0 for card_type in CardTypes}
     total_database_size = 0
-    for (
-        name,
-        identifier,
-        source_type,
-        external_link,
-        description,
-        ordinal,
-        is_public,
-        total_dpi,
-        total_count,
-        total_size,
-    ) in results_1:
-        # note: `identifier` should not be exposed here.
+    for source in contributions:
         sources.append(
             SourceContribution(
-                name=name,
-                sourceType=SourceType(SourceTypeChoices[source_type].label),
-                externalLink=external_link if is_public and external_link else None,
-                description=description,
-                qtyCards=f"{source_card_count_by_type[identifier].get(CardTypes.CARD, 0):,d}",
-                qtyCardbacks=f"{source_card_count_by_type[identifier].get(CardTypes.CARDBACK, 0) :,d}",
-                qtyTokens=f"{source_card_count_by_type[identifier].get(CardTypes.TOKEN, 0) :,d}",
-                avgdpi=f"{(total_dpi / total_count):.2f}" if total_count > 0 else "0",
-                size=f"{(total_size / 1_000_000_000):.2f} GB",
+                name=source.name,
+                sourceType=SourceType(SourceTypeChoices[source.source_type].label),
+                externalLink=source.format_external_link(),
+                description=source.description,
+                qtyCards=f"{source.cards:,d}",
+                qtyCardbacks=f"{source.cardbacks:,d}",
+                qtyTokens=f"{source.tokens:,d}",
+                avgdpi=f"{source.avg_dpi:.2f}" if source.avg_dpi is not None else "0",
+                size=f"{source.total_size / 1_000_000_000:.2f} GB",
             )
         )
-        total_database_size += total_size
+        card_count_by_type[CardTypes.CARD] += source.cards
+        card_count_by_type[CardTypes.CARDBACK] += source.cardbacks
+        card_count_by_type[CardTypes.TOKEN] += source.tokens
+        total_database_size += source.total_size
     return sources, card_count_by_type, total_database_size
 
 
@@ -299,8 +244,14 @@ class CardQuerySet(models.QuerySet["Card"]):
         )
 
 
+class ActiveCardManager(models.Manager["Card"]):
+    def get_queryset(self) -> models.QuerySet["Card"]:
+        return super().get_queryset().filter(deactivated_at__isnull=True)
+
+
 class Card(models.Model):
-    objects = CardQuerySet.as_manager()
+    objects = ActiveCardManager.from_queryset(CardQuerySet)()
+    all_objects = CardQuerySet.as_manager()
 
     card_type = models.CharField(max_length=20, choices=CardTypes.choices, default=CardTypes.CARD)
     identifier = models.CharField(max_length=200, unique=True)
@@ -314,6 +265,7 @@ class Card(models.Model):
     extension = models.CharField(max_length=200)
     date_created = models.DateTimeField(default=datetime.now)
     date_modified = models.DateTimeField(default=datetime.now)
+    deactivated_at = models.DateTimeField(null=True, blank=True)
     size = models.IntegerField()
     tags = ArrayField(models.CharField(max_length=20), default=list, blank=True)  # null=True is just for admin panel
     language = models.CharField(max_length=5)
@@ -504,7 +456,7 @@ class Project(models.Model):
         return max_slot + 1
 
     def get_project_members(self) -> dict[str, dict[str, list[dict[str, Any]]]]:  # TODO: horrific typing
-        members = list(ProjectMember.objects.filter(project=self))
+        members = ProjectMember.objects.filter(project=self).select_related("card")
         # TODO: consider rewriting this to groupby in SQL
         return {
             face: {
@@ -523,31 +475,27 @@ class Project(models.Model):
         :param records: A set of records which follow the schema of `get_project_members`.
         :return: None
         """
-        # TODO: protection against bad data here
-
-        card_identifiers = set()
-        for face in records.keys():
-            for query in records[face].keys():
-                for record in records[face][query]:
-                    if (card_identifier := record.get("card_identifier"), None) is not None:
-                        card_identifiers.add(card_identifier)
-
-        card_identifiers_to_pk: dict[str, Card] = {
-            x.identifier: x for x in Card.objects.filter(identifier__in=card_identifiers)
+        selections = [
+            (face, query, record["slot"], record.get("card_identifier"))
+            for face in Faces
+            for query, values in records.get(face, {}).items()
+            for record in values
+        ]
+        identifiers = {identifier for _, _, _, identifier in selections if identifier is not None}
+        card_ids = dict(Card.objects.filter(identifier__in=identifiers).values_list("identifier", "pk"))
+        unavailable = {
+            (member.face, member.query, member.slot): member.card_id
+            for member in ProjectMember.objects.filter(project=self, card__deactivated_at__isnull=False)
         }
-        members: list[ProjectMember] = [
+        members = [
             ProjectMember(
-                card=card_identifiers_to_pk[card_identifier]
-                if (card_identifier := value.get("card_identifier", None)) is not None
-                else None,
-                slot=value["slot"],
+                project=self,
+                card_id=card_ids.get(identifier) if identifier is not None else unavailable.get((face, query, slot)),
+                slot=slot,
                 query=query,
                 face=face,
             )
-            for face in Faces
-            if (face_members := records.get(face, None)) is not None
-            for query, values in face_members.items()
-            for value in values
+            for face, query, slot, identifier in selections
         ]
         with transaction.atomic():
             ProjectMember.objects.filter(project=self).delete()
@@ -580,7 +528,7 @@ class ProjectMember(models.Model):
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "card_identifier": self.card.identifier if self.card else None,
+            "card_identifier": self.card.identifier if self.card and self.card.deactivated_at is None else None,
             "query": self.query,
             "slot": self.slot,
             "face": self.face,

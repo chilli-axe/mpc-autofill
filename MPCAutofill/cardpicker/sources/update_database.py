@@ -7,6 +7,7 @@ from typing import Optional, Type
 
 from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
 
 from cardpicker.constants import DEFAULT_LANGUAGE, MAX_SIZE_MB
 from cardpicker.models import Card, CardTypes, Source
@@ -24,7 +25,7 @@ def add_images_in_folder_to_list(source_type: Type[SourceType], folder: Folder, 
     try:
         images.extend(source_type.get_all_images_inside_folder(folder))
     except Exception as e:
-        print(f"Uncaught exception while adding images in folder to list: **{e}**")
+        print(f"Uncaught exception while adding images in folder to list: {TEXT_BOLD}{e}{TEXT_END}")
 
 
 def explore_folder(source: Source, source_type: Type[SourceType], root_folder: Folder) -> list[Image]:
@@ -54,7 +55,7 @@ def transform_image_into_object(source: Source, image: Image, tags: Tags) -> Car
     # reasons why an image might be invalid
     assert image.size <= (
         MAX_SIZE_MB * 1_000_000
-    ), f"Image size is greater than {MAX_SIZE_MB} MB at **{int(image.size / 1_000_000)}** MB"
+    ), f"Image size is greater than {MAX_SIZE_MB} MB at {TEXT_BOLD}{int(image.size / 1_000_000)}{TEXT_END} MB"
     # this can also raise AssertionError
     language, name, extracted_tags, extension, canonical_card_pk, canonical_artist_pk = image.unpack_name(tags=tags)
 
@@ -129,12 +130,12 @@ def transform_images_into_objects(source: Source, images: list[Image], tags: Tag
                 token_count += 1
         except AssertionError as e:
             errors.append(
-                f"Assertion error while processing **{image.name}** (identifier **{image.id}**) will not be indexed "
-                f"for the following reason: **{e}**"
+                f"Assertion error while processing {TEXT_BOLD}{image.name}{TEXT_END} (identifier {TEXT_BOLD}{image.id}{TEXT_END}) will not be indexed "
+                f"for the following reason: {TEXT_BOLD}{e}{TEXT_END}"
             )
         except Exception as e:
             errors.append(
-                f"Uncaught exception while processing image **{image.name}** (identifier **{image.id}**): **{e}**"
+                f"Uncaught exception while processing image {TEXT_BOLD}{image.name}{TEXT_END} (identifier {TEXT_BOLD}{image.id}{TEXT_END}): {TEXT_BOLD}{e}{TEXT_END}"
             )
     print(
         f" and done! Generated {TEXT_BOLD}{card_count:,}{TEXT_END} card/s, {TEXT_BOLD}{cardback_count:,}{TEXT_END} "
@@ -154,39 +155,38 @@ def bulk_sync_objects(source: Source, cards: list[Card]) -> None:
     t0 = time.time()
 
     incoming = {card.identifier: card for card in cards}
-    incoming_ids = set(incoming.keys())
-    existing = {card.identifier: card for card in Card.objects.filter(source=source)}
-    existing_ids = set(existing.keys())
+    existing = Card.objects.filter(source=source).in_bulk(field_name="identifier")
+    missing_ids = existing.keys() - incoming.keys()
+    returning = Card.all_objects.filter(deactivated_at__isnull=False).in_bulk(
+        incoming.keys() - existing.keys(), field_name="identifier"
+    )
+    existing.update(returning)
 
-    created = [incoming[identifier] for identifier in incoming_ids - existing_ids]
+    created: list[Card] = []
     updated: list[Card] = []
-    for identifier in incoming_ids & existing_ids:
-        if (
-            # if an update has been recorded on the source's end...
-            (incoming[identifier].date_modified > existing[identifier].date_modified)
-            # or if the card's tags have changed...
-            | (set(incoming[identifier].tags) != set(existing[identifier].tags))
-            # or if the card's name has changed...
-            | (incoming[identifier].name != existing[identifier].name)
-            # or if the canonical card this card is associated with has changed...
-            | (incoming[identifier].canonical_card_id != existing[identifier].canonical_card_id)
-            # or if the canonical artist this card is associated with has changed.
-            | (incoming[identifier].canonical_artist_id != existing[identifier].canonical_artist_id)
-            # or if there was a change to searchq formulation that requires invalidation. this is probably really expensive.
-            | (incoming[identifier].searchq != existing[identifier].searchq)
+    for identifier, card in incoming.items():
+        previous = existing.get(identifier)
+        if previous is None:
+            created.append(card)
+        elif (
+            previous.deactivated_at is not None
+            or card.date_modified > previous.date_modified
+            or set(card.tags) != set(previous.tags)
+            or card.name != previous.name
+            or card.canonical_card_id != previous.canonical_card_id
+            or card.canonical_artist_id != previous.canonical_artist_id
+            or card.searchq != previous.searchq
         ):
-            # record an update for this card
-            incoming[identifier].pk = existing[identifier].pk  # this must be explicitly set for bulk_update.
-            updated.append(incoming[identifier])
-    deleted_ids = existing_ids - incoming_ids
+            card.pk = previous.pk  # this must be explicitly set for bulk_update.
+            card.deactivated_at = None
+            updated.append(card)
 
     with transaction.atomic():
         if created:
             Card.objects.bulk_create(created)
         if updated:
-            Card.objects.bulk_update(
+            Card.all_objects.bulk_update(
                 updated,
-                # update every field except for `identifier`
                 [
                     "card_type",
                     "name",
@@ -199,6 +199,7 @@ def bulk_sync_objects(source: Source, cards: list[Card]) -> None:
                     "extension",
                     "date_created",
                     "date_modified",
+                    "deactivated_at",
                     "size",
                     "tags",
                     "language",
@@ -207,13 +208,14 @@ def bulk_sync_objects(source: Source, cards: list[Card]) -> None:
                 ],
                 batch_size=1000,
             )
-        if deleted_ids:
-            Card.objects.filter(identifier__in=deleted_ids).delete()
+        deactivated = Card.objects.filter(source=source, identifier__in=missing_ids).update(
+            deactivated_at=timezone.now()
+        )
     print(
         f" and done! That took {TEXT_BOLD}{(time.time() - t0):.2f}{TEXT_END} seconds.\n"
         f"Created {TEXT_BOLD}{len(created)}{TEXT_END}, "
         f"updated {TEXT_BOLD}{len(updated)}{TEXT_END}, "
-        f"and deleted {TEXT_BOLD}{len(deleted_ids)}{TEXT_END} cards."
+        f"and deactivated {TEXT_BOLD}{deactivated}{TEXT_END} cards."
     )
 
 

@@ -18,7 +18,7 @@ def read_sources_csv() -> list[Source]:
         i = 0
         for row in drivesreader:
             name: str = row["name"].strip()
-            key = name.replace(" ", "_").translate(str.maketrans("", "", "!\"#$%&'()*+,./:;<=>?@[\]^`{|}~"))
+            key = name.replace(" ", "_").translate(str.maketrans("", "", "!\"#$%&'()*+,./:;<=>?@[\\]^`{|}~"))
             sources.append(
                 Source(
                     key=key,
