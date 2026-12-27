@@ -1,0 +1,45 @@
+{
+  "title": "Canonical Card Search Request",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "query": {
+      "description": "Search canonical names. Use null to browse all matching names. Mutually exclusive with canonicalId.",
+      "type": ["string", "null"]
+    },
+    "canonicalId": {
+      "description": "Supply the Oracle ID from a name result to retrieve a page of printings with their matching images. Mutually exclusive with query.",
+      "type": "string",
+      "minLength": 1
+    },
+    "cardIdentifiers": {
+      "description": "Restrict results to these Card identifiers. An empty list matches no images.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "cardTypes": {
+      "type": "array",
+      "items": { "$ref": "../CardType.json" }
+    },
+    "searchSettings": {
+      "$ref": "../SearchSettings.json"
+    },
+    "sortBy": {
+      "$ref": "../SortBy.json"
+    },
+    "pageStart": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "pageSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    }
+  },
+  "required": ["cardTypes", "searchSettings", "pageStart", "pageSize"],
+  "if": { "required": ["canonicalId"] },
+  "then": { "properties": { "query": { "type": "null" } } },
+  "else": { "required": ["query"] },
+  "additionalProperties": false
+}

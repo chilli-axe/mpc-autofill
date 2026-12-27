@@ -12,6 +12,12 @@ class Game(str, Enum):
     MTG = "MTG"
 
 
+class CardType(str, Enum):
+    CARD = "CARD"
+    CARDBACK = "CARDBACK"
+    TOKEN = "TOKEN"
+
+
 class FilterSettings(BaseModel):
     excludesTags: List[str]
     """The tags which the cards must *not* have to be included in search results"""
@@ -51,16 +57,45 @@ class SearchSettings(BaseModel):
     sourceSettings: SourceSettings
 
 
-class CardbacksRequest(BaseModel):
+class SortBy(str, Enum):
+    dateCreatedAscending = "dateCreatedAscending"
+    dateCreatedDescending = "dateCreatedDescending"
+    dateModifiedAscending = "dateModifiedAscending"
+    dateModifiedDescending = "dateModifiedDescending"
+    nameAscending = "nameAscending"
+    nameDescending = "nameDescending"
+    popularityAllTimeDescending = "popularityAllTimeDescending"
+    popularityMonthDescending = "popularityMonthDescending"
+    popularityTodayDescending = "popularityTodayDescending"
+    popularityWeekDescending = "popularityWeekDescending"
+
+
+class CanonicalCardSearchRequest(BaseModel):
+    cardTypes: List[CardType]
+    pageSize: int
+    pageStart: int
     searchSettings: SearchSettings
+    canonicalId: Optional[str] = None
+    """Supply the Oracle ID from a name result to retrieve a page of printings with their
+    matching images. Mutually exclusive with query.
+    """
+    cardIdentifiers: Optional[List[str]] = None
+    """Restrict results to these Card identifiers. An empty list matches no images."""
+
+    query: Optional[str] = None
+    """Search canonical names. Use null to browse all matching names. Mutually exclusive with
+    canonicalId.
+    """
+    sortBy: Optional[SortBy] = None
 
 
-class CardbacksResponse(BaseModel):
-    cardbacks: List[str]
+class CanonicalCardName(BaseModel):
+    canonicalId: str
+    """The Oracle ID shared by the card's printings."""
 
-
-class CardsRequest(BaseModel):
-    cardIdentifiers: List[str]
+    name: str
+    printingCount: int
+    """Number of distinct printings with at least one matching image."""
 
 
 class CanonicalArtistClass(BaseModel):
@@ -76,12 +111,6 @@ class CanonicalCardClass(BaseModel):
     smallThumbnailUrl: str
     artist: Optional[str] = None
     canonicalId: Optional[str] = None
-
-
-class CardType(str, Enum):
-    CARD = "CARD"
-    CARDBACK = "CARDBACK"
-    TOKEN = "TOKEN"
 
 
 class DownloadCounts(BaseModel):
@@ -125,6 +154,43 @@ class Card(BaseModel):
     downloads: Optional[DownloadCounts] = None
     sourceExternalLink: Optional[str] = None
     sourceType: Optional[SourceType] = None
+
+
+class CanonicalCardPrinting(BaseModel):
+    cards: List[Card]
+    """All images matching the search settings for this printing."""
+
+    collectorNumber: str
+    expansionCode: str
+    expansionName: str
+    identifier: str
+    """The canonical ID of this printing."""
+
+    smallThumbnailUrls: List[str]
+    """Thumbnail URLs, can be more than one in the case of double-faced cards."""
+
+
+class CanonicalCardSearchResponse(BaseModel):
+    count: int
+    """Total matching names or printings before pagination."""
+
+    names: Optional[List[CanonicalCardName]] = None
+    """Matching canonical names for a query."""
+
+    printings: Optional[List[CanonicalCardPrinting]] = None
+    """A page of printings for the requested Oracle ID. Pagination applies to printings only."""
+
+
+class CardbacksRequest(BaseModel):
+    searchSettings: SearchSettings
+
+
+class CardbacksResponse(BaseModel):
+    cardbacks: List[str]
+
+
+class CardsRequest(BaseModel):
+    cardIdentifiers: List[str]
 
 
 class CardsResponse(BaseModel):
@@ -177,19 +243,6 @@ class ErrorResponse(BaseModel):
     name: str
     errors: Optional[List[Dict[str, Any]]] = None
     message: Optional[str] = None
-
-
-class SortBy(str, Enum):
-    dateCreatedAscending = "dateCreatedAscending"
-    dateCreatedDescending = "dateCreatedDescending"
-    dateModifiedAscending = "dateModifiedAscending"
-    dateModifiedDescending = "dateModifiedDescending"
-    nameAscending = "nameAscending"
-    nameDescending = "nameDescending"
-    popularityAllTimeDescending = "popularityAllTimeDescending"
-    popularityMonthDescending = "popularityMonthDescending"
-    popularityTodayDescending = "popularityTodayDescending"
-    popularityWeekDescending = "popularityWeekDescending"
 
 
 class ExploreSearchRequest(BaseModel):

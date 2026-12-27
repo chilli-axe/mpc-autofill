@@ -2,10 +2,12 @@
 
 // To parse this data:
 //
-//   import { Convert, CanonicalArtist, CanonicalCard, Card, CardType, DownloadCounts, FilterSettings, Game, ImportSite, Language, NewCardsFirstPage, SearchQuery, SearchSettings, SearchTypeSettings, SortBy, Source, SourceContribution, SourceSettings, SourceType, Tag, CardbacksRequest, CardbacksResponse, CardsRequest, CardsResponse, ContributionsResponse, DFCPairsResponse, DownloadCountsRequest, EditorSearchRequest, EditorSearchResponse, ErrorResponse, ExploreSearchRequest, ExploreSearchResponse, ImportSiteDecklistRequest, ImportSiteDecklistResponse, ImportSitesResponse, InfoResponse, LanguagesResponse, NewCardsFirstPagesResponse, NewCardsPageResponse, OldEditorSearchRequest, OldEditorSearchResponse, SampleCardsResponse, SearchEngineHealthResponse, SourcesResponse, TagsResponse } from "./file";
+//   import { Convert, CanonicalArtist, CanonicalCard, CanonicalCardName, CanonicalCardPrinting, Card, CardType, DownloadCounts, FilterSettings, Game, ImportSite, Language, NewCardsFirstPage, SearchQuery, SearchSettings, SearchTypeSettings, SortBy, Source, SourceContribution, SourceSettings, SourceType, Tag, CanonicalCardSearchRequest, CanonicalCardSearchResponse, CardbacksRequest, CardbacksResponse, CardsRequest, CardsResponse, ContributionsResponse, DFCPairsResponse, DownloadCountsRequest, EditorSearchRequest, EditorSearchResponse, ErrorResponse, ExploreSearchRequest, ExploreSearchResponse, ImportSiteDecklistRequest, ImportSiteDecklistResponse, ImportSitesResponse, InfoResponse, LanguagesResponse, NewCardsFirstPagesResponse, NewCardsPageResponse, OldEditorSearchRequest, OldEditorSearchResponse, SampleCardsResponse, SearchEngineHealthResponse, SourcesResponse, TagsResponse } from "./file";
 //
 //   const canonicalArtist = Convert.toCanonicalArtist(json);
 //   const canonicalCard = Convert.toCanonicalCard(json);
+//   const canonicalCardName = Convert.toCanonicalCardName(json);
+//   const canonicalCardPrinting = Convert.toCanonicalCardPrinting(json);
 //   const card = Convert.toCard(json);
 //   const cardType = Convert.toCardType(json);
 //   const downloadCounts = Convert.toDownloadCounts(json);
@@ -24,6 +26,8 @@
 //   const sourceSettings = Convert.toSourceSettings(json);
 //   const sourceType = Convert.toSourceType(json);
 //   const tag = Convert.toTag(json);
+//   const canonicalCardSearchRequest = Convert.toCanonicalCardSearchRequest(json);
+//   const canonicalCardSearchResponse = Convert.toCanonicalCardSearchResponse(json);
 //   const cardbacksRequest = Convert.toCardbacksRequest(json);
 //   const cardbacksResponse = Convert.toCardbacksResponse(json);
 //   const cardsRequest = Convert.toCardsRequest(json);
@@ -57,8 +61,32 @@ export enum Game {
   Mtg = "MTG",
 }
 
-export interface CardbacksRequest {
+export interface CanonicalCardSearchRequest {
+  /**
+   * Supply the Oracle ID from a name result to retrieve a page of printings with their
+   * matching images. Mutually exclusive with query.
+   */
+  canonicalId?: string;
+  /**
+   * Restrict results to these Card identifiers. An empty list matches no images.
+   */
+  cardIdentifiers?: string[];
+  cardTypes: CardType[];
+  pageSize: number;
+  pageStart: number;
+  /**
+   * Search canonical names. Use null to browse all matching names. Mutually exclusive with
+   * canonicalId.
+   */
+  query?: null | string;
   searchSettings: SearchSettings;
+  sortBy?: SortBy;
+}
+
+export enum CardType {
+  Card = "CARD",
+  Cardback = "CARDBACK",
+  Token = "TOKEN",
 }
 
 export interface SearchSettings {
@@ -112,16 +140,62 @@ export interface SourceSettings {
   sources: Array<Array<boolean | number>>;
 }
 
-export interface CardbacksResponse {
-  cardbacks: string[];
+export enum SortBy {
+  DateCreatedAscending = "dateCreatedAscending",
+  DateCreatedDescending = "dateCreatedDescending",
+  DateModifiedAscending = "dateModifiedAscending",
+  DateModifiedDescending = "dateModifiedDescending",
+  NameAscending = "nameAscending",
+  NameDescending = "nameDescending",
+  PopularityAllTimeDescending = "popularityAllTimeDescending",
+  PopularityMonthDescending = "popularityMonthDescending",
+  PopularityTodayDescending = "popularityTodayDescending",
+  PopularityWeekDescending = "popularityWeekDescending",
 }
 
-export interface CardsRequest {
-  cardIdentifiers: string[];
+export interface CanonicalCardSearchResponse {
+  /**
+   * Total matching names or printings before pagination.
+   */
+  count: number;
+  /**
+   * Matching canonical names for a query.
+   */
+  names?: CanonicalCardName[];
+  /**
+   * A page of printings for the requested Oracle ID. Pagination applies to printings only.
+   */
+  printings?: CanonicalCardPrinting[];
 }
 
-export interface CardsResponse {
-  results: { [key: string]: Card };
+export interface CanonicalCardName {
+  /**
+   * The Oracle ID shared by the card's printings.
+   */
+  canonicalId: string;
+  name: string;
+  /**
+   * Number of distinct printings with at least one matching image.
+   */
+  printingCount: number;
+}
+
+export interface CanonicalCardPrinting {
+  /**
+   * All images matching the search settings for this printing.
+   */
+  cards: Card[];
+  collectorNumber: string;
+  expansionCode: string;
+  expansionName: string;
+  /**
+   * The canonical ID of this printing.
+   */
+  identifier: string;
+  /**
+   * Thumbnail URLs, can be more than one in the case of double-faced cards.
+   */
+  smallThumbnailUrls: string[];
 }
 
 export interface Card {
@@ -171,12 +245,6 @@ export interface CanonicalCard {
   smallThumbnailUrl: string;
 }
 
-export enum CardType {
-  Card = "CARD",
-  Cardback = "CARDBACK",
-  Token = "TOKEN",
-}
-
 export interface DownloadCounts {
   thisMonth: number;
   thisWeek: number;
@@ -188,6 +256,22 @@ export enum SourceType {
   AwsS3 = "AWS S3",
   GoogleDrive = "Google Drive",
   LocalFile = "Local File",
+}
+
+export interface CardbacksRequest {
+  searchSettings: SearchSettings;
+}
+
+export interface CardbacksResponse {
+  cardbacks: string[];
+}
+
+export interface CardsRequest {
+  cardIdentifiers: string[];
+}
+
+export interface CardsResponse {
+  results: { [key: string]: Card };
 }
 
 export interface ContributionsResponse {
@@ -251,19 +335,6 @@ export interface ExploreSearchRequest {
   query: null | string;
   searchSettings: SearchSettings;
   sortBy: SortBy;
-}
-
-export enum SortBy {
-  DateCreatedAscending = "dateCreatedAscending",
-  DateCreatedDescending = "dateCreatedDescending",
-  DateModifiedAscending = "dateModifiedAscending",
-  DateModifiedDescending = "dateModifiedDescending",
-  NameAscending = "nameAscending",
-  NameDescending = "nameDescending",
-  PopularityAllTimeDescending = "popularityAllTimeDescending",
-  PopularityMonthDescending = "popularityMonthDescending",
-  PopularityTodayDescending = "popularityTodayDescending",
-  PopularityWeekDescending = "popularityWeekDescending",
 }
 
 export interface ExploreSearchResponse {
@@ -415,6 +486,24 @@ export class Convert {
     return JSON.stringify(uncast(value, u(r("CanonicalCard"), null)), null, 2);
   }
 
+  public static toCanonicalCardName(json: string): CanonicalCardName {
+    return cast(JSON.parse(json), r("CanonicalCardName"));
+  }
+
+  public static canonicalCardNameToJson(value: CanonicalCardName): string {
+    return JSON.stringify(uncast(value, r("CanonicalCardName")), null, 2);
+  }
+
+  public static toCanonicalCardPrinting(json: string): CanonicalCardPrinting {
+    return cast(JSON.parse(json), r("CanonicalCardPrinting"));
+  }
+
+  public static canonicalCardPrintingToJson(
+    value: CanonicalCardPrinting
+  ): string {
+    return JSON.stringify(uncast(value, r("CanonicalCardPrinting")), null, 2);
+  }
+
   public static toCard(json: string): Card {
     return cast(JSON.parse(json), r("Card"));
   }
@@ -557,6 +646,38 @@ export class Convert {
 
   public static tagToJson(value: Tag): string {
     return JSON.stringify(uncast(value, r("Tag")), null, 2);
+  }
+
+  public static toCanonicalCardSearchRequest(
+    json: string
+  ): CanonicalCardSearchRequest {
+    return cast(JSON.parse(json), r("CanonicalCardSearchRequest"));
+  }
+
+  public static canonicalCardSearchRequestToJson(
+    value: CanonicalCardSearchRequest
+  ): string {
+    return JSON.stringify(
+      uncast(value, r("CanonicalCardSearchRequest")),
+      null,
+      2
+    );
+  }
+
+  public static toCanonicalCardSearchResponse(
+    json: string
+  ): CanonicalCardSearchResponse {
+    return cast(JSON.parse(json), r("CanonicalCardSearchResponse"));
+  }
+
+  public static canonicalCardSearchResponseToJson(
+    value: CanonicalCardSearchResponse
+  ): string {
+    return JSON.stringify(
+      uncast(value, r("CanonicalCardSearchResponse")),
+      null,
+      2
+    );
   }
 
   public static toCardbacksRequest(json: string): CardbacksRequest {
@@ -993,13 +1114,24 @@ function r(name: string) {
 }
 
 const typeMap: any = {
-  CardbacksRequest: o(
+  CanonicalCardSearchRequest: o(
     [
+      { json: "canonicalId", js: "canonicalId", typ: u(undefined, "") },
+      {
+        json: "cardIdentifiers",
+        js: "cardIdentifiers",
+        typ: u(undefined, a("")),
+      },
+      { json: "cardTypes", js: "cardTypes", typ: a(r("CardType")) },
+      { json: "pageSize", js: "pageSize", typ: 0 },
+      { json: "pageStart", js: "pageStart", typ: 0 },
+      { json: "query", js: "query", typ: u(undefined, u(null, "")) },
       {
         json: "searchSettings",
         js: "searchSettings",
         typ: r("SearchSettings"),
       },
+      { json: "sortBy", js: "sortBy", typ: u(undefined, r("SortBy")) },
     ],
     false
   ),
@@ -1045,16 +1177,39 @@ const typeMap: any = {
     [{ json: "sources", js: "sources", typ: a(a(u(true, 0))) }],
     false
   ),
-  CardbacksResponse: o(
-    [{ json: "cardbacks", js: "cardbacks", typ: a("") }],
+  CanonicalCardSearchResponse: o(
+    [
+      { json: "count", js: "count", typ: 0 },
+      {
+        json: "names",
+        js: "names",
+        typ: u(undefined, a(r("CanonicalCardName"))),
+      },
+      {
+        json: "printings",
+        js: "printings",
+        typ: u(undefined, a(r("CanonicalCardPrinting"))),
+      },
+    ],
     false
   ),
-  CardsRequest: o(
-    [{ json: "cardIdentifiers", js: "cardIdentifiers", typ: a("") }],
+  CanonicalCardName: o(
+    [
+      { json: "canonicalId", js: "canonicalId", typ: "" },
+      { json: "name", js: "name", typ: "" },
+      { json: "printingCount", js: "printingCount", typ: 0 },
+    ],
     false
   ),
-  CardsResponse: o(
-    [{ json: "results", js: "results", typ: m(r("Card")) }],
+  CanonicalCardPrinting: o(
+    [
+      { json: "cards", js: "cards", typ: a(r("Card")) },
+      { json: "collectorNumber", js: "collectorNumber", typ: "" },
+      { json: "expansionCode", js: "expansionCode", typ: "" },
+      { json: "expansionName", js: "expansionName", typ: "" },
+      { json: "identifier", js: "identifier", typ: "" },
+      { json: "smallThumbnailUrls", js: "smallThumbnailUrls", typ: a("") },
+    ],
     false
   ),
   Card: o(
@@ -1126,6 +1281,28 @@ const typeMap: any = {
       { json: "today", js: "today", typ: 0 },
       { json: "total", js: "total", typ: 0 },
     ],
+    false
+  ),
+  CardbacksRequest: o(
+    [
+      {
+        json: "searchSettings",
+        js: "searchSettings",
+        typ: r("SearchSettings"),
+      },
+    ],
+    false
+  ),
+  CardbacksResponse: o(
+    [{ json: "cardbacks", js: "cardbacks", typ: a("") }],
+    false
+  ),
+  CardsRequest: o(
+    [{ json: "cardIdentifiers", js: "cardIdentifiers", typ: a("") }],
+    false
+  ),
+  CardsResponse: o(
+    [{ json: "results", js: "results", typ: m(r("Card")) }],
     false
   ),
   ContributionsResponse: o(
@@ -1370,7 +1547,6 @@ const typeMap: any = {
   ),
   Game: ["MTG"],
   CardType: ["CARD", "CARDBACK", "TOKEN"],
-  SourceType: ["AWS S3", "Google Drive", "Local File"],
   SortBy: [
     "dateCreatedAscending",
     "dateCreatedDescending",
@@ -1383,4 +1559,5 @@ const typeMap: any = {
     "popularityTodayDescending",
     "popularityWeekDescending",
   ],
+  SourceType: ["AWS S3", "Google Drive", "Local File"],
 };

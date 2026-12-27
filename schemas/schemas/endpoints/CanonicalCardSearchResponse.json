@@ -1,0 +1,25 @@
+{
+  "title": "Canonical Card Search Response",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "names": {
+      "description": "Matching canonical names for a query.",
+      "type": "array",
+      "items": { "$ref": "../CanonicalCardName.json" }
+    },
+    "printings": {
+      "description": "A page of printings for the requested Oracle ID. Pagination applies to printings only.",
+      "type": "array",
+      "items": { "$ref": "../CanonicalCardPrinting.json" }
+    },
+    "count": {
+      "description": "Total matching names or printings before pagination.",
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": ["count"],
+  "oneOf": [{ "required": ["names"] }, { "required": ["printings"] }],
+  "additionalProperties": false
+}

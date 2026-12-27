@@ -1,0 +1,36 @@
+{
+  "title": "Canonical Card Printing",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "identifier": {
+      "description": "The canonical ID of this printing.",
+      "type": "string",
+      "minLength": 1
+    },
+    "expansionCode": { "type": "string" },
+    "expansionName": { "type": "string" },
+    "collectorNumber": { "type": "string" },
+    "smallThumbnailUrls": {
+      "description": "Thumbnail URLs, can be more than one in the case of double-faced cards.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string" }
+    },
+    "cards": {
+      "description": "All images matching the search settings for this printing.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "./Card.json" }
+    }
+  },
+  "required": [
+    "identifier",
+    "expansionCode",
+    "expansionName",
+    "collectorNumber",
+    "smallThumbnailUrls",
+    "cards"
+  ],
+  "additionalProperties": false
+}
