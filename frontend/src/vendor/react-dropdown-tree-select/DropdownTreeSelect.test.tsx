@@ -3,6 +3,11 @@ import userEvent from "@testing-library/user-event";
 
 import DropdownTreeSelect from "./index";
 
+beforeEach(() => {
+  jest.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(320);
+  jest.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(32);
+});
+
 it("selects a nested tag found through inline search", async () => {
   const user = userEvent.setup();
   const onChange = jest.fn();
@@ -90,4 +95,31 @@ it("updates a partial parent and removes the selected group without mutating the
   );
   expect(data[0].children[0].checked).toBe(true);
   expect(data[0].children[1].checked).toBeUndefined();
+});
+
+it("keeps the keyboard target mounted beyond the initial rows", async () => {
+  const user = userEvent.setup();
+  const data = Array.from({ length: 500 }, (_, i) => ({
+    label: `Option ${i}`,
+    value: String(i),
+  }));
+  const onChange = jest.fn();
+  render(
+    <DropdownTreeSelect data={data} inlineSearchInput onChange={onChange} />
+  );
+
+  await user.click(screen.getByRole("button"));
+  const input = screen.getByRole("textbox");
+  expect(screen.queryByText("Option 499")).not.toBeInTheDocument();
+  await user.keyboard("{End}");
+  const last = screen.getByText("Option 499").closest("li");
+  expect(last).toHaveAttribute(
+    "id",
+    input.getAttribute("aria-activedescendant")
+  );
+  expect(screen.getAllByRole("treeitem").length).toBeLessThan(30);
+  await user.keyboard("{Enter}");
+  expect(onChange).toHaveBeenCalledWith(expect.objectContaining(data[499]), [
+    expect.objectContaining(data[499]),
+  ]);
 });

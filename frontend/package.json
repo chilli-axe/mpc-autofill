@@ -43,7 +43,6 @@
     "react-bootstrap": "^2.7.2",
     "react-dom": "^18.3.1",
     "react-dropzone": "^14.2.3",
-    "react-infinite-scroll-component": "^4.5.3",
     "react-redux": "^9.1.2",
     "react-use": "^17.5.0",
     "typescript": "^5.9.3",

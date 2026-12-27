@@ -147,3 +147,18 @@
   margin: 0;
   padding: 0;
 }
+
+.react-dropdown-tree-select .tree-viewport {
+  max-height: min(20rem, 50vh);
+  max-width: 90vw;
+  overflow: auto;
+  overflow-anchor: none;
+}
+.react-dropdown-tree-select .tree-viewport .root {
+  display: grid;
+  grid-template-rows: 1fr;
+  align-items: start;
+}
+.react-dropdown-tree-select .tree-viewport .node {
+  grid-area: 1 / 1;
+}

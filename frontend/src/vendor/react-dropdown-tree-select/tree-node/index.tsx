@@ -46,7 +46,12 @@ const getNodeCx = (props: Props) => {
     .join(" ");
 };
 
-interface Props extends FlatNode, TreeOptions {}
+interface Props extends FlatNode, TreeOptions {
+  searchModeOn: boolean;
+  rowIndex: number;
+  rowStart: number;
+  measureElement: React.RefCallback<HTMLLIElement>;
+}
 
 class TreeNode extends PureComponent<Props> {
   getAriaAttributes = () => {
@@ -108,7 +113,9 @@ class TreeNode extends PureComponent<Props> {
     return (
       <li
         className={liCx}
-        style={style}
+        ref={this.props.measureElement}
+        data-index={this.props.rowIndex}
+        style={{ ...style, transform: `translateY(${this.props.rowStart}px)` }}
         id={liId}
         {...getDataset(dataset)}
         {...this.getAriaAttributes()}

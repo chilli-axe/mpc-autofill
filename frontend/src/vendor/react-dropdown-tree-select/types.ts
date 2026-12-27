@@ -200,7 +200,6 @@ export interface TreeOptions
     | "readOnly"
   > {
   clientId: string;
-  searchModeOn: boolean;
   onCheckboxChange: ToggleChecked;
   onNodeToggle: ToggleExpanded;
   onAction: ActionHandler;
@@ -209,7 +208,7 @@ export interface TreeOptions
 export interface DropdownTreeSelectState {
   showDropdown: boolean;
   currentFocus?: string;
-  searchModeOn: boolean;
+  searchTerm: string;
   allNodesHidden: boolean;
   tree: NodeMap;
   tags: FlatNode[];

@@ -13,7 +13,7 @@ import React, { Component } from "react";
 import { getAriaLabel } from "./a11y";
 import Input from "./input";
 import Tags from "./tags";
-import Tree from "./tree";
+import Tree, { getVisibleRows } from "./tree";
 import TreeManager from "./tree-manager";
 import keyboardNavigation from "./tree-manager/keyboardNavigation";
 import Trigger from "./trigger";
@@ -56,7 +56,7 @@ class DropdownTreeSelect extends Component<
       rootPrefixId: this.clientId,
     });
     this.state = {
-      searchModeOn: false,
+      searchTerm: "",
       allNodesHidden: false,
       showDropdown:
         props.showDropdown === "initial" || props.showDropdown === "always",
@@ -79,7 +79,8 @@ class DropdownTreeSelect extends Component<
           nextProps.showDropdown === "initial" ||
           nextProps.showDropdown === "always" ||
           prevState.showDropdown,
-        ...this.treeManager.getTreeAndTags(),
+        tags: this.treeManager.tags,
+        ...this.getSearchResults(prevState.searchTerm, nextProps),
       };
     });
   }
@@ -91,9 +92,8 @@ class DropdownTreeSelect extends Component<
     }
 
     return {
-      tree: this.treeManager.restoreNodes(), // restore the tree to its pre-search state
-      searchModeOn: false,
-      allNodesHidden: false,
+      ...this.getSearchResults("", this.props),
+      searchTerm: "",
     };
   };
 
@@ -137,22 +137,27 @@ class DropdownTreeSelect extends Component<
     this.handleClick();
   };
 
-  onInputChange = (value: string) => {
-    const searchModeOn = value.length > 0;
-    if (!searchModeOn) {
-      this.setState(this.resetSearchState());
-    } else {
-      const { allNodesHidden, tree } = this.treeManager.filterTree(
-        value,
-        this.props.keepTreeOnSearch,
-        this.props.keepChildrenOnSearch
-      );
-      this.setState({
-        tree,
-        searchModeOn,
-        allNodesHidden,
-      });
-    }
+  getSearchResults(searchTerm: string, props: DropdownTreeSelectProps) {
+    return searchTerm
+      ? this.treeManager.filterTree(
+          searchTerm,
+          props.keepTreeOnSearch,
+          props.keepChildrenOnSearch
+        )
+      : { tree: this.treeManager.restoreNodes(), allNodesHidden: false };
+  }
+
+  onInputChange = (searchTerm: string) => {
+    if (searchTerm === this.state.searchTerm) return;
+    const focused =
+      this.state.currentFocus &&
+      this.treeManager.tree.get(this.state.currentFocus);
+    if (focused) focused._focused = false;
+    this.setState({
+      ...this.getSearchResults(searchTerm, this.props),
+      searchTerm,
+      currentFocus: undefined,
+    });
   };
 
   onTagRemove = (id: string, isKeyboardEvent: boolean) => {
@@ -168,7 +173,7 @@ class DropdownTreeSelect extends Component<
 
   onNodeToggle = (id: string) => {
     this.treeManager.toggleNodeExpandState(id);
-    const tree = this.state.searchModeOn
+    const tree = this.state.searchTerm
       ? this.treeManager.matchTree
       : this.treeManager.tree;
     this.setState({ tree });
@@ -181,7 +186,7 @@ class DropdownTreeSelect extends Component<
     callback?: (tags: FlatNode[]) => void
   ) => {
     const { mode, keepOpenOnSelect, clearSearchOnChange } = this.props;
-    const { currentFocus, searchModeOn } = this.state;
+    const { currentFocus, searchTerm } = this.state;
     this.treeManager.setNodeCheckedState(id, checked);
     let tags = this.treeManager.tags;
     const isSingleSelect = mode === "simpleSelect" || mode === "radioSelect";
@@ -197,7 +202,7 @@ class DropdownTreeSelect extends Component<
       tags = this.treeManager.tags;
     }
 
-    const tree = searchModeOn
+    const tree = searchTerm
       ? this.treeManager.matchTree
       : this.treeManager.tree;
     const nextState = {
@@ -245,9 +250,9 @@ class DropdownTreeSelect extends Component<
 
   onKeyboardKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     const { readOnly, mode, disablePoppingOnBackspace } = this.props;
-    const { showDropdown, tags, searchModeOn, currentFocus } = this.state;
+    const { showDropdown, tags, searchTerm, currentFocus } = this.state;
     const tm = this.treeManager;
-    const tree = searchModeOn ? tm.matchTree : tm.tree;
+    const tree = searchTerm ? tm.matchTree : tm.tree;
 
     if (
       !showDropdown &&
@@ -263,15 +268,12 @@ class DropdownTreeSelect extends Component<
         tree,
         e.key,
         readOnly,
-        !searchModeOn,
+        !searchTerm,
         this.onCheckboxChange,
         this.onNodeToggle
       );
       if (newFocus !== currentFocus) {
-        this.setState({ currentFocus: newFocus }, () => {
-          const ele = document && document.getElementById(`${newFocus}_li`);
-          ele && ele.scrollIntoView();
-        });
+        this.setState({ currentFocus: newFocus });
       }
     } else if (showDropdown && ["Escape", "Tab"].indexOf(e.key) > -1) {
       if (mode === "simpleSelect" && currentFocus && tree.has(currentFocus)) {
@@ -316,14 +318,18 @@ class DropdownTreeSelect extends Component<
       inlineSearchInput = false,
       tabIndex = 0,
     } = this.props;
-    const { showDropdown, currentFocus, tags } = this.state;
+    const { showDropdown, currentFocus, tags, searchTerm } = this.state;
 
-    const activeDescendant = currentFocus ? `${currentFocus}_li` : undefined;
+    const rows = showDropdown
+      ? getVisibleRows(this.state.tree, !!searchTerm)
+      : [];
+    const activeIndex = currentFocus
+      ? rows.findIndex((node) => node._id === currentFocus)
+      : -1;
 
     const commonProps = {
       disabled,
       readOnly,
-      activeDescendant,
       texts,
       mode,
       clientId: this.clientId,
@@ -331,6 +337,7 @@ class DropdownTreeSelect extends Component<
 
     const searchInput = (
       <Input
+        activeDescendant={activeIndex >= 0 ? `${currentFocus}_li` : undefined}
         inputRef={(el) => {
           this.searchInput = el;
         }}
@@ -384,15 +391,18 @@ class DropdownTreeSelect extends Component<
                 </span>
               ) : (
                 <Tree
-                  data={this.state.tree}
+                  rows={rows}
+                  activeIndex={activeIndex}
+                  mode={mode}
+                  readOnly={readOnly}
+                  clientId={this.clientId}
                   keepTreeOnSearch={this.props.keepTreeOnSearch}
                   keepChildrenOnSearch={this.props.keepChildrenOnSearch}
-                  searchModeOn={this.state.searchModeOn}
+                  searchTerm={searchTerm}
                   onAction={this.onAction}
                   onCheckboxChange={this.onCheckboxChange}
                   onNodeToggle={this.onNodeToggle}
                   showPartiallySelected={this.props.showPartiallySelected}
-                  {...commonProps}
                 />
               )}
             </div>
