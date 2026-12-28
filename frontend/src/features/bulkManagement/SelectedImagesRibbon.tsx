@@ -39,6 +39,7 @@ import {
 import { selectSearchResultsForQueryOrDefault } from "@/store/slices/searchResultsSlice";
 
 const RibbonText = styled.p`
+  margin-bottom: 0;
   font-size: 0.9em;
   user-select: none;
   -webkit-user-select: none;
@@ -302,11 +303,15 @@ function DeleteSelectedImages({
   );
 }
 
-const VerticallyCentredStack = styled(Stack)`
-  position: relative;
-  top: calc(
-    50% - 20px
-  ); // can't use transform: translate(0, -50%) because it messes with the dropdown
+const RibbonStack = styled(Stack)`
+  @media (max-width: 575px) {
+    .dropdown-toggle {
+      padding-inline: 8px;
+      &::after {
+        display: none;
+      }
+    }
+  }
 `;
 
 type OptionKey =
@@ -414,7 +419,8 @@ export function SelectedImagesRibbon() {
     return (
       <Dropdown>
         <Dropdown.Toggle
-          style={{ height: 29.6 + "px" }}
+          className="py-1"
+          aria-label="More selection options"
           variant="secondary"
           data-testid="more-select-options"
         >
@@ -428,27 +434,31 @@ export function SelectedImagesRibbon() {
   };
 
   return (
-    <VerticallyCentredStack direction="horizontal" className="px-2" gap={0}>
-      <RibbonText className="px-2">
-        <b>{slots.length}</b> card
-        {slots.length != 1 && "s"} selected.
+    <RibbonStack direction="horizontal" className="px-1 px-sm-2" gap={0}>
+      <RibbonText className="px-sm-2">
+        <b>{slots.length}</b>{" "}
+        <span className="d-none d-sm-inline">
+          card{slots.length !== 1 && "s"}{" "}
+        </span>
+        selected.
       </RibbonText>
       {slots.length > 0 && (
         <>
           <RibbonButton onClick={onClick} inDropdown={false}>
             <i className="bi bi-x-lg" />
           </RibbonButton>
-          <RibbonText>│</RibbonText>
+          <RibbonText className="d-none d-sm-block">│</RibbonText>
         </>
       )}
       <div className="ms-auto" />
       <OverflowList
+        className="align-items-center"
         items={validOptions}
         itemRenderer={itemRenderer}
         overflowRenderer={overflowRenderer}
         minVisibleItems={0}
         collapseFrom="end"
       />
-    </VerticallyCentredStack>
+    </RibbonStack>
   );
 }

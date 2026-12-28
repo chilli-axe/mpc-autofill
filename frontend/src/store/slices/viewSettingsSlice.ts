@@ -32,9 +32,6 @@ export const viewSettingsSlice = createAppSlice({
     switchToBack: (state) => {
       state.frontsVisible = false;
     },
-    toggleFaces: (state) => {
-      state.frontsVisible = !state.frontsVisible;
-    },
     setFacetKeys: (state, action: PayloadAction<Array<string>>) => {
       state.facetsVisible = Object.fromEntries(
         action.payload.map((facetKey) => [
@@ -95,7 +92,6 @@ export const viewSettingsSlice = createAppSlice({
 export const {
   switchToFront,
   switchToBack,
-  toggleFaces,
   setFacetKeys,
   setFacetVisible,
   setFacetInvisible,

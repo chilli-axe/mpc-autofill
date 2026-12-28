@@ -1,6 +1,5 @@
 import { DragDropProvider, PointerSensor } from "@dnd-kit/react";
 import { isSortable } from "@dnd-kit/react/sortable";
-import styled from "@emotion/styled";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import React, { useEffect, useRef, useState } from "react";
 import Modal from "react-bootstrap/Modal";
@@ -11,45 +10,8 @@ import { useAppDispatch, useAppSelector } from "@/common/types";
 import { Spinner } from "@/components/Spinner";
 import { MemoizedCardSlot } from "@/features/card/CardSlot";
 import { useGridColumns } from "@/features/card/useGridColumns";
-import {
-  moveSlot,
-  selectIsProjectEmpty,
-  selectProjectMemberIds,
-} from "@/store/slices/projectSlice";
+import { moveSlot, selectProjectMemberIds } from "@/store/slices/projectSlice";
 import { selectActiveFace } from "@/store/slices/viewSettingsSlice";
-
-const CardGridDefaultBackground = styled.div`
-  position: absolute;
-  border: 1px darkgray solid;
-  border-radius: 10px;
-  height: 100%;
-  width: 100%;
-  box-shadow: 0 0 50px 0 black inset;
-`;
-
-const CardGridDefaultText = styled.div`
-  position: relative;
-  font-size: 1.25em;
-  text-align: center;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  text-shadow: 0 4px 15px #000000;
-  max-width: 90%;
-`;
-
-function CardGridDefault() {
-  return (
-    <CardGridDefaultBackground>
-      <CardGridDefaultText>
-        <p>Your project is empty at the moment.</p>
-        <p>
-          Use the <b>Add Cards</b> menu on the right to get started!
-        </p>
-      </CardGridDefaultText>
-    </CardGridDefaultBackground>
-  );
-}
 
 const rowColumns = { xs: 1, md: 2, lg: 3, xxl: 4 };
 
@@ -91,7 +53,6 @@ export function CardGrid() {
   const fetchingCardData = useAppSelector(
     (state) => state.searchResults.status === "loading"
   );
-  const isProjectEmpty = useAppSelector(selectIsProjectEmpty);
   const activeFace = useAppSelector(selectActiveFace);
   const ids = useAppSelector(selectProjectMemberIds, shallowEqual);
   const { columns, measurementRef } = useGridColumns(rowColumns.xs);
@@ -136,7 +97,6 @@ export function CardGrid() {
 
   return (
     <>
-      {isProjectEmpty && <CardGridDefault />}
       <DragDropProvider
         sensors={sensors}
         onDragStart={({ operation: { source } }) => {
@@ -209,7 +169,7 @@ export function CardGrid() {
           </Row>
         </div>
       </DragDropProvider>
-      <Modal scrollable show={fetchingCardData && !isProjectEmpty} centered>
+      <Modal scrollable show={fetchingCardData} centered>
         <Modal.Header>
           <Modal.Title
             style={{ textAlign: "center", userSelect: "none" }}

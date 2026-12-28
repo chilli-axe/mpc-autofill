@@ -1,0 +1,122 @@
+import { expect } from "@playwright/test";
+
+import { cardDocument1 } from "@/common/test-constants";
+import {
+  cardbacksNoResults,
+  cardbacksTwoOtherResults,
+  cardDocumentsThreeResults,
+  defaultHandlers,
+  searchResultsOneResult,
+  searchResultsThreeResults,
+  sourceDocumentsOneResult,
+} from "@/mocks/handlers";
+
+import { test } from "../playwright.setup";
+import { loadPageWithDefaultBackend } from "./test-utils";
+
+test.beforeEach(async ({ network }) => {
+  network.use(
+    cardDocumentsThreeResults,
+    cardbacksTwoOtherResults,
+    sourceDocumentsOneResult,
+    searchResultsOneResult,
+    ...defaultHandlers
+  );
+});
+
+test("editor navigation and slot history", async ({ page }) => {
+  await loadPageWithDefaultBackend(page);
+  const navigation = page.getByRole("navigation", {
+    name: "Project",
+    exact: true,
+  });
+  const editor = navigation.getByRole("button", { name: "Editor" });
+  const print = navigation.getByRole("button", { name: "Print" });
+  const undo = page.getByRole("button", { name: "Undo slot change" });
+  const redo = page.getByRole("button", { name: "Redo slot change" });
+  const input = page.getByRole("textbox", { name: "import-text" });
+  await expect(editor).toHaveAttribute("aria-current", "page");
+  await expect(print).toBeDisabled();
+  await expect(undo).toBeDisabled();
+  await expect(redo).toBeDisabled();
+
+  await input.fill("2x my search query");
+  await page.getByRole("button", { name: "import-text-submit" }).click();
+  await expect(page.getByTestId("front-slot1")).toContainText(
+    cardDocument1.name
+  );
+  await page.getByRole("button", { name: "Backs", exact: true }).click();
+  await expect(page.getByTestId("back-slot1")).toBeVisible();
+
+  await print.click();
+  await expect(print).toHaveAttribute("aria-current", "page");
+  await expect(
+    page.getByRole("tab", { name: /MakePlayingCards/ })
+  ).toBeVisible();
+  await expect(undo).toBeHidden();
+  await editor.click();
+  await expect(page.getByTestId("back-slot1")).toBeVisible();
+
+  await undo.click();
+  await expect(input).toBeVisible();
+  await expect(print).toBeDisabled();
+  await expect(undo).toBeDisabled();
+  await redo.click();
+  await expect(redo).toBeDisabled();
+  await expect(page.getByTestId("back-slot1")).toBeVisible();
+  await page.getByRole("button", { name: "Fronts", exact: true }).click();
+  await expect(page.getByTestId("front-slot1")).toContainText(
+    cardDocument1.name
+  );
+});
+
+test("the selection menu stays accessible beside the project tools on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await loadPageWithDefaultBackend(page);
+  await page
+    .getByRole("textbox", { name: "import-text" })
+    .fill("2x my search query");
+  await page.getByRole("button", { name: "import-text-submit" }).click();
+  await expect(page.getByTestId("front-slot0")).toContainText(
+    cardDocument1.name
+  );
+  await page.getByLabel("select-front0").click();
+  await page.getByRole("button", { name: "More selection options" }).click();
+  await page.getByText("Select All").click();
+  await expect(page.getByLabel("select-front1").locator("i")).toHaveClass(
+    /bi-check-square/
+  );
+  await expect(
+    page.getByRole("button", { name: "Redo slot change" })
+  ).toBeInViewport();
+  await expect(page.getByTestId("right-panel")).toBeInViewport();
+});
+
+test("rapid undo and redo clicks each restore a version with animations enabled", async ({
+  page,
+  network,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  network.use(searchResultsThreeResults, cardbacksNoResults);
+  await loadPageWithDefaultBackend(page);
+  await page
+    .getByRole("textbox", { name: "import-text" })
+    .fill("my search query");
+  await page.getByRole("button", { name: "import-text-submit" }).click();
+  const slot = page.getByTestId("front-slot0");
+  await expect(slot).toContainText("1 / 3");
+  await slot.getByText("❯").click();
+  await slot.getByText("❯").click();
+  await expect(slot).toContainText("3 / 3");
+
+  await page
+    .getByRole("button", { name: "Undo slot change" })
+    .dblclick({ delay: 45 });
+  await expect(slot).toContainText("1 / 3");
+  await page
+    .getByRole("button", { name: "Redo slot change" })
+    .dblclick({ delay: 45 });
+  await expect(slot).toContainText("3 / 3");
+});
