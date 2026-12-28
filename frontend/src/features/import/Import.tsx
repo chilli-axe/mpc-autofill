@@ -23,11 +23,56 @@ function tabTitle(icon: string, label: string) {
 }
 
 export function Import() {
-  const [show, setShow] = useState(false);
-  const [activeKey, setActiveKey] = useState("text");
   const [textValue, setTextValue] = useState("");
-  const close = () => setShow(false);
+  return <ImportTabs textValue={textValue} onTextChange={setTextValue} />;
+}
 
+interface ImportTabsProps {
+  textValue: string;
+  onTextChange: (text: string) => void;
+  onImportComplete?: () => void;
+}
+function ImportTabs({
+  textValue,
+  onTextChange,
+  onImportComplete,
+}: ImportTabsProps) {
+  const [activeKey, setActiveKey] = useState("text");
+
+  return (
+    <Tabs
+      variant="underline"
+      className="mb-2"
+      activeKey={activeKey}
+      onSelect={(key) => key && setActiveKey(key)}
+      transition={false}
+      unmountOnExit
+    >
+      <Tab eventKey="text" title={tabTitle("card-text", "Text")}>
+        <ImportText
+          autoFocus
+          onImportComplete={onImportComplete}
+          textValue={textValue}
+          onTextChange={onTextChange}
+        />
+      </Tab>
+      <Tab eventKey="url" title={tabTitle("link-45deg", "URL")}>
+        <ImportURL autoFocus onImportComplete={onImportComplete} />
+      </Tab>
+      <Tab eventKey="csv" title={tabTitle("file-earmark-spreadsheet", "CSV")}>
+        <ImportCSV onImportComplete={onImportComplete} />
+      </Tab>
+      <Tab eventKey="xml" title={tabTitle("file-code", "XML")}>
+        <ImportXML onImportComplete={onImportComplete} />
+      </Tab>
+    </Tabs>
+  );
+}
+
+export function ImportSidebarAction() {
+  const [textValue, setTextValue] = useState("");
+  const [show, setShow] = useState(false);
+  const close = () => setShow(false);
   return (
     <>
       <SidebarAction
@@ -47,35 +92,11 @@ export function Import() {
           <Modal.Title id="import-title">Add Cards</Modal.Title>
         </Modal.Header>
         <Modal.Body>
-          <Tabs
-            variant="underline"
-            className="mb-2"
-            activeKey={activeKey}
-            onSelect={(key) => key && setActiveKey(key)}
-            transition={false}
-            unmountOnExit
-          >
-            <Tab eventKey="text" title={tabTitle("card-text", "Text")}>
-              <ImportText
-                autoFocus
-                onImportComplete={close}
-                textValue={textValue}
-                onTextChange={setTextValue}
-              />
-            </Tab>
-            <Tab eventKey="url" title={tabTitle("link-45deg", "URL")}>
-              <ImportURL autoFocus onImportComplete={close} />
-            </Tab>
-            <Tab
-              eventKey="csv"
-              title={tabTitle("file-earmark-spreadsheet", "CSV")}
-            >
-              <ImportCSV onImportComplete={close} />
-            </Tab>
-            <Tab eventKey="xml" title={tabTitle("file-code", "XML")}>
-              <ImportXML onImportComplete={close} />
-            </Tab>
-          </Tabs>
+          <ImportTabs
+            textValue={textValue}
+            onTextChange={setTextValue}
+            onImportComplete={close}
+          />
         </Modal.Body>
         <Modal.Footer>
           <Button variant="secondary" onClick={close}>

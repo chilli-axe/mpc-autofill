@@ -494,7 +494,9 @@ test.describe("ImportText", () => {
 
     await expectCommonCardback(page, cardDocument2.name);
 
-    // open the window and set some text
+    await importText(page, "my search query");
+    await expectCardSlotToExist(page, 1);
+
     const modal = await openImportModal(page);
     const text = modal.getByRole("textbox", { name: "import-text" });
     await text.fill("big test");

@@ -5,7 +5,7 @@
 
 import styled from "@emotion/styled";
 import { useEffect, useState } from "react";
-import { Accordion } from "react-bootstrap";
+import { Container } from "react-bootstrap";
 import Button from "react-bootstrap/Button";
 import Col from "react-bootstrap/Col";
 import Row from "react-bootstrap/Row";
@@ -19,11 +19,7 @@ import { CommonCardback } from "@/features/card/CommonCardback";
 import { Export } from "@/features/export/Export";
 import { FinishedMyProject } from "@/features/export/FinishedMyProject";
 import { FinishSettings } from "@/features/finishSettings/FinishSettings";
-import { Import } from "@/features/import/Import";
-import { ImportCSV } from "@/features/import/ImportCSV";
-import { ImportText } from "@/features/import/ImportText";
-import { ImportURL } from "@/features/import/ImportURL";
-import { ImportXML } from "@/features/import/ImportXML";
+import { Import, ImportSidebarAction } from "@/features/import/Import";
 import { ProjectHeader } from "@/features/project/ProjectHeader";
 import { SearchSettings } from "@/features/searchSettings/SearchSettings";
 import { Status } from "@/features/status/Status";
@@ -67,50 +63,12 @@ const ProjectColumn = styled(Col)`
   }
 `;
 
-const AddCardsPanel = () => (
-  <Row className="p-2 g-0">
-    <Col lg={6} xs={12} className="px-2">
-      <h5>Enter a Card List</h5>
-      <ImportText />
-    </Col>
-    <Col lg={6} xs={12} className="px-2">
-      <h5>Import a File or URL</h5>
-      <Accordion defaultActiveKey="url">
-        <Accordion.Item eventKey="url">
-          <Accordion.Header>
-            <RightPaddedIcon bootstrapIconName="link-45deg" /> URL
-          </Accordion.Header>
-          <Accordion.Body>
-            <ImportURL />
-          </Accordion.Body>
-        </Accordion.Item>
-        <Accordion.Item eventKey="xml">
-          <Accordion.Header>
-            <RightPaddedIcon bootstrapIconName="file-code" /> XML
-          </Accordion.Header>
-          <Accordion.Body>
-            <ImportXML />
-          </Accordion.Body>
-        </Accordion.Item>
-        <Accordion.Item eventKey="csv">
-          <Accordion.Header>
-            <RightPaddedIcon bootstrapIconName="file-earmark-spreadsheet" /> CSV
-          </Accordion.Header>
-          <Accordion.Body>
-            <ImportCSV />
-          </Accordion.Body>
-        </Accordion.Item>
-      </Accordion>
-    </Col>
-  </Row>
-);
-
 function ProjectTools({ onPrint }: { onPrint: () => void }) {
   const isProjectEmpty = useAppSelector(selectIsProjectEmpty);
   return (
     <>
       <h5 className="pt-2">Add Cards</h5>
-      <Import />
+      <ImportSidebarAction />
       <h5 className="pt-3">Project Settings</h5>
       <Status />
       <div className="pt-2">
@@ -183,7 +141,13 @@ function ProjectEditor() {
           md={8}
           xs={isProjectEmpty ? 12 : 6}
         >
-          {isProjectEmpty ? <AddCardsPanel /> : <CardGrid />}
+          {isProjectEmpty ? (
+            <Container>
+              <Import />
+            </Container>
+          ) : (
+            <CardGrid />
+          )}
         </ProjectColumn>
         <ProjectColumn
           data-testid="right-panel"

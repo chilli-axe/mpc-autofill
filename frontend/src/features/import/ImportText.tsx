@@ -10,7 +10,6 @@ import React, {
   KeyboardEventHandler,
   useEffect,
   useRef,
-  useState,
 } from "react";
 import { Accordion } from "react-bootstrap";
 import Button from "react-bootstrap/Button";
@@ -40,24 +39,21 @@ import { selectFuzzySearch } from "@/store/slices/searchSettingsSlice";
 interface ImportTextProps {
   onImportComplete?: () => void;
   autoFocus?: boolean;
-  textValue?: string;
-  onTextChange?: (value: string) => void;
+  textValue: string;
+  onTextChange: (value: string) => void;
 }
 
 export function ImportText({
   onImportComplete,
   autoFocus,
-  textValue: controlledTextValue,
-  onTextChange,
+  textValue,
+  onTextChange: setTextValue,
 }: ImportTextProps) {
   const dispatch = useAppDispatch();
   const sampleCardsQuery = useGetSampleCardsQuery();
   const dfcPairsQuery = useGetDFCPairsQuery();
   const fuzzySearch = useAppSelector(selectFuzzySearch);
 
-  const [internalTextValue, setInternalTextValue] = useState<string>("");
-  const textValue = controlledTextValue ?? internalTextValue;
-  const setTextValue = onTextChange ?? setInternalTextValue;
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
