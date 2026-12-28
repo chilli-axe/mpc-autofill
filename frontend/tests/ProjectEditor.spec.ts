@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
+import { http, HttpResponse } from "msw";
 
-import { cardDocument1 } from "@/common/test-constants";
+import { cardDocument1, localBackendURL } from "@/common/test-constants";
 import {
   cardbacksNoResults,
   cardbacksTwoOtherResults,
@@ -12,7 +13,7 @@ import {
 } from "@/mocks/handlers";
 
 import { test } from "../playwright.setup";
-import { loadPageWithDefaultBackend } from "./test-utils";
+import { loadPageWithDefaultBackend, openImportModal } from "./test-utils";
 
 test.beforeEach(async ({ network }) => {
   network.use(
@@ -21,6 +22,63 @@ test.beforeEach(async ({ network }) => {
     sourceDocumentsOneResult,
     searchResultsOneResult,
     ...defaultHandlers
+  );
+});
+
+test("the list importer focuses the active field without losing the text draft", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await loadPageWithDefaultBackend(page);
+  const modal = await openImportModal(page);
+  const text = modal.getByRole("textbox", { name: "import-text" });
+  const url = modal.getByRole("textbox", { name: "import-url" });
+  await expect(text).toBeFocused();
+  await page.keyboard.type("4x Island");
+
+  await modal.getByRole("tab", { name: "URL" }).click();
+  await expect(url).toBeFocused();
+  await modal.getByRole("tab", { name: "Text" }).click();
+  await expect(text).toBeFocused();
+  await expect(text).toHaveValue("4x Island");
+
+  await modal.getByRole("tab", { name: "Text" }).press("ArrowRight");
+  await expect(url).toBeFocused();
+  await modal.getByRole("tab", { name: "URL" }).press("ArrowLeft");
+  await expect(text).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("button", { name: "Import a list" })
+  ).toBeFocused();
+});
+
+test("the URL field gets focus when supported sites finish loading", async ({
+  page,
+  network,
+}) => {
+  const sites = Promise.withResolvers<void>();
+  network.use(
+    http.get(`${localBackendURL}/2/importSites/`, async () => {
+      await sites.promise;
+      return HttpResponse.json({
+        importSites: [{ name: "Decks", url: "https://example.com" }],
+      });
+    }),
+    http.post(`${localBackendURL}/2/importSiteDecklist/`, () =>
+      HttpResponse.json({ cards: "my search query" })
+    )
+  );
+  await loadPageWithDefaultBackend(page);
+  const modal = await openImportModal(page, "URL");
+  const url = modal.getByRole("textbox", { name: "import-url" });
+  await expect(url).toBeDisabled();
+  sites.resolve();
+  await expect(url).toBeFocused();
+  await page.keyboard.type("https://example.com/deck");
+  await page.keyboard.press("Enter");
+  await expect(modal).toBeHidden();
+  await expect(page.getByTestId("front-slot0")).toContainText(
+    cardDocument1.name
   );
 });
 

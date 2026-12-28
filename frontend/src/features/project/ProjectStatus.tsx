@@ -15,7 +15,7 @@ export function ProjectStatus() {
   const projectFileSize = useAppSelector(selectProjectFileSize);
 
   return projectSize > 0 ? (
-    <Jumbotron variant="secondary">
+    <Jumbotron variant="primary">
       {projectSize > Brackets[Brackets.length - 1] ? (
         <Alert variant="warning">
           Your project of <b>{projectSize}</b> cards will be split across

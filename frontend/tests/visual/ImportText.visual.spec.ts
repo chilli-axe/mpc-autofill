@@ -8,7 +8,7 @@ import {
 } from "@/mocks/handlers";
 
 import { test } from "../../playwright.setup";
-import { loadPageWithDefaultBackend, openImportTextModal } from "../test-utils";
+import { loadPageWithDefaultBackend, openImportModal } from "../test-utils";
 
 test.describe("ImportText visual tests", () => {
   test("import text modal structure", async ({ page, network }) => {
@@ -18,22 +18,27 @@ test.describe("ImportText visual tests", () => {
       searchResultsThreeResults,
       ...defaultHandlers
     );
-    page.addInitScript({ content: "Math.random = () => 1;" });
     await loadPageWithDefaultBackend(page);
 
-    await openImportTextModal(page);
+    const modal = await openImportModal(page);
 
-    await expect(page.getByTestId("import-text")).toMatchAriaSnapshot(`
-      - text: Add Cards — Text
-      - button "Close"
-      - paragraph: Type the names of the cards you'd like to add to your order and hit Submit. One card per line.
-      - heading "Syntax Guide" [level=2]:
-        - button "Syntax Guide"
-      - textbox "import-text":
-        - /placeholder: "2x Card 1\\n1x Card 2\\n2x Card 3\\n2x Card 4\\n\\n2x t:Card 6\\n\\n1x b:Card 5"
-      - paragraph: "Hint: Submit with Control+Enter."
-      - button "import-text-submit"
-      - button "import-text-close"
+    await expect(modal).toMatchAriaSnapshot(`
+      - dialog "Add Cards":
+        - text: Add Cards
+        - button "Close"
+        - tablist:
+          - tab "Text" [selected]
+          - tab "URL"
+          - tab "CSV"
+          - tab "XML"
+        - tabpanel "Text":
+          - paragraph: Type the names of the cards you'd like to add to your order and hit Submit. One card per line.
+          - heading "Syntax Guide" [level=2]:
+            - button "Syntax Guide"
+          - textbox "import-text" [required]
+          - paragraph: "Hint: Submit with Control+Enter."
+          - button "import-text-submit"
+        - button "Close"
     `);
   });
 });

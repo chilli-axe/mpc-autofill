@@ -5,11 +5,15 @@
  * to process the URL when the user hits Submit.
  */
 
-import React, { FormEvent, useCallback, useRef, useState } from "react";
+import React, {
+  FormEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import Button from "react-bootstrap/Button";
-import Dropdown from "react-bootstrap/Dropdown";
 import Form from "react-bootstrap/Form";
-import Modal from "react-bootstrap/Modal";
 import Stack from "react-bootstrap/Stack";
 
 import {
@@ -17,7 +21,6 @@ import {
   processStringAsMultipleLines,
 } from "@/common/processing";
 import { useAppDispatch, useAppSelector } from "@/common/types";
-import { RightPaddedIcon } from "@/components/icon";
 import { Spinner } from "@/components/Spinner";
 import { useGetDFCPairsQuery, useGetImportSitesQuery } from "@/store/api";
 import { api } from "@/store/api";
@@ -28,10 +31,10 @@ import { setNotification } from "@/store/slices/toastsSlice";
 
 interface ImportURLProps {
   onImportComplete?: () => void;
-  inputRef?: React.RefObject<HTMLInputElement | null>;
+  autoFocus?: boolean;
 }
 
-export function ImportURL({ onImportComplete, inputRef }: ImportURLProps) {
+export function ImportURL({ onImportComplete, autoFocus }: ImportURLProps) {
   const dispatch = useAppDispatch();
   const dfcPairsQuery = useGetDFCPairsQuery();
   const importSitesQuery = useGetImportSitesQuery();
@@ -41,8 +44,12 @@ export function ImportURL({ onImportComplete, inputRef }: ImportURLProps) {
 
   const [urlValue, setUrlValue] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
-  const internalRef = useRef<HTMLInputElement>(null);
-  const ref = inputRef ?? internalRef;
+  const ref = useRef<HTMLInputElement>(null);
+  const hasImportSites = !!importSitesQuery.data?.length;
+
+  useEffect(() => {
+    if (autoFocus && hasImportSites) ref.current?.focus();
+  }, [autoFocus, hasImportSites]);
 
   const handleSubmit = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
@@ -93,10 +100,7 @@ export function ImportURL({ onImportComplete, inputRef }: ImportURLProps) {
   const disabled =
     loading || importSitesQuery.isFetching || dfcPairsQuery.isFetching;
 
-  if (
-    !importSitesQuery.isFetching &&
-    (importSitesQuery.data ?? []).length === 0
-  ) {
+  if (!importSitesQuery.isFetching && !hasImportSites) {
     return null;
   }
 
@@ -148,57 +152,6 @@ export function ImportURL({ onImportComplete, inputRef }: ImportURLProps) {
           </div>
         </Stack>
       </Form>
-    </>
-  );
-}
-
-export function ImportURLButton() {
-  const importSitesQuery = useGetImportSitesQuery();
-  const [show, setShow] = useState<boolean>(false);
-  const focusRef = useRef<HTMLInputElement>(null);
-
-  if (
-    !importSitesQuery.isFetching &&
-    (importSitesQuery.data ?? []).length === 0
-  ) {
-    return null;
-  }
-
-  return (
-    <>
-      <Dropdown.Item
-        onClick={() => setShow(true)}
-        disabled={importSitesQuery.isFetching}
-      >
-        {importSitesQuery.isFetching ? (
-          <Spinner size={1.5} />
-        ) : (
-          <>
-            <RightPaddedIcon bootstrapIconName="link-45deg" /> URL
-          </>
-        )}
-      </Dropdown.Item>
-      <Modal
-        scrollable
-        show={show}
-        onEntered={() => focusRef.current?.focus()}
-        onHide={() => setShow(false)}
-      >
-        <Modal.Header closeButton>
-          <Modal.Title>Add Cards — URL</Modal.Title>
-        </Modal.Header>
-        <Modal.Body>
-          <ImportURL
-            onImportComplete={() => setShow(false)}
-            inputRef={focusRef}
-          />
-        </Modal.Body>
-        <Modal.Footer>
-          <Button variant="secondary" onClick={() => setShow(false)}>
-            Close
-          </Button>
-        </Modal.Footer>
-      </Modal>
     </>
   );
 }

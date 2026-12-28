@@ -8,14 +8,13 @@ import React, {
   FormEvent,
   KeyboardEvent,
   KeyboardEventHandler,
+  useEffect,
   useRef,
   useState,
 } from "react";
 import { Accordion } from "react-bootstrap";
 import Button from "react-bootstrap/Button";
-import Dropdown from "react-bootstrap/Dropdown";
 import Form from "react-bootstrap/Form";
-import Modal from "react-bootstrap/Modal";
 import Stack from "react-bootstrap/Stack";
 
 import {
@@ -34,21 +33,20 @@ import {
 } from "@/common/processing";
 import { useAppDispatch, useAppSelector } from "@/common/types";
 import { toTitleCase } from "@/common/utils";
-import { RightPaddedIcon } from "@/components/icon";
 import { useGetDFCPairsQuery, useGetSampleCardsQuery } from "@/store/api";
 import { addMembers } from "@/store/slices/projectSlice";
 import { selectFuzzySearch } from "@/store/slices/searchSettingsSlice";
 
 interface ImportTextProps {
   onImportComplete?: () => void;
-  textareaRef?: React.RefObject<HTMLTextAreaElement | null>;
+  autoFocus?: boolean;
   textValue?: string;
   onTextChange?: (value: string) => void;
 }
 
 export function ImportText({
   onImportComplete,
-  textareaRef,
+  autoFocus,
   textValue: controlledTextValue,
   onTextChange,
 }: ImportTextProps) {
@@ -60,8 +58,11 @@ export function ImportText({
   const [internalTextValue, setInternalTextValue] = useState<string>("");
   const textValue = controlledTextValue ?? internalTextValue;
   const setTextValue = onTextChange ?? setInternalTextValue;
-  const internalRef = useRef<HTMLTextAreaElement>(null);
-  const ref = textareaRef ?? internalRef;
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (autoFocus) ref.current?.focus();
+  }, [autoFocus]);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -190,48 +191,6 @@ export function ImportText({
           </div>
         </Stack>
       </Form>
-    </>
-  );
-}
-
-export function ImportTextButton() {
-  const [show, setShow] = useState<boolean>(false);
-  const [textValue, setTextValue] = useState<string>("");
-  const focusRef = useRef<HTMLTextAreaElement>(null);
-
-  return (
-    <>
-      <Dropdown.Item onClick={() => setShow(true)}>
-        <RightPaddedIcon bootstrapIconName="card-text" /> Text
-      </Dropdown.Item>
-      <Modal
-        scrollable
-        show={show}
-        onEntered={() => focusRef.current?.focus()}
-        onHide={() => setShow(false)}
-        data-testid="import-text"
-      >
-        <Modal.Header closeButton>
-          <Modal.Title>Add Cards — Text</Modal.Title>
-        </Modal.Header>
-        <Modal.Body>
-          <ImportText
-            onImportComplete={() => setShow(false)}
-            textareaRef={focusRef}
-            textValue={textValue}
-            onTextChange={setTextValue}
-          />
-        </Modal.Body>
-        <Modal.Footer>
-          <Button
-            variant="secondary"
-            aria-label="import-text-close"
-            onClick={() => setShow(false)}
-          >
-            Close
-          </Button>
-        </Modal.Footer>
-      </Modal>
     </>
   );
 }

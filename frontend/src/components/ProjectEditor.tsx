@@ -4,7 +4,7 @@
  */
 
 import styled from "@emotion/styled";
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Accordion } from "react-bootstrap";
 import Button from "react-bootstrap/Button";
 import Col from "react-bootstrap/Col";
@@ -109,6 +109,9 @@ function ProjectTools({ onPrint }: { onPrint: () => void }) {
   const isProjectEmpty = useAppSelector(selectIsProjectEmpty);
   return (
     <>
+      <h5 className="pt-2">Add Cards</h5>
+      <Import />
+      <h5 className="pt-2">Project Settings</h5>
       <Status />
       <div className="pt-2">
         <CommonCardback />
@@ -119,20 +122,19 @@ function ProjectTools({ onPrint }: { onPrint: () => void }) {
       <Row className="g-0 pt-2">
         <SearchSettings />
       </Row>
-      <Row className="g-0 pt-2">
-        <Col lg={7} md={12} sm={12} xs={12}>
-          <Import />
-        </Col>
-        <Col lg={5} md={12} sm={12} xs={12}>
-          <Export />
-        </Col>
-        {!isProjectEmpty && (
-          <Button variant="success" onClick={onPrint}>
-            <RightPaddedIcon bootstrapIconName="bag-check" /> I&apos;ve Finished
-            My Project
-          </Button>
-        )}
-      </Row>
+      {!isProjectEmpty && (
+        <Row className="g-0 pt-2">
+          <Col lg={5} md={12} sm={12} xs={12}>
+            <Export />
+          </Col>
+          <Col lg={7} md={12} sm={12} xs={12}>
+            <Button variant="success" onClick={onPrint}>
+              <RightPaddedIcon bootstrapIconName="bag-check" /> I&apos;ve
+              Finished My Project
+            </Button>
+          </Col>
+        </Row>
+      )}
     </>
   );
 }

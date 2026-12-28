@@ -33,34 +33,21 @@ export const navigateToEditor = async (page: Page) => {
 export const navigateToNew = async (page: Page) =>
   await page.getByRole("link", { name: "What's New?" }).click();
 
-export const getAddCardsMenu = (page: Page) => {
-  return page
-    .getByTestId("right-panel")
-    .getByText("Add Cards", { exact: false });
-};
-
-export const openAddCardsDropdown = async (page: Page) => {
-  const textButton = page.getByRole("button", { name: " Text" });
-  if (await textButton.isVisible()) {
-    return;
+export async function openImportModal(
+  page: Page,
+  method: "Text" | "URL" | "CSV" | "XML" = "Text"
+) {
+  await page.getByRole("button", { name: "Import a list" }).click();
+  const modal = page.getByRole("dialog", { name: "Add Cards" });
+  const tab = modal.getByRole("tab", { name: method });
+  if ((await tab.getAttribute("aria-selected")) !== "true") {
+    await tab.click();
   }
-  // this looks stupid but actually prevents our tests from being flaky.
-  // sometimes playwright is too "fast" (?) and clicking the button doesn't open the dropdown.
-  // (the rare human comment amongst the AI slop)
-  await expect(async () => {
-    await getAddCardsMenu(page).click();
-    await expect(textButton).toBeVisible();
-  }).toPass({ timeout: 10_000 });
-};
-
-export const openImportTextModal = async (page: Page) => {
-  await openAddCardsDropdown(page);
-  await page.getByRole("button", { name: " Text" }).click();
-  return page.getByTestId("import-text");
-};
+  return modal;
+}
 
 export const importText = async (page: Page, text: string) => {
-  const modal = await openImportTextModal(page);
+  const modal = await openImportModal(page);
   await modal.getByRole("textbox", { name: "import-text" }).fill(text);
   await modal.getByRole("button", { name: "import-text-submit" }).click();
   await expect(
@@ -170,20 +157,9 @@ export const expectCardGridSlotStates = async (
   await toggleFace(page);
 };
 
-export const openImportCSVModal = async (page: Page) => {
-  await openAddCardsDropdown(page);
-  await page
-    .getByTestId("right-panel")
-    .getByRole("button", { name: "CSV" })
-    .click();
-};
-
 export const importCSV = async (page: Page, fileContents: string) => {
-  await openImportCSVModal(page);
-  const fileInput = page
-    .getByTestId("import-csv")
-    .locator('input[type="file"]')
-    .first();
+  const modal = await openImportModal(page, "CSV");
+  const fileInput = modal.locator('input[type="file"]');
 
   // Create a temporary file with the CSV content
   const buffer = Buffer.from(fileContents);
@@ -198,27 +174,18 @@ export const importCSV = async (page: Page, fileContents: string) => {
   ).not.toBeVisible();
 };
 
-export const openImportXMLModal = async (page: Page) => {
-  await openAddCardsDropdown(page);
-  await page
-    .getByTestId("right-panel")
-    .getByRole("button", { name: "XML" })
-    .click();
-  return page.getByTestId("import-xml");
-};
-
 export const importXML = async (
   page: Page,
   fileContents: string,
   useXMLCardback: boolean = true
 ) => {
-  const modal = await openImportXMLModal(page);
+  const modal = await openImportModal(page, "XML");
 
   if (!useXMLCardback) {
     await modal.getByText("Use XML Cardback").click();
   }
 
-  const fileInput = modal.locator('input[type="file"]').first();
+  const fileInput = modal.locator('input[type="file"]');
 
   // Create a temporary file with the XML content
   const buffer = Buffer.from(fileContents);

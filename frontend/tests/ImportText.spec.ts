@@ -32,7 +32,7 @@ import {
   expectCommonCardback,
   importText,
   loadPageWithDefaultBackend,
-  openImportTextModal,
+  openImportModal,
 } from "./test-utils";
 
 test.describe("ImportText", () => {
@@ -440,8 +440,8 @@ test.describe("ImportText", () => {
     page.addInitScript({ content: "Math.random = () => 1;" });
     await loadPageWithDefaultBackend(page);
 
-    await openImportTextModal(page);
-    await expect(page.getByTestId("import-text")).toMatchAriaSnapshot(`
+    const modal = await openImportModal(page);
+    await expect(modal.getByRole("tabpanel")).toMatchAriaSnapshot(`
     - paragraph: Type the names of the cards you'd like to add to your order and hit Submit. One card per line.
     - heading "Syntax Guide" [level=2]:
       - button "Syntax Guide"
@@ -473,7 +473,7 @@ test.describe("ImportText", () => {
     await expectCardSlotToExist(page, 1);
 
     // open the window again and assert that the textbox is empty
-    await openImportTextModal(page);
+    await openImportModal(page);
     await expect(
       page.getByRole("textbox", { name: "import-text" })
     ).toHaveValue("");
@@ -495,13 +495,14 @@ test.describe("ImportText", () => {
     await expectCommonCardback(page, cardDocument2.name);
 
     // open the window and set some text
-    const modal = await openImportTextModal(page);
+    const modal = await openImportModal(page);
     const text = modal.getByRole("textbox", { name: "import-text" });
     await text.fill("big test");
 
     // close the window and reopen it
-    await page.getByRole("button", { name: "import-text-close" }).click();
-    await openImportTextModal(page);
+    await modal.getByText("Close", { exact: true }).click();
+    await expect(modal).toBeHidden();
+    await openImportModal(page);
     await expect(text).toHaveValue("big test");
   });
 
@@ -521,7 +522,7 @@ test.describe("ImportText", () => {
     await expectCommonCardback(page, cardDocument2.name);
 
     // import a card, submitting the form with ctrl+enter
-    const modal = await openImportTextModal(page);
+    const modal = await openImportModal(page);
     await modal
       .getByRole("textbox", { name: "import-text" })
       .fill("my search query");
