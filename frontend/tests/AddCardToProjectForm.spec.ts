@@ -71,6 +71,7 @@ test.describe("AddCardToProjectForm tests", () => {
 
       // Add to project
       await page.getByRole("button", { name: "Add to Project" }).click();
+      await expect(page.getByText("Added to Project")).toBeVisible();
 
       // Close the detailed view
       const detailedView = page.getByTestId("detailed-view");

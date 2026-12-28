@@ -5,6 +5,7 @@ import { Printing, Unknown } from "@/common/constants";
 import { computeSearchQueryHashKey, toSearchable } from "@/common/processing";
 import {
   CardType as CardTypeSchema,
+  ExploreSearchRequest,
   SearchQuery,
   SearchSettings,
   SortBy,
@@ -15,8 +16,12 @@ import {
   CardDocument,
   CardDocuments,
   CardType,
+  ClientImageSource,
   GoogleDriveIndex,
   GoogleDriveResource,
+  ImageFolder,
+  ImageIndex,
+  ImagePage,
   LocalFilesIndex,
   OramaCardDocument,
   OramaIndex,
@@ -140,6 +145,58 @@ export class ClientSearchService {
     };
   }
 
+  public getImageFolders() {
+    const summary = (index: ImageIndex | undefined) => ({
+      count: index?.size ?? 0,
+      children: index?.folders ?? new Map<string, ImageFolder>(),
+    });
+    return {
+      local: summary(this.localFilesIndex?.index),
+      drive: summary(this.googleDriveIndex?.index),
+    };
+  }
+
+  public browseImages(
+    source: ClientImageSource,
+    request: ExploreSearchRequest,
+    folderId?: string
+  ): ImagePage {
+    const index =
+      source === "local"
+        ? this.localFilesIndex?.index
+        : this.googleDriveIndex?.index;
+    const results = this.searchOramaIndex(
+      index,
+      request.searchSettings,
+      request.query ?? undefined,
+      request.cardTypes,
+      request.sortBy,
+      request.pageSize,
+      request.pageStart,
+      {
+        folderId,
+        cardIdentifiers: request.cardIdentifiers,
+        languages: request.searchSettings.filterSettings.languages,
+      }
+    );
+    const hits = results?.hits ?? [];
+    return {
+      cards: hits.map(({ document }) =>
+        this.translateOramaCardDocumentToCardDocument(document)
+      ),
+      timestamps: new Map(
+        hits.map(({ document }) => [
+          document.id,
+          {
+            created: document.createdNumber,
+            modified: document.lastModifiedNumber,
+          },
+        ])
+      ),
+      count: results?.count ?? 0,
+    };
+  }
+
   private searchOramaIndex(
     oramaIndex: OramaIndex | undefined,
     searchSettings: SearchSettings,
@@ -148,8 +205,19 @@ export class ClientSearchService {
     sortBy?: SortBy,
     limit?: number,
     offset?: number,
-    printings?: Array<Printing>,
-    artists?: Array<string>
+    {
+      printings,
+      artists,
+      folderId,
+      cardIdentifiers,
+      languages,
+    }: {
+      printings?: Printing[];
+      artists?: string[];
+      folderId?: string;
+      cardIdentifiers?: string[];
+      languages?: string[];
+    } = {}
   ): OramaSearchResults | undefined {
     if (oramaIndex?.oramaDb === undefined) {
       return undefined;
@@ -205,6 +273,17 @@ export class ClientSearchService {
         query !== undefined && !searchSettings.searchTypeSettings.fuzzySearch,
       where: {
         and: [
+          ...(folderId !== undefined
+            ? [{ folderIds: { containsAny: [folderId] } }]
+            : []),
+          ...(cardIdentifiers ? [{ id: { in: cardIdentifiers } }] : []),
+          ...(languages?.length
+            ? [
+                {
+                  language: { in: languages.map((code) => code.toUpperCase()) },
+                },
+              ]
+            : []),
           ...(cardTypes.length > 0 ? [{ cardType: { in: cardTypes } }] : []),
           {
             or: [
@@ -331,6 +410,7 @@ export class ClientSearchService {
         const created = parseDjangoDate(card.dateCreated);
         return {
           id: card.identifier,
+          folderIds: [],
           cardType: card.cardType,
           name: card.name,
           searchq: card.searchq,
@@ -380,8 +460,7 @@ export class ClientSearchService {
           sortBy,
           oramaIndex.size,
           undefined,
-          printings,
-          artists
+          { printings, artists }
         );
         const matches = results?.hits.map((hit) => hit.id) ?? [];
         if (sortBy !== undefined) return matches;
@@ -559,7 +638,7 @@ export class ClientSearchService {
       size: oramaCardDocument.size,
       smallThumbnailUrl: undefined,
       mediumThumbnailUrl: undefined,
-      language: "EN", // TODO
+      language: oramaCardDocument.language,
       tags: oramaCardDocument.tags,
       downloads: {
         today: oramaCardDocument.downloadsToday,

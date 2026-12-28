@@ -1,0 +1,241 @@
+import styled from "@emotion/styled";
+import { useEffect, useState } from "react";
+import Button from "react-bootstrap/Button";
+
+import { ExploreSearchRequest, SortBy } from "@/common/schema_types";
+import {
+  CardDocument,
+  ClientImageSource,
+  ImagePage,
+  useAppDispatch,
+} from "@/common/types";
+import { Icon } from "@/components/icon";
+import { MemoizedCard } from "@/features/card/Card";
+import { useAddCardToProject } from "@/features/card/useAddCardToProject";
+import { useClientSearchContext } from "@/features/clientSearch/clientSearchContext";
+import { api } from "@/store/api";
+import { useRemoteBackendConfigured } from "@/store/slices/backendSlice";
+import { addCardDocuments } from "@/store/slices/cardDocumentsSlice";
+import { setNotification } from "@/store/slices/toastsSlice";
+import { switchToFront } from "@/store/slices/viewSettingsSlice";
+
+import { initialOffsets, Location, mergePages, pageSize } from "./browseSearch";
+
+const Grid = styled.div`
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-bottom: 32px;
+  .mpccard {
+    content-visibility: visible;
+  }
+  .mpccard:hover {
+    z-index: auto;
+    box-shadow: none;
+  }
+  @container (max-width: 279px) {
+    grid-template-columns: minmax(0, 1fr);
+    .card-body {
+      padding-inline: 6px;
+    }
+    .mpccard-name {
+      font-size: 0.9rem;
+    }
+  }
+`;
+
+const AddImage = styled.button`
+  z-index: 3;
+  border: 0;
+  background: rgb(0 0 0 / 38%);
+  color: white;
+  display: grid;
+  place-items: center;
+  font-size: 4.5rem;
+  text-shadow: 0 2px 6px #0009;
+  opacity: 0;
+  &:focus-visible,
+  &:active {
+    opacity: 1;
+  }
+  @media (hover: hover) {
+    &:hover {
+      opacity: 1;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    transition: opacity 150ms ease-out;
+  }
+`;
+
+export function BrowseCard({
+  card,
+  onAdd,
+}: {
+  card: CardDocument;
+  onAdd: () => void;
+}) {
+  return (
+    <MemoizedCard
+      maybeCardDocument={card}
+      noResultsFound={false}
+      imageAction={
+        <AddImage
+          type="button"
+          className="rounded-lg"
+          aria-label={`Add ${card.name} from ${card.sourceName}`}
+          onClick={onAdd}
+        >
+          <Icon bootstrapIconName="plus" />
+        </AddImage>
+      }
+    />
+  );
+}
+
+const empty: ImagePage = { cards: [], count: 0 };
+
+function useClientPage(
+  source: ClientImageSource,
+  request: ExploreSearchRequest,
+  offset: number,
+  location?: Location
+) {
+  const { clientSearchService } = useClientSearchContext();
+  const dispatch = useAppDispatch();
+  const enabled = !location || location.source === source;
+  const folder = location?.path.at(-1);
+  const [result, setResult] = useState<{ offset: number; page: ImagePage }>();
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    clientSearchService
+      .browseImages(source, { ...request, pageStart: offset }, folder)
+      .then((page) => {
+        if (!cancelled) setResult({ offset, page: page ?? empty });
+      })
+      .catch((error: Error) => {
+        if (cancelled) return;
+        setResult({ offset, page: empty });
+        dispatch(
+          setNotification([
+            "browse-" + source,
+            {
+              name: "Unable to search indexed images",
+              message: error.message,
+              level: "error",
+            },
+          ])
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [clientSearchService, dispatch, enabled, folder, source, request, offset]);
+  if (!enabled) return empty;
+  return result?.offset === offset ? result.page : undefined;
+}
+
+interface ResultsProps {
+  request: ExploreSearchRequest;
+  location?: Location;
+  sort?: SortBy;
+  children: React.ReactNode;
+}
+
+export function ImageResults({
+  request,
+  location,
+  sort,
+  children,
+}: ResultsProps) {
+  const dispatch = useAppDispatch();
+  const addCardToProject = useAddCardToProject();
+  const add = (card: CardDocument) => {
+    dispatch(switchToFront());
+    dispatch(addCardDocuments({ [card.identifier]: card }));
+    addCardToProject(card);
+  };
+
+  const [history, setHistory] = useState([initialOffsets]);
+  const offsets = history[history.length - 1];
+  const local = useClientPage("local", request, offsets.local, location);
+  const drive = useClientPage("drive", request, offsets.drive, location);
+  const remoteIds = request.cardIdentifiers?.filter(
+    (id) => !id.startsWith("./")
+  );
+  const remoteEnabled =
+    useRemoteBackendConfigured() &&
+    remoteIds?.length !== 0 &&
+    (!location || location.source === "remote") &&
+    request.searchSettings.sourceSettings.sources.length > 0;
+  const remoteQuery = api.endpoints.postExploreSearch.useQuery(
+    { ...request, cardIdentifiers: remoteIds, pageStart: offsets.remote },
+    { skip: !remoteEnabled }
+  );
+  const remote =
+    remoteEnabled && !remoteQuery.isError ? remoteQuery.currentData : empty;
+  if (!local || !drive || !remote) return <p role="status">Searching…</p>;
+
+  const { cards, count, next } = mergePages(
+    { local, drive, remote },
+    offsets,
+    sort
+  );
+  const start = (history.length - 1) * pageSize;
+  return (
+    <>
+      {remoteQuery.isError && (
+        <p role="alert">
+          Couldn’t load server images.{" "}
+          <Button variant="link" onClick={() => remoteQuery.refetch()}>
+            Retry
+          </Button>
+        </p>
+      )}
+      {!cards.length && !remoteQuery.isError && children}
+      {count > pageSize && (
+        <nav
+          className="d-flex align-items-center mb-2 small"
+          aria-label="Image pages"
+        >
+          <span className="me-auto" aria-live="polite">
+            {(start + 1).toLocaleString()}–
+            {(start + cards.length).toLocaleString()} of{" "}
+            {count.toLocaleString()} images
+          </span>
+          <Button
+            variant="link"
+            size="sm"
+            aria-label="Previous images"
+            disabled={!start}
+            onClick={() => setHistory(history.slice(0, -1))}
+          >
+            <Icon bootstrapIconName="chevron-left" />
+          </Button>
+          <Button
+            variant="link"
+            size="sm"
+            aria-label="Next images"
+            disabled={start + cards.length >= count}
+            onClick={() => setHistory([...history, next])}
+          >
+            <Icon bootstrapIconName="chevron-right" />
+          </Button>
+        </nav>
+      )}
+      <Grid key={start}>
+        {cards.map((card) => (
+          <BrowseCard
+            key={card.sourceId + ":" + card.identifier}
+            card={card}
+            onAdd={() => add(card)}
+          />
+        ))}
+      </Grid>
+    </>
+  );
+}

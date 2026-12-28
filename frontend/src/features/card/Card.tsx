@@ -357,7 +357,8 @@ interface CardProps {
   /** If this `Card` is part of a gallery, use this prop to cache the next image for visual smoothness. */
   maybeNextCardDocument?: CardDocument | undefined;
   /** The string to display in the `Card` header. */
-  cardHeaderTitle: string;
+  cardHeaderTitle?: string;
+  imageAction?: ReactElement;
   /** An element (intended for use with a series of buttons) to include in the `Card` header.  */
   cardHeaderButtons?: ReactElement;
   /** An element (e.g. prev/next buttons) to display in the card footer. If not passed, no footer will be rendered. */
@@ -399,6 +400,7 @@ export function Card({
   maybePreviousCardDocument,
   maybeNextCardDocument,
   cardHeaderTitle,
+  imageAction,
   cardHeaderButtons,
   cardFooter,
   cardOnClick,
@@ -430,6 +432,7 @@ export function Card({
                 small={true}
                 showDetailedViewOnClick={
                   cardDocument?.identifier === maybeCardDocument.identifier &&
+                  imageAction == null &&
                   cardOnClick == null
                 }
               />
@@ -460,7 +463,7 @@ export function Card({
       className={`mpccard ${highlight ? "mpccard-highlight" : "mpccard-hover"}`}
       onClick={cardOnClick}
     >
-      {!compressed && (
+      {!compressed && cardHeaderTitle != null && (
         <BSCard.Header
           ref={handleRef as React.Ref<HTMLDivElement>}
           className="pb-0 text-center"
@@ -473,6 +476,7 @@ export function Card({
       <div>
         <MemoizedCardProportionWrapper small={true}>
           {cardImageElements}
+          {imageAction}
         </MemoizedCardProportionWrapper>
         {!compressed && (
           <BSCard.Body className="mb-0 text-center">

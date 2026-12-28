@@ -3,6 +3,7 @@ import { DispatchWithoutAction } from "react";
 
 import { QueryTags } from "@/common/constants";
 import {
+  ExploreSearchRequest,
   SearchQuery,
   SearchSettings,
   SortBy,
@@ -13,6 +14,7 @@ import {
   CardDocument,
   CardDocuments,
   CardType,
+  ClientImageSource,
   GoogleDriveResource,
   LocalFileHandleParams,
   OramaCardDocument,
@@ -218,6 +220,18 @@ export class ClientSearchService {
       throw new Error("clientSearchService was not initialised!");
     }
     return this.worker.editorSearch(searchSettings, searchQueries);
+  }
+
+  public async getImageFolders() {
+    return this.worker?.getImageFolders();
+  }
+
+  public async browseImages(
+    source: ClientImageSource,
+    request: ExploreSearchRequest,
+    folderId?: string
+  ) {
+    return this.worker?.browseImages(source, request, folderId);
   }
 
   public async exploreSearch(

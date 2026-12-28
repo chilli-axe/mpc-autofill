@@ -15,10 +15,11 @@ import {
 import {
   CardType,
   GoogleDriveResource,
+  ImageFolder,
+  ImageIndex,
   LocalDirectoryHandleParams,
   LocalFileHandleParams,
   OramaCardDocument,
-  OramaIndex,
   RemoteFileHandleParams,
 } from "@/common/types";
 import { OramaSchema } from "@/common/types";
@@ -73,6 +74,31 @@ export class Folder {
       return [name];
     }
     return [...this.parent.getFullPath(tags), name];
+  }
+
+  registerImage(roots: Map<string, ImageFolder>) {
+    const ancestors: Folder[] = [];
+    for (
+      let folder: Folder | undefined = this;
+      folder;
+      folder = folder.parent
+    ) {
+      ancestors.unshift(folder);
+    }
+    let children = roots;
+    let path = "";
+    return ancestors.map((folder) => {
+      path += "/" + folder.name;
+      const id = folder.params.identifier ?? path;
+      let node = children.get(id);
+      if (!node) {
+        node = { name: folder.name, count: 0, children: new Map() };
+        children.set(id, node);
+      }
+      node.count++;
+      children = node.children;
+      return id;
+    });
   }
 }
 
@@ -133,11 +159,15 @@ export class Image {
     throw new Error("getImageId not implemented yet for other source types");
   }
 
-  getOramaCardDocument(tags: Map<string, Tag>): OramaCardDocument {
+  getOramaCardDocument(
+    tags: Map<string, Tag>,
+    folderIds: string[]
+  ): OramaCardDocument {
     const { language, name, tags: extractedTags } = this.unpackName(tags);
     const imageId = this.getImageId(tags);
     return {
       id: imageId,
+      folderIds,
       cardType: this.getCardType(),
       name: name,
       searchq: toSearchable(this.name),
@@ -148,7 +178,7 @@ export class Image {
       extension: this.extension,
       size: this.size,
       params: this.params,
-      language: language ?? "English", // TODO: data type
+      language: (language ?? "EN").toUpperCase(),
       tags: Array.from(extractedTags),
       lastModified: this.modifiedTime,
       lastModifiedNumber: this.modifiedTime.valueOf(),
@@ -187,7 +217,7 @@ abstract class Indexer {
     folders: Array<Folder>,
     images: Array<Image>,
     tags: Array<Tag> | undefined
-  ): Promise<OramaIndex> {
+  ): Promise<ImageIndex> {
     const db = create({
       schema: OramaSchema,
       sort: {
@@ -227,14 +257,12 @@ abstract class Indexer {
       return true;
     });
 
-    const deduplicatedOramaCardDocuments = uniqueImages.map((image) =>
-      image.getOramaCardDocument(tagsMap)
+    const roots = new Map<string, ImageFolder>();
+    const documents = uniqueImages.map((image) =>
+      image.getOramaCardDocument(tagsMap, image.folder.registerImage(roots))
     );
-    insertMultiple(db, deduplicatedOramaCardDocuments);
-    return {
-      oramaDb: db,
-      size: deduplicatedOramaCardDocuments.length,
-    };
+    await insertMultiple(db, documents);
+    return { oramaDb: db, size: documents.length, folders: roots };
   }
 }
 

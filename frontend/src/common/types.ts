@@ -269,7 +269,8 @@ export type CSVRow = {
 export type SourceRow = [number, boolean];
 
 export const OramaSchema = {
-  id: "string" as SearchableType,
+  id: "enum",
+  folderIds: "enum[]",
   name: "string" as SearchableType,
   searchq: "string" as SearchableType,
   sourceId: "number" as SearchableType,
@@ -325,6 +326,7 @@ export type OramaCardDocument = Pick<
   | "size"
 > & {
   id: string;
+  folderIds: string[];
   lastModified: Date;
   lastModifiedNumber: number;
   created: Date;
@@ -345,13 +347,31 @@ export interface OramaIndex {
   size: number;
 }
 
+export interface ImageFolder {
+  name: string;
+  count: number;
+  children: Map<string, ImageFolder>;
+}
+
+export interface ImageIndex extends OramaIndex {
+  folders: Map<string, ImageFolder>;
+}
+
+export type ClientImageSource = "local" | "drive";
+
+export interface ImagePage {
+  cards: CardDocument[];
+  count: number;
+  timestamps?: Map<string, { created: number; modified: number }>;
+}
+
 export interface LocalFilesIndex {
   fileHandle: FileSystemDirectoryHandle;
-  index: OramaIndex | undefined;
+  index: ImageIndex | undefined;
 }
 
 export interface GoogleDriveIndex {
-  index: OramaIndex | undefined;
+  index: ImageIndex | undefined;
 }
 
 export interface GoogleDriveResource {
