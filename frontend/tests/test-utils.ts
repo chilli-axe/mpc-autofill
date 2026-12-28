@@ -101,19 +101,18 @@ export const expectCardSlotState = async (
   }
 };
 
-export const expectCardbackSlotState = async (
-  page: Page,
-  cardName?: string,
-  selectedImage?: number,
-  totalImages?: number
-) =>
-  expectCardSlotState(
-    page,
-    "common-cardback",
-    cardName,
-    selectedImage,
-    totalImages
+export async function expectCommonCardback(page: Page, cardName: string) {
+  await expect(page.getByTestId("common-cardback")).toHaveAccessibleName(
+    `Cardback ${cardName}`
   );
+}
+
+export async function chooseCommonCardback(page: Page, cardName: string) {
+  await page.getByTestId("common-cardback").click();
+  const picker = page.getByTestId("cardback-grid-selector");
+  await picker.getByAltText(cardName, { exact: true }).click();
+  await expect(picker).not.toBeVisible();
+}
 
 export const expectCardGridSlotState = async (
   page: Page,

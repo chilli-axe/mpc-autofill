@@ -26,10 +26,10 @@ import {
 
 import { test } from "../playwright.setup";
 import {
-  expectCardbackSlotState,
   expectCardGridSlotStates,
   expectCardSlotToExist,
   expectCardSlotToNotExist,
+  expectCommonCardback,
   importText,
   loadPageWithDefaultBackend,
   openImportTextModal,
@@ -85,7 +85,7 @@ test.describe("ImportText", () => {
     // import two instances of a card
     await loadPageWithDefaultBackend(page);
 
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
 
     await importText(page, "2x my search query");
 
@@ -121,7 +121,7 @@ test.describe("ImportText", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2); // should not have changed
+    await expectCommonCardback(page, cardDocument2.name); // should not have changed
   });
 
   test("importing multiple instances of one card without an x by text into an empty project", async ({
@@ -172,7 +172,7 @@ test.describe("ImportText", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
   });
 
   test("importing multiple instances of one card with a capital X by text into an empty project", async ({
@@ -188,7 +188,7 @@ test.describe("ImportText", () => {
     );
     await loadPageWithDefaultBackend(page);
 
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
 
     // import two instances of a card with a capital X
     await importText(page, "2X my search query");
@@ -225,7 +225,7 @@ test.describe("ImportText", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2); // should not have changed
+    await expectCommonCardback(page, cardDocument2.name); // should not have changed
   });
 
   test("importing multiple instances of one card by text into a non-empty project", async ({
@@ -266,7 +266,7 @@ test.describe("ImportText", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
 
     // import two instances of a card
     await importText(page, "2x my search query");
@@ -318,7 +318,7 @@ test.describe("ImportText", () => {
     );
     await loadPageWithDefaultBackend(page);
 
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
 
     // import one card of each type
     await importText(page, "query 1\nt:query 6\nb:query 5");
@@ -369,7 +369,7 @@ test.describe("ImportText", () => {
       ]
     );
 
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2); // should not have changed
+    await expectCommonCardback(page, cardDocument2.name); // should not have changed
   });
 
   test("importing one DFC-paired card by text into an empty project", async ({
@@ -386,7 +386,7 @@ test.describe("ImportText", () => {
     );
     await loadPageWithDefaultBackend(page);
 
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
 
     // import one instance of a double faced card
     await importText(page, "my search query");
@@ -411,7 +411,7 @@ test.describe("ImportText", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2); // should not have changed
+    await expectCommonCardback(page, cardDocument2.name); // should not have changed
   });
 
   test("importing an empty string by text into an empty project", async ({
@@ -464,7 +464,7 @@ test.describe("ImportText", () => {
     );
     await loadPageWithDefaultBackend(page);
 
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
 
     // import a card
     await importText(page, "my search query");
@@ -492,7 +492,7 @@ test.describe("ImportText", () => {
     );
     await loadPageWithDefaultBackend(page);
 
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
 
     // open the window and set some text
     const modal = await openImportTextModal(page);
@@ -518,7 +518,7 @@ test.describe("ImportText", () => {
     );
     await loadPageWithDefaultBackend(page);
 
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
 
     // import a card, submitting the form with ctrl+enter
     const modal = await openImportTextModal(page);
@@ -547,6 +547,6 @@ test.describe("ImportText", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2); // should not have changed
+    await expectCommonCardback(page, cardDocument2.name); // should not have changed
   });
 });

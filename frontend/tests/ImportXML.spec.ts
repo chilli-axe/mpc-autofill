@@ -24,9 +24,9 @@ import {
 
 import { test } from "../playwright.setup";
 import {
-  expectCardbackSlotState,
   expectCardGridSlotStates,
   expectCardSlotToExist,
+  expectCommonCardback,
   importText,
   importXML,
   loadPageWithDefaultBackend,
@@ -46,7 +46,7 @@ test.describe("ImportXML", () => {
     );
     await loadPageWithDefaultBackend(page);
 
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
 
     await importXML(
       page,
@@ -88,7 +88,7 @@ test.describe("ImportXML", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
   });
 
   test("importing multiple instances of one card by XML into an empty project", async ({
@@ -104,7 +104,7 @@ test.describe("ImportXML", () => {
     );
     await loadPageWithDefaultBackend(page);
 
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
 
     await importXML(
       page,
@@ -158,7 +158,7 @@ test.describe("ImportXML", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
   });
 
   test("importing an XML larger than the former 612-card limit", async ({
@@ -220,7 +220,7 @@ test.describe("ImportXML", () => {
     );
     await loadPageWithDefaultBackend(page);
 
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
 
     await importXML(
       page,
@@ -262,7 +262,7 @@ test.describe("ImportXML", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
   });
 
   test("importing one card of each type into an empty project", async ({
@@ -278,7 +278,7 @@ test.describe("ImportXML", () => {
     );
     await loadPageWithDefaultBackend(page);
 
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
 
     await importXML(
       page,
@@ -356,7 +356,7 @@ test.describe("ImportXML", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
   });
 
   test("importing a more complex XML into an empty project", async ({
@@ -372,7 +372,7 @@ test.describe("ImportXML", () => {
     );
     await loadPageWithDefaultBackend(page);
 
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
 
     await importXML(
       page,
@@ -452,7 +452,7 @@ test.describe("ImportXML", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
   });
 
   test("importing an XML with gaps into an empty project", async ({
@@ -468,7 +468,7 @@ test.describe("ImportXML", () => {
     );
     await loadPageWithDefaultBackend(page);
 
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
 
     await importXML(
       page,
@@ -550,7 +550,7 @@ test.describe("ImportXML", () => {
       ]
     );
     await expectCardSlotToExist(page, 3);
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
   });
 
   test("importing a more complex XML into a non-empty project", async ({
@@ -589,7 +589,7 @@ test.describe("ImportXML", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
 
     // import a few more cards
     await importXML(
@@ -670,7 +670,7 @@ test.describe("ImportXML", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
   });
 
   test("import an XML and use its cardback", async ({ page, network }) => {
@@ -683,7 +683,7 @@ test.describe("ImportXML", () => {
     );
     await loadPageWithDefaultBackend(page);
 
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
 
     await importXML(
       page,
@@ -726,7 +726,7 @@ test.describe("ImportXML", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2); // the project cardback should not have changed
+    await expectCommonCardback(page, cardDocument2.name); // the project cardback should not have changed
   });
 
   test("import an XML and use the project cardback", async ({
@@ -742,7 +742,7 @@ test.describe("ImportXML", () => {
     );
     await loadPageWithDefaultBackend(page);
 
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
 
     await importXML(
       page,
@@ -785,6 +785,6 @@ test.describe("ImportXML", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2); // cardback should not have changed
+    await expectCommonCardback(page, cardDocument2.name); // cardback should not have changed
   });
 });

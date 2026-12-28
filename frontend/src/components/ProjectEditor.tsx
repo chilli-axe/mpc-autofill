@@ -110,6 +110,9 @@ function ProjectTools({ onPrint }: { onPrint: () => void }) {
   return (
     <>
       <Status />
+      <div className="pt-2">
+        <CommonCardback />
+      </div>
       <Row className="g-0 pt-2">
         <FinishSettings />
       </Row>
@@ -130,9 +133,6 @@ function ProjectTools({ onPrint }: { onPrint: () => void }) {
           </Button>
         )}
       </Row>
-      <Col className="g-0 pt-2" lg={{ span: 8, offset: 2 }} md={12}>
-        <CommonCardback />
-      </Col>
     </>
   );
 }

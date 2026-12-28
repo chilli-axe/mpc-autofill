@@ -1,98 +1,88 @@
-/**
- * A higher-level wrapper for the `Card` component with additional functionality.
- * Similar to the `CardSlot` component, but tailored specifically for use with
- * the project cardback (displayed in the right panel of the project editor).
- */
-
+import Image from "next/image";
 import React, { useState } from "react";
 
-import { useAppDispatch, useAppSelector } from "@/common/types";
-import { wrapIndex } from "@/common/utils";
-import { MemoizedEditorCard } from "@/features/card/Card";
-import { CardFooter } from "@/features/card/CardFooter";
+import { CardDocument, useAppDispatch, useAppSelector } from "@/common/types";
+import { Icon } from "@/components/icon";
+import { useImageSrc } from "@/features/card/Card";
 import { GridSelectorModal } from "@/features/gridSelector/GridSelectorModal";
+import { SidebarAction } from "@/features/project/SidebarAction";
 import { selectCardbacks } from "@/store/slices/cardbackSlice";
+import { selectCardDocumentByIdentifier } from "@/store/slices/cardDocumentsSlice";
 import {
   replaceProjectCardback,
   selectProjectCardback,
 } from "@/store/slices/projectSlice";
 import { selectSearchSettings } from "@/store/slices/searchSettingsSlice";
 
-export function CommonCardback() {
-  //# region queries and hooks
+function CardbackThumbnail({ card }: { card: CardDocument }) {
+  const { imageSrc, imageRef, onLoad, onError, imageState } = useImageSrc(
+    card,
+    true
+  );
+  if (!imageSrc || imageState === "errored") {
+    return <Icon bootstrapIconName="image" />;
+  }
 
+  return (
+    <Image
+      ref={imageRef}
+      src={imageSrc}
+      width={30}
+      height={42}
+      style={{ borderRadius: 3 }}
+      alt=""
+      onLoad={onLoad}
+      onErrorCapture={onError}
+    />
+  );
+}
+
+export function CommonCardback() {
   const dispatch = useAppDispatch();
+  const [showGridSelector, setShowGridSelector] = useState(false);
   const selectedImage = useAppSelector(selectProjectCardback);
+  const card = useAppSelector((state) =>
+    selectCardDocumentByIdentifier(state, selectedImage)
+  );
   const filterCardbacks = useAppSelector(
     (state) => selectSearchSettings(state).searchTypeSettings.filterCardbacks
   );
-  const searchResults = useAppSelector(selectCardbacks);
-
-  //# endregion
-
-  //# region state
-
-  const [showGridSelector, setShowGridSelector] = useState<boolean>(false);
-
-  //# endregion
-
-  //# region callbacks
-
-  const handleCloseGridSelector = () => setShowGridSelector(false);
-  const handleShowGridSelector = () => setShowGridSelector(true);
-  const setSelectedImageFromIdentifier = (image: string): void => {
-    dispatch(replaceProjectCardback(image));
-  };
-
-  //# endregion
-
-  //# region computed constants
-
-  const selectedImageIndex: number | undefined =
-    selectedImage != null ? searchResults.indexOf(selectedImage) : undefined;
-  const previousImage: string | undefined =
-    selectedImageIndex != null
-      ? searchResults[wrapIndex(selectedImageIndex + 1, searchResults.length)]
-      : undefined;
-  const nextImage: string | undefined =
-    selectedImageIndex != null
-      ? searchResults[wrapIndex(selectedImageIndex - 1, searchResults.length)]
-      : undefined;
-  const cardHeaderTitle = "Cardback";
-  const cardFooter = (
-    <CardFooter
-      searchResults={searchResults}
-      selectedImageIndex={selectedImageIndex}
-      selected={false}
-      setSelectedImageFromIdentifier={setSelectedImageFromIdentifier}
-      handleShowGridSelector={handleShowGridSelector}
-    />
-  );
-
-  //# endregion
+  const cardbacks = useAppSelector(selectCardbacks);
+  const status = useAppSelector((state) => state.cardbacks.status);
+  const unavailable =
+    cardbacks.length === 0 && (status === "succeeded" || status === "failed");
 
   return (
-    <div data-testid="common-cardback">
-      <MemoizedEditorCard
-        imageIdentifier={selectedImage}
-        previousImageIdentifier={previousImage}
-        nextImageIdentifier={nextImage}
-        cardHeaderTitle={cardHeaderTitle}
-        cardFooter={cardFooter}
-        noResultsFound={searchResults.length === 0}
+    <>
+      <SidebarAction
+        data-testid="common-cardback"
+        aria-haspopup="dialog"
+        label="Cardback"
+        description={
+          card?.name ?? (unavailable ? "No cardbacks available" : undefined)
+        }
+        icon={
+          card ? (
+            <CardbackThumbnail key={card.identifier} card={card} />
+          ) : (
+            <Icon bootstrapIconName="image" />
+          )
+        }
+        disabled={cardbacks.length === 0}
+        onClick={() => setShowGridSelector(true)}
       />
       {showGridSelector && (
         <GridSelectorModal
           title="Select Cardback"
           testId="cardback-grid-selector"
-          imageIdentifiers={searchResults}
+          imageIdentifiers={cardbacks}
           selectedImage={selectedImage}
           show={showGridSelector}
-          handleClose={handleCloseGridSelector}
-          onClick={setSelectedImageFromIdentifier}
+          handleClose={() => setShowGridSelector(false)}
+          onClick={(identifier) => dispatch(replaceProjectCardback(identifier))}
           applySearchSettings={filterCardbacks}
         />
       )}
-    </div>
+    </>
   );
 }
