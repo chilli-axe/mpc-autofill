@@ -60,6 +60,7 @@ def transform_image_into_object(source: Source, image: Image, tags: Tags) -> Car
     language, name, extracted_tags, extension, canonical_card_pk, canonical_artist_pk = image.unpack_name(tags=tags)
 
     searchable_name = to_searchable(name)
+    assert len(searchable_name) > 0, "Image is not searchable"
     dpi = 10 * round(int(image.height) * DPI_HEIGHT_RATIO / 10)
     source_verbose = source.name
     priority = 1 if ("(" in name and ")" in name) or len(extracted_tags) > 0 else 2
