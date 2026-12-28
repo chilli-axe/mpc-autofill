@@ -378,9 +378,9 @@ export const getErrorToast = async (page: Page) => {
 };
 
 export const openSearchSettingsModal = async (page: Page) => {
-  await page.getByText(/Search Settings/).click();
+  await page.getByText(/Global Filters/).click();
   await expect(
-    page.getByTestId("search-settings").getByText("Search Settings")
+    page.getByTestId("search-settings").getByText("Global Filters")
   ).toBeVisible();
   return page.getByTestId("search-settings");
 };

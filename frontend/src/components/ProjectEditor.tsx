@@ -111,7 +111,7 @@ function ProjectTools({ onPrint }: { onPrint: () => void }) {
     <>
       <h5 className="pt-2">Add Cards</h5>
       <Import />
-      <h5 className="pt-2">Project Settings</h5>
+      <h5 className="pt-3">Project Settings</h5>
       <Status />
       <div className="pt-2">
         <CommonCardback />

@@ -26,7 +26,7 @@ export function SearchTypeSettings({
   return (
     <Container className="px-1">
       <h5>Search Type</h5>
-      Configure how closely the search results should match your query.
+      Configure how closely the search results should match your queries.
       <br />
       <br />
       <Toggle

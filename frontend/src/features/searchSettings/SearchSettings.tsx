@@ -6,7 +6,7 @@
  * A button is exposed in the right-hand panel of the main GUI to show this modal.
  */
 
-import React, { useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 import Badge from "react-bootstrap/Badge";
 import Button from "react-bootstrap/Button";
 import Modal from "react-bootstrap/Modal";
@@ -84,8 +84,8 @@ export function SearchSettings() {
         onClick={handleShow}
         disabled={remoteBackendConfigured && loadingSources}
       >
-        <RightPaddedIcon bootstrapIconName="gear" />
-        Search Settings
+        <RightPaddedIcon bootstrapIconName="sliders" />
+        Global Filters
         {countSearchSettingsVaryingFromDefault !== 0 && (
           <>
             {" "}
@@ -103,9 +103,14 @@ export function SearchSettings() {
         data-testid="search-settings"
       >
         <Modal.Header closeButton>
-          <Modal.Title>Search Settings</Modal.Title>
+          <Modal.Title>Global Filters</Modal.Title>
         </Modal.Header>
         <Modal.Body>
+          <p>
+            Global filters control what cards are available for your whole
+            project.
+          </p>
+          <hr />
           <SearchTypeSettingsElement
             searchTypeSettings={localSearchTypeSettings}
             setSearchTypeSettings={setLocalSearchTypeSettings}
