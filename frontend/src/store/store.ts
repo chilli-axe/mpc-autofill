@@ -4,11 +4,13 @@ import {
   configureStore,
   isRejectedWithValue,
   Tuple,
+  UnknownAction,
 } from "@reduxjs/toolkit";
 
 import { clientSearchService } from "@/features/clientSearch/clientSearchService";
 import { api } from "@/store/api";
 import { listenerMiddleware } from "@/store/listenerMiddleware";
+import { emptyHistory, updateProjectHistory } from "@/store/projectHistory";
 import backendReducer, {
   selectRemoteBackendConfigured,
 } from "@/store/slices/backendSlice";
@@ -26,7 +28,7 @@ import sourceDocumentsReducer from "@/store/slices/sourceDocumentsSlice";
 import toastsReducer, { setNotification } from "@/store/slices/toastsSlice";
 import viewSettingsReducer from "@/store/slices/viewSettingsSlice";
 
-const rootReducer = combineReducers({
+const appReducer = combineReducers({
   [api.reducerPath]: api.reducer,
   viewSettings: viewSettingsReducer,
   finishSettings: finishSettingsReducer,
@@ -43,6 +45,22 @@ const rootReducer = combineReducers({
   fileDownloads: fileDownloadsReducer,
   favorites: favoritesReducer,
 });
+
+const initialState = {
+  ...appReducer(undefined, { type: "@@INIT" }),
+  projectHistory: emptyHistory,
+};
+
+export type RootState = typeof initialState;
+
+function rootReducer(state = initialState, action: UnknownAction): RootState {
+  const { projectHistory, ...current } = state;
+  const next = appReducer(current, action);
+  const updated = updateProjectHistory(state, next.project, action);
+  if (next === current && updated.projectHistory === projectHistory)
+    return state;
+  return { ...next, ...updated };
+}
 
 //# region middleware
 
@@ -89,7 +107,7 @@ const rtkQueryErrorLogger =
 export const setupStore = (preloadedState?: Partial<RootState>) => {
   return configureStore({
     reducer: rootReducer,
-    preloadedState,
+    preloadedState: preloadedState && { ...initialState, ...preloadedState },
     middleware: (getDefaultMiddleware) =>
       getDefaultMiddleware({
         thunk: {
@@ -104,7 +122,6 @@ export const setupStore = (preloadedState?: Partial<RootState>) => {
 const store = setupStore();
 
 export type AppStore = ReturnType<typeof setupStore>;
-export type RootState = ReturnType<typeof rootReducer>;
 export type AppDispatch = AppStore["dispatch"];
 
 export default store;

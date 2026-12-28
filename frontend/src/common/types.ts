@@ -106,6 +106,7 @@ export interface SearchResults {
 }
 
 export interface SearchResultsState extends ThunkStateBase {
+  generation: number;
   searchResults: SearchResults;
 }
 

@@ -44,6 +44,7 @@ describe("selectQueriesWithoutSearchResults tests", () => {
         mostRecentlySelectedSlot: null,
       },
       searchResults: {
+        generation: 0,
         searchResults: {},
         status: "idle" as ThunkStatus,
         error: null,
@@ -88,6 +89,7 @@ describe("selectQueriesWithoutSearchResults tests", () => {
         mostRecentlySelectedSlot: null,
       },
       searchResults: {
+        generation: 0,
         searchResults: {},
         status: "idle" as ThunkStatus,
         error: null,
@@ -142,6 +144,7 @@ describe("selectQueriesWithoutSearchResults tests", () => {
         mostRecentlySelectedSlot: null,
       },
       searchResults: {
+        generation: 0,
         searchResults: {},
         status: "idle" as ThunkStatus,
         error: null,
@@ -190,6 +193,7 @@ describe("selectQueriesWithoutSearchResults tests", () => {
         mostRecentlySelectedSlot: null,
       },
       searchResults: {
+        generation: 0,
         searchResults: {
           [computeSearchQueryHashKey({
             query: "query 1",
@@ -239,6 +243,7 @@ describe("selectQueriesWithoutSearchResults tests", () => {
         mostRecentlySelectedSlot: null,
       },
       searchResults: {
+        generation: 0,
         searchResults: {},
         status: "idle" as ThunkStatus,
         error: null,
@@ -283,6 +288,7 @@ describe("selectQueriesWithoutSearchResults tests", () => {
         mostRecentlySelectedSlot: null,
       },
       searchResults: {
+        generation: 0,
         searchResults: {},
         status: "idle" as ThunkStatus,
         error: null,

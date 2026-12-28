@@ -9,9 +9,8 @@ import {
   getLocalStorageSearchSettings,
   setLocalStorageFavorites,
 } from "@/common/cookies";
-import { computeSearchQueryHashKey } from "@/common/processing";
-import { Faces } from "@/common/types";
 import { api } from "@/store/api";
+import { redo, selectHistoryTarget, undo } from "@/store/projectHistory";
 import {
   clearURL,
   selectRemoteBackendConfigured,
@@ -108,9 +107,16 @@ startAppListening({
   /**
    * Fetch sources and load favorites from localStorage whenever the backend configuration is set.
    */
-  effect: async (action, { getState, dispatch }) => {
+  effect: async (action, { getState, getOriginalState, dispatch }) => {
     const state = getState();
-    fetchSources(state, dispatch);
+    if (state.backend.url !== getOriginalState().backend.url) {
+      dispatch(clearSearchResults());
+    }
+    await fetchSources(state, dispatch);
+    const { project, searchResults } = getState();
+    if (project.members.length && searchResults.status === "idle") {
+      await fetchCardDocumentsAndReportError(dispatch);
+    }
   },
 });
 
@@ -165,101 +171,51 @@ startAppListening({
 
 startAppListening({
   matcher: isAnyOf(addMembers, setQueries, bulkRemovePrintingFilter),
-  /**
-   * Fetch card documents whenever new members are added to the project or search results are cleared.
-   */
-  effect: async (action, { dispatch, getState }) => {
-    const state = getState();
+  effect: async (action, { dispatch }) => {
     await fetchCardDocumentsAndReportError(dispatch);
   },
 });
 
 startAppListening({
-  actionCreator: fetchCardbacks.fulfilled,
-  /**
-   * Whenever the list of cardbacks changes, this listener will deselect the cardback
-   * if it's no longer valid, then select the first cardback in the list if there are
-   * any cardbacks if necessary.
-   * Note that this means you can end up with no selected cardback.
-   */
-  effect: async (action, { dispatch, getState }) => {
+  matcher: isAnyOf(undo, redo),
+  effect: async (action, { getOriginalState, getState, dispatch }) => {
+    const target = selectHistoryTarget(getOriginalState(), action);
     const state = getState();
-    const favoriteIdentifiersSet = selectFavoriteIdentifiersSet(state);
-    const currentCardback = selectProjectCardback(state);
-    const cardbacks = selectCardbacks(state);
+    if (!target || target.resolvedGeneration === state.searchResults.generation)
+      return;
 
-    let newCardback = currentCardback;
-    if (newCardback != null && !cardbacks.includes(newCardback)) {
-      newCardback = undefined;
-    }
-    if (newCardback == null && cardbacks.length > 0) {
-      newCardback = selectFirstFavoritedOrFirst(
-        cardbacks,
-        favoriteIdentifiersSet
-      );
-    }
-
-    if (newCardback != currentCardback) {
-      dispatch(setSelectedCardback({ selectedImage: newCardback ?? null }));
+    reconcileCardback(state, dispatch);
+    if (state.project.members.length) {
+      await fetchCardDocumentsAndReportError(dispatch);
     }
   },
 });
 
+function reconcileCardback(state: RootState, dispatch: AppDispatch) {
+  const favoriteIdentifiersSet = selectFavoriteIdentifiersSet(state);
+  const currentCardback = selectProjectCardback(state);
+  const cardbacks = selectCardbacks(state);
+
+  let newCardback = currentCardback;
+  if (newCardback != null && !cardbacks.includes(newCardback)) {
+    newCardback = undefined;
+  }
+  if (newCardback == null && cardbacks.length > 0) {
+    newCardback = selectFirstFavoritedOrFirst(
+      cardbacks,
+      favoriteIdentifiersSet
+    );
+  }
+
+  if (newCardback != currentCardback) {
+    dispatch(setSelectedCardback({ selectedImage: newCardback ?? null }));
+  }
+}
+
 startAppListening({
-  actionCreator: setQueries,
-  /**
-   * Whenever a slot's query changes, deselect the currently selected image for that slot,
-   * and if there are search results, select the first of those results.
-   */
-  effect: async (action, { dispatch, getState, condition }) => {
-    // wait for all search results to load (removing this will cause a race condition)
-    await condition((action, currentState): boolean => {
-      if (setQueries.match(action)) {
-        const { slots }: { slots: Array<[Faces, number]> } = action.payload;
-        return slots
-          .map(([face, slot]) => {
-            const searchQuery = currentState.project.members[slot][face]?.query;
-            if (searchQuery?.query != null) {
-              const hashKey = computeSearchQueryHashKey(searchQuery);
-              return currentState.searchResults.searchResults[hashKey] != null;
-            } else {
-              return true;
-            }
-          })
-          .every((value) => value);
-      } else {
-        return true;
-      }
-    });
-
-    const state = getState();
-    const favoriteIdentifiersSet = selectFavoriteIdentifiersSet(state);
-
-    const { slots }: { slots: Array<[Faces, number]> } = action.payload;
-    const updates: SlotImageUpdate[] = [];
-    for (const [face, slot] of slots) {
-      const searchQuery = state.project.members[slot][face]?.query;
-      const searchResultsForQueryOrDefault =
-        selectSearchResultsForQueryOrDefault(
-          state,
-          searchQuery?.query,
-          searchQuery?.cardType,
-          searchQuery?.expansionCode,
-          searchQuery?.collectorNumber,
-          face
-        ) ?? [];
-      const newSelectedImage =
-        searchQuery?.query != null
-          ? selectFirstFavoritedOrFirst(
-              searchResultsForQueryOrDefault,
-              favoriteIdentifiersSet
-            )
-          : undefined;
-      if (newSelectedImage != null) {
-        updates.push({ face, slot, selectedImage: newSelectedImage });
-      }
-    }
-    if (updates.length) dispatch(applySearchSelections(updates));
+  actionCreator: fetchCardbacks.fulfilled,
+  effect: (action, { dispatch, getState }) => {
+    reconcileCardback(getState(), dispatch);
   },
 });
 
