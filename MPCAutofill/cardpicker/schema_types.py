@@ -200,6 +200,9 @@ class ExploreSearchRequest(BaseModel):
     pageStart: int
     searchSettings: SearchSettings
     sortBy: SortBy
+    cardIdentifiers: Optional[List[str]] = None
+    """Restrict results to these Card identifiers. An empty list matches no images."""
+
     query: Optional[str] = None
 
 

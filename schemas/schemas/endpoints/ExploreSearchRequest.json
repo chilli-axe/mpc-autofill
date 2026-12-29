@@ -9,6 +9,11 @@
     "query": {
       "type": ["string", "null"]
     },
+    "cardIdentifiers": {
+      "description": "Restrict results to these Card identifiers. An empty list matches no images.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
     "cardTypes": {
       "type": "array",
       "items": {

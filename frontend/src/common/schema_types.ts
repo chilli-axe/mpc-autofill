@@ -239,6 +239,10 @@ export interface ErrorResponse {
 }
 
 export interface ExploreSearchRequest {
+  /**
+   * Restrict results to these Card identifiers. An empty list matches no images.
+   */
+  cardIdentifiers?: string[];
   cardTypes: CardType[];
   pageSize: number;
   pageStart: number;
@@ -1180,6 +1184,11 @@ const typeMap: any = {
   ),
   ExploreSearchRequest: o(
     [
+      {
+        json: "cardIdentifiers",
+        js: "cardIdentifiers",
+        typ: u(undefined, a("")),
+      },
       { json: "cardTypes", js: "cardTypes", typ: a(r("CardType")) },
       { json: "pageSize", js: "pageSize", typ: 0 },
       { json: "pageStart", js: "pageStart", typ: 0 },
