@@ -9,6 +9,7 @@ import React, {
   ButtonHTMLAttributes,
   PropsWithChildren,
   ReactElement,
+  useMemo,
   useState,
 } from "react";
 import Dropdown from "react-bootstrap/Dropdown";
@@ -396,22 +397,27 @@ export function SelectedImagesRibbon() {
         );
     }
   };
-  const validOptions: Array<OptionKey> = [
-    ...((slots.length > 0
-      ? ["changeSelectedImageSelectedImages", "changeSelectedImageQueries"]
-      : []) as Array<OptionKey>),
-    ...((slots.length > 0 && anySelectedImagesFilteredOnPrinting
-      ? ["unfilterSelectedImageQueriesOnPrintings"]
-      : []) as Array<OptionKey>),
-    ...((slots.length > 0 && anySelectedImagesDownloadable
-      ? ["downloadSelectedImages"]
-      : []) as Array<OptionKey>),
-    ...((slots.length > 0 && !isProjectEmpty
-      ? ["deleteSelectedImages"]
-      : []) as Array<OptionKey>),
-    ...((slots.length === 1 ? ["selectSimilar"] : []) as Array<OptionKey>),
-    ...((!isProjectEmpty ? ["selectAll"] : []) as Array<OptionKey>),
-  ];
+  const validOptions = useMemo(() => {
+    const options: OptionKey[] = [];
+    if (slots.length > 0) {
+      options.push(
+        "changeSelectedImageSelectedImages",
+        "changeSelectedImageQueries"
+      );
+      if (anySelectedImagesFilteredOnPrinting)
+        options.push("unfilterSelectedImageQueriesOnPrintings");
+      if (anySelectedImagesDownloadable) options.push("downloadSelectedImages");
+      if (!isProjectEmpty) options.push("deleteSelectedImages");
+      if (slots.length === 1) options.push("selectSimilar");
+    }
+    if (!isProjectEmpty) options.push("selectAll");
+    return options;
+  }, [
+    slots.length,
+    anySelectedImagesFilteredOnPrinting,
+    anySelectedImagesDownloadable,
+    isProjectEmpty,
+  ]);
 
   const itemRenderer = (item: OptionKey, index: number) =>
     renderOption(item, false);
@@ -450,9 +456,8 @@ export function SelectedImagesRibbon() {
           <RibbonText className="d-none d-sm-block">│</RibbonText>
         </>
       )}
-      <div className="ms-auto" />
       <OverflowList
-        className="align-items-center"
+        className="flex-grow-1 justify-content-end align-items-center"
         items={validOptions}
         itemRenderer={itemRenderer}
         overflowRenderer={overflowRenderer}
