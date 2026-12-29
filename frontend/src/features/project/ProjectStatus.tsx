@@ -5,7 +5,6 @@ import { Brackets, MakePlayingCards } from "@/common/constants";
 import { useAppSelector } from "@/common/types";
 import { bracket, imageSizeToMBString } from "@/common/utils";
 import { Jumbotron } from "@/components/Jumbotron";
-import { ViewSettings } from "@/features/viewSettings/ViewSettings";
 import {
   selectProjectFileSize,
   selectProjectSize,
@@ -23,14 +22,13 @@ export function ProjectStatus() {
           multiple {MakePlayingCards} orders.
         </Alert>
       ) : (
-        <p>
+        <p className="mb-0">
           Your project contains <b>{projectSize}</b> card
           {projectSize !== 1 && "s"}, belongs in the bracket of up to{" "}
           <b>{bracket(projectSize)}</b> cards, and is{" "}
           <b>{imageSizeToMBString(projectFileSize, 0)}</b> in total.
         </p>
       )}
-      <ViewSettings />
     </Jumbotron>
   ) : null;
 }

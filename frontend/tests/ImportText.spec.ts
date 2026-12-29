@@ -495,15 +495,14 @@ test.describe("ImportText", () => {
     await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
 
     // open the window and set some text
-    await openImportTextModal(page);
-    await page.getByRole("textbox", { name: "import-text" }).fill("big test");
+    const modal = await openImportTextModal(page);
+    const text = modal.getByRole("textbox", { name: "import-text" });
+    await text.fill("big test");
 
     // close the window and reopen it
     await page.getByRole("button", { name: "import-text-close" }).click();
     await openImportTextModal(page);
-    await expect(
-      page.getByRole("textbox", { name: "import-text" })
-    ).toHaveValue("big test");
+    await expect(text).toHaveValue("big test");
   });
 
   test("pressing ctrl+enter while focused on the textarea should submit the form", async ({
@@ -522,9 +521,8 @@ test.describe("ImportText", () => {
     await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
 
     // import a card, submitting the form with ctrl+enter
-    await openImportTextModal(page);
-    await page.getByRole("textbox", { name: "import-text" }).click();
-    await page
+    const modal = await openImportTextModal(page);
+    await modal
       .getByRole("textbox", { name: "import-text" })
       .fill("my search query");
     await page.keyboard.press("Control+Enter");

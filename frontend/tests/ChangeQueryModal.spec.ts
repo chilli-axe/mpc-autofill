@@ -218,6 +218,13 @@ test.describe("ChangeQueryModal DFC pair tests", () => {
 
       await expectCardGridSlotState(page, 1, "front", cardDocument1.name, 1, 1);
       await expectCardGridSlotState(page, 1, "back", cardDocument4.name, 1, 1);
+
+      await page.getByRole("button", { name: "Undo slot change" }).click();
+      await expectCardGridSlotState(page, 1, "front", cardDocument3.name, 1, 1);
+      await expectCardGridSlotState(page, 1, "back", cardDocument5.name, 1, 1);
+      await page.getByRole("button", { name: "Redo slot change" }).click();
+      await expectCardGridSlotState(page, 1, "front", cardDocument1.name, 1, 1);
+      await expectCardGridSlotState(page, 1, "back", cardDocument4.name, 1, 1);
     });
 
     test("submitting with the DFC checkbox updates all fronts and backs for a multi-slot selection", async ({

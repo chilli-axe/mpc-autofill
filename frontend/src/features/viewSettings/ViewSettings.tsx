@@ -1,27 +1,31 @@
-/**
- * A component to control how Cards in the editor are displayed.
- * At time of writing, this is a simple toggle to choose which face of the cards is shown - front or back.
- */
-
 import React from "react";
 
 import { useAppDispatch, useAppSelector } from "@/common/types";
 import {
   selectFrontsVisible,
-  toggleFaces,
+  switchToBack,
+  switchToFront,
 } from "@/store/slices/viewSettingsSlice";
-import { Toggle } from "@/vendor/react-bootstrap-toggle";
 
 export function ViewSettings() {
-  const frontsVisible = useAppSelector(selectFrontsVisible);
+  const fronts = useAppSelector(selectFrontsVisible);
   const dispatch = useAppDispatch();
   return (
-    <Toggle
-      onChange={() => dispatch(toggleFaces())}
-      on="Switch to Backs"
-      off="Switch to Fronts"
-      onVariant="info"
-      active={frontsVisible}
-    />
+    <div className="nav nav-underline" role="group" aria-label="Card faces">
+      <button
+        className="nav-link"
+        aria-pressed={fronts}
+        onClick={() => dispatch(switchToFront())}
+      >
+        Fronts
+      </button>
+      <button
+        className="nav-link"
+        aria-pressed={!fronts}
+        onClick={() => dispatch(switchToBack())}
+      >
+        Backs
+      </button>
+    </div>
   );
 }

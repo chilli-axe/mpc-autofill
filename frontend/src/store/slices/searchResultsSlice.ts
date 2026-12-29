@@ -19,7 +19,7 @@ import {
 import { ClientSearchService } from "@/features/clientSearch/clientSearchService";
 import { APIEditorSearch } from "@/store/api";
 import { selectRemoteBackendURL } from "@/store/slices/backendSlice";
-import { selectCardbacks } from "@/store/slices/cardbackSlice";
+import { fetchCardbacks, selectCardbacks } from "@/store/slices/cardbackSlice";
 import { selectQueriesWithoutSearchResults } from "@/store/slices/projectSlice";
 import { selectSearchSettings } from "@/store/slices/searchSettingsSlice";
 import { setNotification } from "@/store/slices/toastsSlice";
@@ -131,6 +131,7 @@ export async function fetchSearchResultsAndReportError(dispatch: AppDispatch) {
 //# region slice configuration
 
 const initialState: SearchResultsState = {
+  generation: 0,
   searchResults: {},
   status: "idle",
   error: null,
@@ -144,11 +145,16 @@ export const searchResultsSlice = createAppSlice({
       state.searchResults = { ...state.searchResults, ...action.payload };
     },
     clearSearchResults: (state) => {
+      state.generation++;
       state.searchResults = {};
+      state.status = "idle";
     },
   },
   extraReducers: (builder) => {
     builder
+      .addCase(fetchCardbacks.fulfilled, (state) => {
+        state.generation++;
+      })
       .addCase(fetchSearchResults.pending, (state, action) => {
         state.status = "loading";
       })

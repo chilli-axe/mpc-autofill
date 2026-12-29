@@ -9,8 +9,8 @@ import Row from "react-bootstrap/Row";
 import Tab from "react-bootstrap/Tab";
 
 import {
+  EditorHeaderHeight,
   NavbarHeight,
-  NavPillButtonHeight,
   NavUnderlineButtonHeight,
 } from "@/common/constants";
 import { useAppDispatch, useAppSelector } from "@/common/types";
@@ -310,7 +310,7 @@ export function FinishedMyProject({ isVisible }: { isVisible: boolean }) {
       <NavBanner items={navBannerItems} variant="underline" />
       <OverflowCol
         heightDelta={
-          NavPillButtonHeight + NavUnderlineButtonHeight + NavbarHeight
+          EditorHeaderHeight + NavUnderlineButtonHeight + NavbarHeight
         }
       >
         <Tab.Content>
@@ -320,7 +320,7 @@ export function FinishedMyProject({ isVisible }: { isVisible: boolean }) {
           <Tab.Pane eventKey="pdf" mountOnEnter>
             <PDFGenerator
               heightDelta={
-                NavPillButtonHeight + NavUnderlineButtonHeight + NavbarHeight
+                EditorHeaderHeight + NavUnderlineButtonHeight + NavbarHeight
               }
               isPreviewVisible={isVisible && key === "pdf"}
             />

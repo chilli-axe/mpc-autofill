@@ -73,7 +73,7 @@ const fetchCardDocuments = createAppAsyncThunk(
       clientSearchService: ClientSearchService;
     };
     await fetchSearchResultsAndReportError(dispatch);
-    if (arg?.refreshCardbacks || getState().cardbacks.cardbacks.length === 0) {
+    if (arg?.refreshCardbacks || getState().cardbacks.status !== "succeeded") {
       await fetchCardbacksAndReportError(dispatch);
     }
 

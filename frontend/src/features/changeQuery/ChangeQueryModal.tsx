@@ -91,15 +91,13 @@ export function ChangeQueryModal({
       ? ""
       : changeSelectedImageQueriesModalValue;
     if (query.length > 0) {
-      dispatch(setQueries({ query: query, slots }));
-      if (updateBacks && dfcBack) {
-        dispatch(
-          setQueries({
-            query: dfcBack,
-            slots: slots.map(([face, slotNumber]) => [Back, slotNumber]),
-          })
-        );
-      }
+      dispatch(
+        setQueries({
+          query,
+          slots,
+          backQuery: updateBacks && dfcBack ? dfcBack : undefined,
+        })
+      );
     } else {
       dispatch(clearQueries({ slots }));
     }

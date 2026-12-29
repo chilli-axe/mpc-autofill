@@ -91,20 +91,23 @@ export const projectSlice = createAppSlice({
     },
     setQueries: (
       state,
-      action: PayloadAction<{ query: string; slots: Array<[Faces, number]> }>
+      action: PayloadAction<{ query: string; slots: Slots; backQuery?: string }>
     ) => {
-      const newQuery = processSearchQuery(action.payload.query);
-      for (const [face, slot] of action.payload.slots) {
-        if (state.members[slot][face] == null) {
-          state.members[slot][face] = {
-            query: newQuery,
+      const { slots, query, backQuery } = action.payload;
+      const newQuery = processSearchQuery(query);
+      const newBackQuery = backQuery ? processSearchQuery(backQuery) : null;
+      for (const [face, slot] of slots) {
+        state.members[slot][face] = {
+          query: newQuery,
+          selectedImage: undefined,
+          selected: false,
+        };
+        if (newBackQuery) {
+          state.members[slot].back = {
+            query: newBackQuery,
             selectedImage: undefined,
             selected: false,
           };
-        } else {
-          state.members[slot][face]!.query = newQuery;
-          state.members[slot][face]!.selectedImage = undefined;
-          state.members[slot][face]!.selected = false;
         }
       }
     },

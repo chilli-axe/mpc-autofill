@@ -3,20 +3,15 @@
  * drop into a page (as the only component). Must be wrapped with a Redux provider.
  */
 
+import styled from "@emotion/styled";
 import React, { useEffect, useState } from "react";
 import { Accordion } from "react-bootstrap";
 import Button from "react-bootstrap/Button";
 import Col from "react-bootstrap/Col";
 import Row from "react-bootstrap/Row";
-import Tab from "react-bootstrap/Tab";
 
-import {
-  NavbarHeight,
-  NavPillButtonHeight,
-  RibbonHeight,
-} from "@/common/constants";
+import { NavbarHeight } from "@/common/constants";
 import { useAppSelector } from "@/common/types";
-import { OverflowCol } from "@/components/OverflowCol";
 import { Ribbon } from "@/components/Ribbon";
 import { SelectedImagesRibbon } from "@/features/bulkManagement/SelectedImagesRibbon";
 import { CardGrid } from "@/features/card/CardGrid";
@@ -29,137 +24,105 @@ import { ImportCSV } from "@/features/import/ImportCSV";
 import { ImportText } from "@/features/import/ImportText";
 import { ImportURL } from "@/features/import/ImportURL";
 import { ImportXML } from "@/features/import/ImportXML";
+import { ProjectHeader } from "@/features/project/ProjectHeader";
 import { SearchSettings } from "@/features/searchSettings/SearchSettings";
 import { Status } from "@/features/status/Status";
 import { selectIsProjectEmpty } from "@/store/slices/projectSlice";
 
 import { RightPaddedIcon } from "./icon";
-import { NavBanner, NavBannerItem } from "./NavBanner";
 
-type EditorPanel = "import" | "editor" | "finished";
+const ProjectColumn = styled(Col)`
+  scrollbar-width: thin;
+  height: calc(100vh - ${NavbarHeight}px);
+  height: calc(100dvh - ${NavbarHeight}px);
+  @media (max-width: 767px) {
+    &.col-12 {
+      height: auto;
+    }
+  }
+`;
 
-const AddCardsPanel = ({
-  onImportComplete,
-}: {
-  onImportComplete: () => void;
-}) => (
-  <OverflowCol heightDelta={NavPillButtonHeight + NavbarHeight}>
-    <Row className="p-2 g-0">
-      <Col lg={6} md={6} sm={12} xs={12} className="px-2">
-        <h5>Enter a Card List</h5>
-        <ImportText onImportComplete={onImportComplete} />
-      </Col>
-      <Col lg={6} md={6} sm={12} xs={12} className="px-2">
-        <h5>Import a File or URL</h5>
-        <Accordion defaultActiveKey="url">
-          <Accordion.Item eventKey="url">
-            <Accordion.Header>
-              <RightPaddedIcon bootstrapIconName="link-45deg" /> URL
-            </Accordion.Header>
-            <Accordion.Body>
-              <ImportURL onImportComplete={onImportComplete} />
-            </Accordion.Body>
-          </Accordion.Item>
-          <Accordion.Item eventKey="xml">
-            <Accordion.Header>
-              <RightPaddedIcon bootstrapIconName="file-code" /> XML
-            </Accordion.Header>
-            <Accordion.Body>
-              <ImportXML onImportComplete={onImportComplete} />
-            </Accordion.Body>
-          </Accordion.Item>
-          <Accordion.Item eventKey="csv">
-            <Accordion.Header>
-              <RightPaddedIcon bootstrapIconName="file-earmark-spreadsheet" />{" "}
-              CSV
-            </Accordion.Header>
-            <Accordion.Body>
-              <ImportCSV onImportComplete={onImportComplete} />
-            </Accordion.Body>
-          </Accordion.Item>
-        </Accordion>
-      </Col>
-    </Row>
-  </OverflowCol>
+const GridPanel = styled.div`
+  flex: 1 1 auto;
+  overflow-y: auto;
+  scrollbar-width: thin;
+`;
+
+const AddCardsPanel = () => (
+  <Row className="p-2 g-0">
+    <Col lg={6} xs={12} className="px-2">
+      <h5>Enter a Card List</h5>
+      <ImportText />
+    </Col>
+    <Col lg={6} xs={12} className="px-2">
+      <h5>Import a File or URL</h5>
+      <Accordion defaultActiveKey="url">
+        <Accordion.Item eventKey="url">
+          <Accordion.Header>
+            <RightPaddedIcon bootstrapIconName="link-45deg" /> URL
+          </Accordion.Header>
+          <Accordion.Body>
+            <ImportURL />
+          </Accordion.Body>
+        </Accordion.Item>
+        <Accordion.Item eventKey="xml">
+          <Accordion.Header>
+            <RightPaddedIcon bootstrapIconName="file-code" /> XML
+          </Accordion.Header>
+          <Accordion.Body>
+            <ImportXML />
+          </Accordion.Body>
+        </Accordion.Item>
+        <Accordion.Item eventKey="csv">
+          <Accordion.Header>
+            <RightPaddedIcon bootstrapIconName="file-earmark-spreadsheet" /> CSV
+          </Accordion.Header>
+          <Accordion.Body>
+            <ImportCSV />
+          </Accordion.Body>
+        </Accordion.Item>
+      </Accordion>
+    </Col>
+  </Row>
 );
 
-const ChooseArtPanel = ({
-  setEditorPanel,
-}: {
-  setEditorPanel: (value: EditorPanel) => void;
-}) => {
+function ProjectTools({ onPrint }: { onPrint: () => void }) {
   const isProjectEmpty = useAppSelector(selectIsProjectEmpty);
   return (
     <>
-      <Ribbon position="top" className="g-0">
-        <SelectedImagesRibbon />
-      </Ribbon>
-      <Row className="g-0">
-        <OverflowCol
-          lg={8}
-          md={8}
-          sm={6}
-          xs={6}
-          data-testid="left-panel"
-          heightDelta={RibbonHeight + NavPillButtonHeight + NavbarHeight}
-        >
-          <CardGrid />
-        </OverflowCol>
-        <OverflowCol
-          data-testid="right-panel"
-          lg={4}
-          md={4}
-          sm={6}
-          xs={6}
-          style={{ zIndex: 1 }}
-          className="px-2"
-          heightDelta={RibbonHeight + NavPillButtonHeight + NavbarHeight}
-        >
-          <Status />
-          <Row className="g-0 pt-2">
-            <FinishSettings />
-          </Row>
-          <Row className="g-0 pt-2">
-            <SearchSettings />
-          </Row>
-          <Row className="g-0 pt-2">
-            <Col lg={7} md={12} sm={12} xs={12}>
-              <Import />
-            </Col>
-            <Col lg={5} md={12} sm={12} xs={12}>
-              <Export />
-            </Col>
-            {!isProjectEmpty && (
-              <Button
-                variant="success"
-                id="dropdown-basic"
-                onClick={() => setEditorPanel("finished")}
-              >
-                <RightPaddedIcon bootstrapIconName="bag-check" /> I&apos;ve
-                Finished My Project
-              </Button>
-            )}
-          </Row>
-          <Col className="g-0 pt-2" lg={{ span: 8, offset: 2 }} md={12}>
-            <CommonCardback />
-          </Col>
-        </OverflowCol>
+      <Status />
+      <Row className="g-0 pt-2">
+        <FinishSettings />
       </Row>
+      <Row className="g-0 pt-2">
+        <SearchSettings />
+      </Row>
+      <Row className="g-0 pt-2">
+        <Col lg={7} md={12} sm={12} xs={12}>
+          <Import />
+        </Col>
+        <Col lg={5} md={12} sm={12} xs={12}>
+          <Export />
+        </Col>
+        {!isProjectEmpty && (
+          <Button variant="success" onClick={onPrint}>
+            <RightPaddedIcon bootstrapIconName="bag-check" /> I&apos;ve Finished
+            My Project
+          </Button>
+        )}
+      </Row>
+      <Col className="g-0 pt-2" lg={{ span: 8, offset: 2 }} md={12}>
+        <CommonCardback />
+      </Col>
     </>
   );
-};
-
-const PrintPanel = ({ isVisible }: { isVisible: boolean }) => (
-  <OverflowCol heightDelta={NavPillButtonHeight + NavbarHeight}>
-    <FinishedMyProject isVisible={isVisible} />
-  </OverflowCol>
-);
+}
 
 function ProjectEditor() {
   // TODO: should we periodically ping the backend to make sure it's still alive?
 
   const isProjectEmpty = useAppSelector(selectIsProjectEmpty);
-  const [editorPanel, setEditorPanel] = useState<EditorPanel>("import");
+  const [printing, setPrinting] = useState(false);
 
   /**
    * Ask the user for confirmation before they close the page if their project has any cards in it.
@@ -177,34 +140,44 @@ function ProjectEditor() {
     };
   }, [isProjectEmpty]);
 
-  const navBannerItems: Array<NavBannerItem<EditorPanel>> = [
-    { key: "import", label: "Add Cards", disabled: false },
-    { key: "editor", label: "Choose Art", disabled: false },
-    { key: "finished", label: "Print!", disabled: isProjectEmpty },
-  ];
-
   return (
-    <Tab.Container
-      activeKey={editorPanel}
-      onSelect={(value) => {
-        if (value) setEditorPanel(value as EditorPanel);
-      }}
-    >
-      <Row>
-        <Tab.Content>
-          <Tab.Pane eventKey="import">
-            <AddCardsPanel onImportComplete={() => setEditorPanel("editor")} />
-          </Tab.Pane>
-          <Tab.Pane eventKey="editor">
-            <ChooseArtPanel setEditorPanel={setEditorPanel} />
-          </Tab.Pane>
-          <Tab.Pane eventKey="finished">
-            <PrintPanel isVisible={editorPanel === "finished"} />
-          </Tab.Pane>
-        </Tab.Content>
-      </Row>
-      <NavBanner items={navBannerItems} variant="pills" position="bottom" />
-    </Tab.Container>
+    <Row className="g-0">
+      <ProjectColumn
+        className="d-flex flex-column"
+        md={printing ? 12 : 8}
+        xs={printing || isProjectEmpty ? 12 : 6}
+      >
+        <ProjectHeader printing={printing} setPrinting={setPrinting} />
+        {!isProjectEmpty && (
+          <Ribbon
+            position="top"
+            className="g-0 flex-shrink-0"
+            hidden={printing}
+          >
+            <SelectedImagesRibbon />
+          </Ribbon>
+        )}
+        <GridPanel
+          key={isProjectEmpty ? "import" : "grid"}
+          data-testid="left-panel"
+          hidden={printing}
+        >
+          {isProjectEmpty ? <AddCardsPanel /> : <CardGrid />}
+        </GridPanel>
+        <div hidden={!printing}>
+          <FinishedMyProject isVisible={printing} />
+        </div>
+      </ProjectColumn>
+      <ProjectColumn
+        data-testid="right-panel"
+        md={4}
+        xs={isProjectEmpty ? 12 : 6}
+        className="px-2 overflow-y-auto"
+        hidden={printing}
+      >
+        <ProjectTools onPrint={() => setPrinting(true)} />
+      </ProjectColumn>
+    </Row>
   );
 }
 

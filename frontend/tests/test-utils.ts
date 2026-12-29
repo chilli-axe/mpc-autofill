@@ -24,15 +24,10 @@ export const loadPageWithDefaultBackend = async (
   pageName: string = "editor"
 ) => {
   await page.goto(`/${pageName}?server=http://127.0.0.1:8000`);
-  if (pageName === "editor") {
-    await page.getByText("Choose Art").click();
-    await page.getByText("Your project is empty at the moment.");
-  }
 };
 
 export const navigateToEditor = async (page: Page) => {
   await page.getByRole("link", { name: "Editor" }).click();
-  await page.getByText("Choose Art").click();
 };
 
 export const navigateToNew = async (page: Page) =>
@@ -60,13 +55,14 @@ export const openAddCardsDropdown = async (page: Page) => {
 
 export const openImportTextModal = async (page: Page) => {
   await openAddCardsDropdown(page);
-  const textButton = await page.getByRole("button", { name: " Text" }).click();
+  await page.getByRole("button", { name: " Text" }).click();
+  return page.getByTestId("import-text");
 };
 
 export const importText = async (page: Page, text: string) => {
-  await openImportTextModal(page);
-  await page.getByRole("textbox", { name: "import-text" }).fill(text);
-  await page.getByRole("button", { name: "import-text-submit" }).click();
+  const modal = await openImportTextModal(page);
+  await modal.getByRole("textbox", { name: "import-text" }).fill(text);
+  await modal.getByRole("button", { name: "import-text-submit" }).click();
   await expect(
     page.locator('span:has-text("Loading your cards...")')
   ).not.toBeVisible();
@@ -146,7 +142,7 @@ type CardSlotAssertion = {
 };
 
 export const getToggleFaceButton = async (page: Page) =>
-  page.getByRole("button", { name: "Switch to", exact: false });
+  page.getByRole("button", { name: /^(Fronts|Backs)$/, pressed: false });
 
 export const toggleFace = async (page: Page) => {
   const btn = await getToggleFaceButton(page);
@@ -177,7 +173,10 @@ export const expectCardGridSlotStates = async (
 
 export const openImportCSVModal = async (page: Page) => {
   await openAddCardsDropdown(page);
-  await page.getByRole("button", { name: "CSV", exact: false }).click();
+  await page
+    .getByTestId("right-panel")
+    .getByRole("button", { name: "CSV" })
+    .click();
 };
 
 export const importCSV = async (page: Page, fileContents: string) => {
@@ -202,7 +201,10 @@ export const importCSV = async (page: Page, fileContents: string) => {
 
 export const openImportXMLModal = async (page: Page) => {
   await openAddCardsDropdown(page);
-  await page.getByRole("button", { name: "XML", exact: false }).click();
+  await page
+    .getByTestId("right-panel")
+    .getByRole("button", { name: "XML" })
+    .click();
   return page.getByTestId("import-xml");
 };
 
@@ -372,14 +374,16 @@ export const openCardSlotGridSelector = async (
 };
 
 export const clickMoreSelectOptionsDropdown = async (page: Page) => {
-  await page.getByTestId("more-select-options").click();
+  await page.getByRole("button", { name: "More selection options" }).click();
 };
 
 export const selectSimilar = async (page: Page) => {
+  await clickMoreSelectOptionsDropdown(page);
   await page.getByText("Select Similar").click();
 };
 
 export const selectAll = async (page: Page) => {
+  await clickMoreSelectOptionsDropdown(page);
   await page.getByText("Select All").click();
 };
 
