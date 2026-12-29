@@ -102,7 +102,7 @@ jobs:
             --keychain $KEYCHAIN_PATH
 
       - name: Write Google Drive API credentials to file
-        uses: jsdaniell/create-json@v1.2.3
+        uses: jsdaniell/create-json@v1.2.4
         with:
           name: "client_secrets.json"
           json: ${{ secrets.GOOGLE_DRIVE_API_KEY }}
