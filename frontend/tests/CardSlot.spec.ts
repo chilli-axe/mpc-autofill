@@ -22,10 +22,11 @@ import {
 import { test } from "../playwright.setup";
 import {
   changeQueries,
-  expectCardbackSlotState,
+  chooseCommonCardback,
   expectCardGridSlotState,
   expectCardSlotToExist,
   expectCardSlotToNotExist,
+  expectCommonCardback,
   importText,
   loadPageWithDefaultBackend,
   selectSlot,
@@ -365,7 +366,7 @@ test.describe("CardSlot", () => {
 
     await importText(page, "my search query");
     await expectCardGridSlotState(page, 1, "back", cardDocument1.name, 1, 2);
-    await expectCardbackSlotState(page, cardDocument1.name, 1, 2);
+    await expectCommonCardback(page, cardDocument1.name);
   });
 
   test("changing the project cardback updates backs scrolled out of view", async ({
@@ -391,18 +392,14 @@ test.describe("CardSlot", () => {
     await expectCardGridSlotState(page, 60, "back", cardDocument1.name, 1, 2);
     await expect(middle.locator(".card-select")).not.toBeAttached();
 
-    const cardback = page.getByTestId("common-cardback");
-    await cardback.getByText("❯").click();
+    await chooseCommonCardback(page, cardDocument2.name);
     await expectCardGridSlotState(page, 60, "back", cardDocument2.name, 2, 2);
     await scrollToSlot(page, 29);
     await expectCardGridSlotState(page, 30, "back", cardDocument2.name, 2, 2);
 
     await toggleFace(page);
-    await cardback.getByText("2 / 2").click();
-    const picker = page.getByTestId("cardback-grid-selector");
-    await picker.getByText("Compressed").click();
-    await picker.getByText("Option 1").click();
-    await expectCardbackSlotState(page, cardDocument1.name, 1, 2);
+    await chooseCommonCardback(page, cardDocument1.name);
+    await expectCommonCardback(page, cardDocument1.name);
     await toggleFace(page);
     await expectCardGridSlotState(page, 30, "back", cardDocument1.name, 1, 2);
   });
@@ -419,17 +416,13 @@ test.describe("CardSlot", () => {
     );
     await loadPageWithDefaultBackend(page);
 
-    // Set cardback first
-    await page
-      .getByTestId("common-cardback")
-      .getByRole("button", { name: "❯" })
-      .click();
-    await expectCardbackSlotState(page, cardDocument2.name, 2, 2);
+    await chooseCommonCardback(page, cardDocument2.name);
+    await expectCommonCardback(page, cardDocument2.name);
 
     // Import card with FaceSeparator (meaning it has front but uses project cardback for back)
     await importText(page, FaceSeparator);
     await expectCardGridSlotState(page, 1, "back", cardDocument2.name, 2, 2);
-    await expectCardbackSlotState(page, cardDocument2.name, 2, 2);
+    await expectCommonCardback(page, cardDocument2.name);
   });
 
   test("double clicking the select button selects all slots for the same query", async ({

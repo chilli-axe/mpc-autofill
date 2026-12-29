@@ -20,11 +20,10 @@ import {
 
 import { test } from "../playwright.setup";
 import {
-  getAddCardsMenu,
   getErrorToast,
   importText,
   loadPageWithDefaultBackend,
-  openImportTextModal,
+  openImportModal,
 } from "./test-utils";
 
 test.describe("google analytics toast", () => {
@@ -174,7 +173,7 @@ test.describe("error reporting toasts", () => {
       ],
       async () => {
         // DFC pairs are loaded when an importer is opened
-        await openImportTextModal(page);
+        await openImportModal(page);
       }
     );
   });
@@ -207,8 +206,7 @@ test.describe("error reporting toasts", () => {
         importSitesServerError,
       ],
       async () => {
-        const addCardsMenu = getAddCardsMenu(page);
-        await addCardsMenu.click();
+        await openImportModal(page, "URL");
       }
     );
   });
@@ -227,7 +225,7 @@ test.describe("error reporting toasts", () => {
       ],
       async () => {
         // Sample cards are loaded when the text importer is opened
-        await openImportTextModal(page);
+        await openImportModal(page);
       }
     );
   });

@@ -21,8 +21,8 @@ import {
 
 import { test } from "../playwright.setup";
 import {
-  expectCardbackSlotState,
   expectCardGridSlotStates,
+  expectCommonCardback,
   importCSV,
   loadPageWithDefaultBackend,
 } from "./test-utils";
@@ -66,7 +66,7 @@ test.describe("ImportCSV", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
   });
 
   test("importing multiple instances of one card by CSV into an empty project", async ({
@@ -119,7 +119,7 @@ test.describe("ImportCSV", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
   });
 
   test("importing one specific card version by CSV into an empty project", async ({
@@ -160,7 +160,7 @@ test.describe("ImportCSV", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
   });
 
   test("importing one card of each type into an empty project", async ({
@@ -225,7 +225,7 @@ test.describe("ImportCSV", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
   });
 
   test("importing a more complex CSV into an empty project", async ({
@@ -291,7 +291,7 @@ test.describe("ImportCSV", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
   });
 
   test("CSV header has spaces", async ({ page, network }) => {
@@ -329,6 +329,6 @@ test.describe("ImportCSV", () => {
         },
       ]
     );
-    await expectCardbackSlotState(page, cardDocument2.name, 1, 2);
+    await expectCommonCardback(page, cardDocument2.name);
   });
 });

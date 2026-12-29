@@ -56,7 +56,7 @@ test.describe("InvalidIdentifiersModal visual tests", () => {
       - button "Close"
       - paragraph: "Some card versions you specified couldn't be found. This typically happens when:"
       - list:
-        - listitem: You had selected an image, then disabled its source in Search Settings, or
+        - listitem: You had selected an image, then disabled its source in Global Filters, or
         - listitem: The creator of the image removed it from their repository (even if they reuploaded it later).
       - paragraph: The versions we couldn't find are tabulated below for your reference. The cards in these slots have defaulted to the first versions we found when searching the database.
       - paragraph: Dismiss this warning by clicking the Acknowledge button below.

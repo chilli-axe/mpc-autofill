@@ -6,10 +6,7 @@
  * for repeatability.
  */
 
-import React, { useState } from "react";
-import Button from "react-bootstrap/Button";
-import Dropdown from "react-bootstrap/Dropdown";
-import Modal from "react-bootstrap/Modal";
+import React from "react";
 
 import { CSVHeaders } from "@/common/constants";
 import { TextFileDropzone } from "@/common/dropzone";
@@ -20,7 +17,6 @@ import {
 } from "@/common/processing";
 import { useAppDispatch, useAppSelector } from "@/common/types";
 import { AutofillTable } from "@/components/AutofillTable";
-import { RightPaddedIcon } from "@/components/icon";
 import { useGetDFCPairsQuery } from "@/store/api";
 import { addMembers } from "@/store/slices/projectSlice";
 import { selectFuzzySearch } from "@/store/slices/searchSettingsSlice";
@@ -148,36 +144,6 @@ export function ImportCSV({ onImportComplete }: ImportCSVProps) {
         label="import-csv"
         disabled={disabled}
       />
-    </>
-  );
-}
-
-export function ImportCSVButton() {
-  const [show, setShow] = useState<boolean>(false);
-
-  return (
-    <>
-      <Dropdown.Item onClick={() => setShow(true)}>
-        <RightPaddedIcon bootstrapIconName="file-earmark-spreadsheet" /> CSV
-      </Dropdown.Item>
-      <Modal
-        scrollable
-        show={show}
-        onHide={() => setShow(false)}
-        data-testid="import-csv"
-      >
-        <Modal.Header closeButton>
-          <Modal.Title>Add Cards — CSV</Modal.Title>
-        </Modal.Header>
-        <Modal.Body>
-          <ImportCSV onImportComplete={() => setShow(false)} />
-        </Modal.Body>
-        <Modal.Footer>
-          <Button variant="secondary" onClick={() => setShow(false)}>
-            Close
-          </Button>
-        </Modal.Footer>
-      </Modal>
     </>
   );
 }

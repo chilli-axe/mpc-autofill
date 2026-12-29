@@ -59,8 +59,8 @@ export function InvalidIdentifiersModal({
         </p>
         <ul>
           <li>
-            You had selected an image, then disabled its source in Search
-            Settings, or
+            You had selected an image, then disabled its source in Global
+            Filters, or
           </li>
           <li>
             The creator of the image removed it from their repository (even if

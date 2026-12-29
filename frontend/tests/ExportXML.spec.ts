@@ -19,8 +19,8 @@ import {
 import { test } from "../playwright.setup";
 import {
   downloadXML,
-  expectCardbackSlotState,
   expectCardGridSlotState,
+  expectCommonCardback,
   importText,
   loadPageWithDefaultBackend,
   normaliseString,
@@ -43,7 +43,7 @@ test.describe("ExportXML", () => {
     await importText(page, "query 1\nquery 2");
     await expectCardGridSlotState(page, 1, "front", cardDocument1.name, 1, 1);
     await expectCardGridSlotState(page, 2, "front", cardDocument2.name, 1, 1);
-    await expectCardbackSlotState(page, cardDocument5.name, 1, 1);
+    await expectCommonCardback(page, cardDocument5.name);
 
     const [content, filename] = await downloadXML(page);
 
@@ -95,7 +95,7 @@ test.describe("ExportXML", () => {
     await expectCardGridSlotState(page, 1, "front", cardDocument1.name, 1, 1);
     await expectCardGridSlotState(page, 2, "front", cardDocument2.name, 1, 1);
     await expectCardGridSlotState(page, 2, "back", cardDocument6.name, 1, 1);
-    await expectCardbackSlotState(page, cardDocument5.name, 1, 1);
+    await expectCommonCardback(page, cardDocument5.name);
 
     const [content, filename] = await downloadXML(page);
 
@@ -157,7 +157,7 @@ test.describe("ExportXML", () => {
     await expectCardGridSlotState(page, 2, "front", cardDocument1.name, 1, 1);
     await expectCardGridSlotState(page, 3, "front", cardDocument2.name, 1, 1);
     await expectCardGridSlotState(page, 3, "back", cardDocument1.name, 1, 1);
-    await expectCardbackSlotState(page, cardDocument5.name, 1, 1);
+    await expectCommonCardback(page, cardDocument5.name);
 
     const [content, filename] = await downloadXML(page);
 

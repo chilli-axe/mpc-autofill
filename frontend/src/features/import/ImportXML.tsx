@@ -9,9 +9,6 @@
  */
 
 import React, { useState } from "react";
-import Button from "react-bootstrap/Button";
-import Dropdown from "react-bootstrap/Dropdown";
-import Modal from "react-bootstrap/Modal";
 
 import {
   Back,
@@ -24,7 +21,6 @@ import { TextFileDropzone } from "@/common/dropzone";
 import { processSearchQuery } from "@/common/processing";
 import { useAppDispatch, useAppSelector } from "@/common/types";
 import { Cardstock, SlotProjectMembers } from "@/common/types";
-import { RightPaddedIcon } from "@/components/icon";
 import { MakePlayingCardsLink } from "@/components/MakePlayingCardsLink";
 import { setCardstock, setFoil } from "@/store/slices/finishSettingsSlice";
 import { addMembers, selectProjectCardback } from "@/store/slices/projectSlice";
@@ -151,36 +147,6 @@ export function ImportXML({ onImportComplete }: ImportXMLProps) {
         label="import-xml"
         disabled={false} // this importer has no DFC integration so there's no need to wait for anything
       />
-    </>
-  );
-}
-
-export function ImportXMLButton() {
-  const [show, setShow] = useState<boolean>(false);
-
-  return (
-    <>
-      <Dropdown.Item onClick={() => setShow(true)}>
-        <RightPaddedIcon bootstrapIconName="file-code" /> XML
-      </Dropdown.Item>
-      <Modal
-        scrollable
-        show={show}
-        onHide={() => setShow(false)}
-        data-testid="import-xml"
-      >
-        <Modal.Header closeButton>
-          <Modal.Title>Add Cards — XML</Modal.Title>
-        </Modal.Header>
-        <Modal.Body>
-          <ImportXML onImportComplete={() => setShow(false)} />
-        </Modal.Body>
-        <Modal.Footer>
-          <Button variant="secondary" onClick={() => setShow(false)}>
-            Close
-          </Button>
-        </Modal.Footer>
-      </Modal>
     </>
   );
 }

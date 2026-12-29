@@ -39,10 +39,12 @@ test.describe("SearchSettings visual tests", () => {
     await expect(page.locator(".spinner")).toHaveCount(0);
 
     await expect(searchSettings).toMatchAriaSnapshot(`
-      - text: Search Settings
+      - text: Global Filters
       - button "Close"
+      - paragraph: Global filters control what cards are available for your whole project.
+      - separator
       - heading "Search Type" [level=5]
-      - text: Configure how closely the search results should match your query.
+      - text: Configure how closely the search results should match your queries.
       - button "Fuzzy (Forgiving) Search Precise Search"
       - button "Filters Apply to Cardbacks Include All Cardbacks"
       - separator
