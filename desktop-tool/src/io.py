@@ -9,7 +9,7 @@ import ratelimit
 import requests
 from googleapiclient.discovery import Resource, build
 from googleapiclient.errors import HttpError
-from googleapiclient.http import MediaIoBaseDownload
+from googleapiclient.http import HttpRequest, MediaIoBaseDownload
 from oauth2client.service_account import ServiceAccountCredentials
 
 import src.constants as constants
@@ -34,11 +34,11 @@ def find_or_create_google_drive_service() -> Resource:
     return service
 
 
-@ratelimit.sleep_and_retry  # type: ignore  # `ratelimit` does not implement decorator typing correctly
-@ratelimit.limits(calls=20_000, period=100)  # type: ignore  # `ratelimit` does not implement decorator typing correctly
-def execute_google_drive_api_call(service: Resource) -> Optional[dict[str, Any]]:
+@ratelimit.sleep_and_retry
+@ratelimit.limits(calls=20_000, period=100)
+def execute_google_drive_api_call(request: HttpRequest) -> Optional[dict[str, Any]]:
     try:
-        return service.execute()
+        return request.execute()
     except HttpError:
         return None
 
@@ -48,8 +48,8 @@ def execute_google_drive_api_call(service: Resource) -> Optional[dict[str, Any]]
 # region network IO
 
 
-@ratelimit.sleep_and_retry  # type: ignore  # `ratelimit` does not implement decorator typing correctly
-@ratelimit.limits(calls=1, period=0.1)  # type: ignore  # `ratelimit` does not implement decorator typing correctly
+@ratelimit.sleep_and_retry
+@ratelimit.limits(calls=1, period=0.1)
 def rate_limit_api_call(
     url: str, method: str, data: dict[str, Any], params: dict[str, Any], timeout: Optional[int] = None
 ) -> requests.Response:
@@ -115,7 +115,7 @@ def get_google_drive_file_name(drive_id: str) -> Optional[str]:
     if not drive_id:
         return None
     service = find_or_create_google_drive_service()
-    response = execute_google_drive_api_call(service.files().get(fileId=drive_id))
+    response = execute_google_drive_api_call(service.files().get(fileId=drive_id))  # ty: ignore[missing-attribute]
     return response["name"] if response is not None else None
 
 
@@ -180,7 +180,7 @@ def download_google_drive_file(
 
     logger.debug(f"Downloading Google Drive image {drive_id}...")
     service = find_or_create_google_drive_service()
-    request = service.files().get_media(fileId=drive_id)
+    request = service.files().get_media(fileId=drive_id)  # ty: ignore[missing-attribute]
     file = io.BytesIO()
     downloader = MediaIoBaseDownload(file, request)
     try:

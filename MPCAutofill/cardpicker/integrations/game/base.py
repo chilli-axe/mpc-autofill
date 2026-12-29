@@ -65,7 +65,7 @@ class ImportSite(ABC):
         return response
 
     class InvalidURLException(Exception):
-        def __init__(self, url: str):
+        def __init__(self, url: str) -> None:
             super().__init__(
                 f"There was a problem with importing your list from {self.__class__.__name__} at URL {url}. "
                 f"Check that your URL is correct and try again."

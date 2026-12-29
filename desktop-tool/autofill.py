@@ -199,7 +199,7 @@ def main(
     configure_loggers(
         working_directory=working_directory,
         log_debug_to_file=write_debug_logs,
-        stdout_log_level=logging.getLevelName(log_level),
+        stdout_log_level=logging.getLevelNamesMapping()[log_level],
     )
     try:
         with keepawake(keep_screen_awake=True) if not allowsleep else nullcontext():

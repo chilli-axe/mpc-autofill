@@ -658,7 +658,7 @@ class CardOrder:
                 "multiselect": True,
             }
             answers = prompt(questions)
-            file_paths = answers["xml_choice"]
+            file_paths = cast(list[str], answers["xml_choice"])
         return [
             cls.from_file_path(working_directory=working_directory, file_path=file_path) for file_path in file_paths
         ]

@@ -6,6 +6,7 @@ import attr
 import enlighten
 import InquirerPy
 from fpdf import FPDF
+from InquirerPy.base.control import Choice
 
 from src.constants import THREADS, States
 from src.formatting import bold
@@ -28,7 +29,7 @@ class PdfExporter:
     separate_faces: bool = attr.ib(default=False)
     current_face: str = attr.ib(default="all")
     manager: enlighten.Manager = attr.ib(init=False, default=attr.Factory(enlighten.get_manager))
-    status_bar: enlighten.StatusBar = attr.ib(init=False, default=False)
+    status_bar: enlighten.StatusBar = attr.ib(init=False)
     download_bar: enlighten.Counter = attr.ib(init=False, default=None)
     processed_bar: enlighten.Counter = attr.ib(init=False, default=None)
 
@@ -64,8 +65,8 @@ class PdfExporter:
                 "message": "Do you want the front and back of the cards in separate PDFs? (required for MPC).",
                 "default": 0,
                 "choices": [
-                    InquirerPy.base.control.Choice(False, name="No"),
-                    InquirerPy.base.control.Choice(True, name="Yes"),
+                    Choice(False, name="No"),
+                    Choice(True, name="Yes"),
                 ],
             },
             {
@@ -83,9 +84,9 @@ class PdfExporter:
             self.separate_faces = True
             self.number_of_cards_per_file = 1
         else:
-            self.number_of_cards_per_file = (
-                1 if (int_cards_per_file := int(answers["cards_per_file"])) < 1 else int_cards_per_file
-            )
+            cards_per_file = answers["cards_per_file"]
+            assert isinstance(cards_per_file, (int, str))
+            self.number_of_cards_per_file = max(1, int(cards_per_file))
 
     def generate_file_path(self) -> None:
         basename = os.path.basename(str(self.order.name))

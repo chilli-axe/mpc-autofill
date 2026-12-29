@@ -36,6 +36,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "django-stubs>=4.2.7",
     "factory-boy~=3.2",
     "freezegun~=1.2",
     "pytest~=9.0",
@@ -43,7 +44,11 @@ dev = [
     "requests-mock~=1.12.1",
     "syrupy~=5.1",
     "testcontainers[postgres]",
+    "ty>=1.5.0",
 ]
 
 [tool.uv]
 package = false
+
+[tool.ty.src]
+exclude = ["cardpicker/tests"]

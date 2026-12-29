@@ -33,6 +33,7 @@ Pre-commit hooks:
 `/MPCAutofill`:
 
 - Sync dependencies: `uv sync --locked`
+- Check types: `uv run --locked ty check`
 - Run the dev server: `uv run --locked python manage.py runserver`
 - Run migrations: `uv run --locked python manage.py migrate`
 - Generate a migration: `uv run --locked python manage.py makemigrations`
@@ -41,6 +42,7 @@ Pre-commit hooks:
 `/desktop-tool`:
 
 - Sync dependencies: `uv sync --locked`
+- Check types: `uv run --locked ty check`
 - Run the CLI: `uv run --locked python autofill.py`
 - Run tests: `uv run --locked python -m pytest`
 - Build a standalone executable: `uv run --locked --no-dev --group build python -m nuitka autofill.py`

@@ -17,9 +17,8 @@ from src.formatting import bold
 from src.logging import logger
 
 if TYPE_CHECKING:  # necessary to avoid circular import
-    from driver import AutofillDriver
+    from src.driver import AutofillDriver
 
-# https://mypy.readthedocs.io/en/stable/generics.html#declaring-decorators
 F = TypeVar("F", bound=Callable[..., Any])
 
 

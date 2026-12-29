@@ -72,7 +72,6 @@ from cardpicker.search.search_functions import (
 )
 from cardpicker.tags import Tags
 
-# https://mypy.readthedocs.io/en/stable/generics.html#declaring-decorators
 F = TypeVar("F", bound=Callable[..., Any])
 
 
@@ -218,7 +217,7 @@ def post_explore_search(request: HttpRequest) -> HttpResponse:
         # An ordered LIMIT can scan the entire date index when matches cluster at the other end.
         result = matches.aggregate(
             count=Count("*"),
-            page=array.SliceTransform(start + 1, end, ArrayAgg("pk", ordering=sort)),  # type: ignore[attr-defined]
+            page=array.SliceTransform(start + 1, end, ArrayAgg("pk", ordering=sort)),  # ty: ignore[missing-attribute]
         )
         count = result["count"]
         page_ids = result["page"] or []

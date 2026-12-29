@@ -66,7 +66,7 @@ def get_edge_driver(headless: bool = False, binary_location: Optional[str] = Non
     options.add_experimental_option("detach", True)
     if binary_location is not None:
         options.binary_location = binary_location
-    driver: ChromiumDriver = Edge(options=options)  # type: ignore
+    driver: ChromiumDriver = Edge(options=options)
     driver.set_network_conditions(offline=False, latency=5, throughput=5 * 125000)
     return driver
 

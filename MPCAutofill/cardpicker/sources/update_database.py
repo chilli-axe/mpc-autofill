@@ -262,7 +262,7 @@ def update_database(source_key: Optional[str] = None) -> None:
             )
             for grouped_source in grouped_sources:
                 if grouped_source.is_paused:
-                    print(f"Skipping paused source {source}")
+                    print(f"Skipping paused source {grouped_source}")
                     continue
                 if (root_folder := folders[grouped_source.key]) is not None:
                     update_database_for_source(

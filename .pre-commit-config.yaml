@@ -27,48 +27,24 @@ repos:
     hooks:
       - id: black
         args: ["--config", "pyproject.toml"]
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.7.0
-    hooks:
-      - id: mypy
-        args: [--config-file, mypy.ini, desktop-tool/, MPCAutofill/]
-        additional_dependencies: [
-            # typing
-            "django-stubs[compatible-mypy]",
-            "types-Markdown",
-            "types-selenium",
-            "types-requests",
-            "types-chardet",
-            # shared between desktop tool and backend
-            "pytest~=7.3",
-            "ratelimit~=2.2",
-            # desktop tool
-            "attrs~=23.1",
-            "click==8.0.4",
-            "enlighten~=1.11",
-            # backend
-            "Django~=4.2.3",
-            "django-cors-headers~=3.14.0",
-            "django-bulk-sync~=3.3.0",
-            "django-environ~=0.10.0",
-            "django-q2~=1.8.0",
-            "google-api-python-client~=2.86",
-            "Levenshtein~=0.27.3",
-            "oauth2client~=4.1",
-            "Markdown~=3.4",
-            "psycopg2-binary~=2.9.6",
-            "pycountry~=22.3.0",
-            "pydantic~=2.10.0",
-            "sentry-sdk~=1.30.0",
-            "tqdm~=4.65",
-          ]
-        pass_filenames: false
   - repo: https://github.com/pre-commit/mirrors-prettier
     rev: "v2.7.1"
     hooks:
       - id: prettier
   - repo: local
     hooks:
+      - id: ty-backend
+        name: ty (backend)
+        language: system
+        entry: uv run --directory MPCAutofill --locked ty check
+        files: ^MPCAutofill/.*(\.pyi?|pyproject\.toml|uv\.lock)$
+        pass_filenames: false
+      - id: ty-desktop
+        name: ty (desktop)
+        language: system
+        entry: uv run --directory desktop-tool --locked ty check
+        files: ^desktop-tool/.*(\.pyi?|pyproject\.toml|uv\.lock)$
+        pass_filenames: false
       - id: eslint-frontend
         name: ESLint (frontend)
         language: system
