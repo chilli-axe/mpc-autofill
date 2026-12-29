@@ -16,9 +16,8 @@ from cardpicker.constants import DATE_FORMAT, MAX_SIZE_MB, NSFW
 from cardpicker.schema_types import CanonicalArtistClass as SerialisedCanonicalArtist
 from cardpicker.schema_types import CanonicalCardClass as SerialisedCanonicalCard
 from cardpicker.schema_types import Card as SerialisedCard
-from cardpicker.schema_types import CardType, ChildElement, DownloadCounts, Game
+from cardpicker.schema_types import CardType, ChildElement, DownloadCounts, Game, SourceContribution, SourceType
 from cardpicker.schema_types import Source as SerialisedSource
-from cardpicker.schema_types import SourceContribution, SourceType
 from cardpicker.schema_types import Tag as SerialisedTag
 from cardpicker.sources.source_types import SourceTypeChoices
 
@@ -265,11 +264,9 @@ class CardQuerySet(models.QuerySet["Card"]):
 class ActiveCardManager(models.Manager["Card"]):
     if TYPE_CHECKING:
 
-        def for_serialisation(self) -> CardQuerySet:
-            ...
+        def for_serialisation(self) -> CardQuerySet: ...
 
-        def filter(self, *args: Any, **kwargs: Any) -> CardQuerySet:
-            ...
+        def filter(self, *args: Any, **kwargs: Any) -> CardQuerySet: ...
 
     def get_queryset(self) -> models.QuerySet["Card"]:
         return super().get_queryset().filter(deactivated_at__isnull=True)

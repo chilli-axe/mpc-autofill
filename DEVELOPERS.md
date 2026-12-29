@@ -3,6 +3,7 @@
 Pre-commit hooks:
 
 - We use pre-commit hooks for enforcing type checks and code styling: https://pre-commit.com/
+- Ruff lints Python, sorts imports and formats code. Run `pre-commit run ruff --all-files` followed by `pre-commit run ruff-format --all-files`.
 - Each TypeScript project has its own ESLint hook. Run `npm ci` in each project you edit (`frontend`, `github-release-reverse-proxy`, `image-cdn`, or `schemas`).
 - CI runs ESLint across each changed project and the other hooks across the entire codebase.
 - Install [uv](https://docs.astral.sh/uv/getting-started/installation/) for Python development and hooks.

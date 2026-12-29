@@ -421,7 +421,7 @@ class TestUpdateDatabase:
     def test_bulk_sync_objects(self, django_settings, tag_in_data, example_drive_1, existing_cards, incoming_cards):
         # arrange - set up database according to `existing_cards`
         source = factories.SourceFactory()
-        for (identifier, searchq, date_modified, tags) in existing_cards:
+        for identifier, searchq, date_modified, tags in existing_cards:
             factories.CardFactory(
                 identifier=identifier,
                 searchq=searchq,
@@ -550,7 +550,7 @@ class TestUpdateDatabase:
     def test_associate_with_canonical_card(
         self, django_settings, canonical_cards, new_card, expected_expansion, expected_collector_number
     ):
-        for (name, expansion, collector_number) in canonical_cards:
+        for name, expansion, collector_number in canonical_cards:
             CanonicalCardFactory.create(
                 name=name,
                 expansion=CanonicalExpansionFactory(code=expansion),
@@ -651,7 +651,7 @@ class TestUpdateDatabase:
     def test_associate_with_canonical_artist(
         self, django_settings, canonical_cards, canonical_artists, new_card, expected_artist
     ):
-        for (name, expansion, collector_number) in canonical_cards:
+        for name, expansion, collector_number in canonical_cards:
             CanonicalCardFactory.create(
                 name=name,
                 expansion=CanonicalExpansionFactory(code=expansion),

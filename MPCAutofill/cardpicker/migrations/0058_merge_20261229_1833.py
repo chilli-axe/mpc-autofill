@@ -4,7 +4,6 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("cardpicker", "0056_source_is_paused_source_is_public"),
         ("cardpicker", "0057_remove_card_card_browse_tags_and_more"),

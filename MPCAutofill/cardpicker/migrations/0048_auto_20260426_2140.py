@@ -14,7 +14,6 @@ def create_schedules(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("cardpicker", "0047_canonicalcard_medium_thumbnail_url_and_more"),
     ]

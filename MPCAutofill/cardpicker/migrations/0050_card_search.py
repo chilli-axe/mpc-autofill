@@ -9,7 +9,6 @@ import cardpicker.models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("cardpicker", "0049_card_canonical_artist"),
     ]

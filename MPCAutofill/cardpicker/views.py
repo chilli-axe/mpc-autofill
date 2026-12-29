@@ -32,9 +32,9 @@ from cardpicker.models import (
     Tag,
     summarise_contributions,
 )
-from cardpicker.schema_types import CardbacksRequest, CardbacksResponse
-from cardpicker.schema_types import Cards as SampleCards
 from cardpicker.schema_types import (
+    CardbacksRequest,
+    CardbacksResponse,
     CardsRequest,
     CardsResponse,
     ContributionsResponse,
@@ -64,6 +64,7 @@ from cardpicker.schema_types import (
     SourcesResponse,
     TagsResponse,
 )
+from cardpicker.schema_types import Cards as SampleCards
 from cardpicker.search.search_functions import (
     get_new_cards_paginator,
     get_search,

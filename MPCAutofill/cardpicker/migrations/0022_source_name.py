@@ -11,7 +11,6 @@ def insert_source_name(apps, schema_editor) -> None:
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("cardpicker", "0021_alter_source_options_rename_order_source_ordinal"),
     ]

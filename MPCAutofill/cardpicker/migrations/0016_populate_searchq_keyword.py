@@ -10,7 +10,6 @@ def insert_searchq_keyword(apps, schema_editor) -> None:
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("cardpicker", "0015_auto_20210614_2157"),
     ]

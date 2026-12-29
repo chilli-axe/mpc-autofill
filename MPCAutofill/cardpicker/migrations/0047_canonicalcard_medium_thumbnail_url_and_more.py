@@ -4,7 +4,6 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("cardpicker", "0046_card_image_hash_card_inferred_canonical_card_and_more"),
     ]
