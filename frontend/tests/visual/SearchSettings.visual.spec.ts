@@ -41,6 +41,8 @@ test.describe("SearchSettings visual tests", () => {
     await expect(searchSettings).toMatchAriaSnapshot(`
       - text: Global Filters
       - button "Close"
+      - paragraph: Global filters control what cards are available for your whole project.
+      - separator
       - heading "Search Type" [level=5]
       - text: Configure how closely the search results should match your queries.
       - button "Fuzzy (Forgiving) Search Precise Search"

@@ -378,11 +378,12 @@ export const getErrorToast = async (page: Page) => {
 };
 
 export const openSearchSettingsModal = async (page: Page) => {
-  await page.getByText(/Global Filters/).click();
+  await page.getByRole("button", { name: /Global Filters/ }).click();
+  const modal = page.getByTestId("search-settings");
   await expect(
-    page.getByTestId("search-settings").getByText("Global Filters")
+    modal.getByText("Global Filters", { exact: true })
   ).toBeVisible();
-  return page.getByTestId("search-settings");
+  return modal;
 };
 
 export const enableFuzzySearch = async (page: Page) => {

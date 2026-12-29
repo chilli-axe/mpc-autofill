@@ -73,7 +73,9 @@ test.describe("AddCardToProjectForm tests", () => {
       await page.getByRole("button", { name: "Add to Project" }).click();
 
       // Close the detailed view
-      await page.getByTestId("detailed-view").getByLabel("Close").click();
+      const detailedView = page.getByTestId("detailed-view");
+      await page.keyboard.press("Escape");
+      await expect(detailedView).toBeHidden();
 
       // Verify that the cards were added (original slot + new slots)
       const expectedFronts = [
