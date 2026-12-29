@@ -7,10 +7,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
-import pycountry
+import pycountry.db
 import ratelimit
 from googleapiclient.discovery import Resource, build
 from googleapiclient.errors import HttpError
+from googleapiclient.http import HttpRequest
 from oauth2client.service_account import ServiceAccountCredentials
 
 from cardpicker.search import sanitisation
@@ -19,7 +20,7 @@ from cardpicker.tags import Tags
 thread_local = threading.local()  # Should only be called once per thread
 
 
-def extract_language(name: str) -> tuple[Optional[pycountry.Languages], str]:
+def extract_language(name: str) -> tuple[Optional[pycountry.db.Data], str]:
     results = re.compile(r"^(?:\{(.+)\} )?(.*?)$").search(name)
     assert results is not None
     language_code, remainder_of_name = results.groups()
@@ -45,7 +46,7 @@ class Folder:
             return name
         return f"{self.parent.get_full_path(tags=tags)} / {name}"
 
-    def unpack_name(self, tags: Tags) -> tuple[Optional[pycountry.Languages], str, set[str]]:
+    def unpack_name(self, tags: Tags) -> tuple[Optional[pycountry.db.Data], str, set[str]]:
         """
         The folder's name is unpacked according to the below schema. For example, consider `{EN} Cards [NSFW]`:
              {EN}              Cards         [NSFW]
@@ -56,7 +57,7 @@ class Folder:
         name_with_no_tags, extracted_tags, _, _ = tags.extract(name)
         return language, sanitisation.fix_whitespace(name_with_no_tags), extracted_tags
 
-    def get_language(self, tags: Tags) -> Optional[pycountry.Languages]:
+    def get_language(self, tags: Tags) -> Optional[pycountry.db.Data]:
         language, _, _ = self.unpack_name(tags=tags)
         if self.parent is None:
             return language
@@ -79,7 +80,7 @@ class Image:
     height: int
     folder: Folder
 
-    def unpack_name(self, tags: Tags) -> tuple[pycountry.Languages, str, set[str], str, int | None, int | None]:
+    def unpack_name(self, tags: Tags) -> tuple[Optional[pycountry.db.Data], str, set[str], str, int | None, int | None]:
         """
         The image's name is unpacked according to the below schema. For example, consider `{EN} Opt [NSFW].png`:
              {EN}             opt          [NSFW]   .      png
@@ -122,11 +123,11 @@ def find_or_create_google_drive_service() -> Resource:
     return service
 
 
-@ratelimit.sleep_and_retry  # type: ignore  # `ratelimit` does not implement decorator typing correctly
-@ratelimit.limits(calls=20_000, period=100)  # type: ignore  # `ratelimit` does not implement decorator typing correctly
-def execute_google_drive_api_call(service: Resource) -> Optional[dict[str, Any]]:
+@ratelimit.sleep_and_retry
+@ratelimit.limits(calls=20_000, period=100)
+def execute_google_drive_api_call(request: HttpRequest) -> Optional[dict[str, Any]]:
     try:
-        return service.execute()
+        return request.execute()
     except HttpError:
         return {}
 

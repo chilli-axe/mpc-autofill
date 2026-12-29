@@ -4,7 +4,6 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("cardpicker", "0025_card_folder_location_cardback_folder_location_and_more"),
     ]

@@ -1,7 +1,7 @@
 import itertools
 import uuid
 from datetime import date, datetime, timedelta
-from typing import Any, Optional, Self
+from typing import TYPE_CHECKING, Any, ClassVar, Optional, Self, cast
 
 from django.contrib.auth.models import User
 from django.contrib.postgres.fields import ArrayField
@@ -16,9 +16,8 @@ from cardpicker.constants import DATE_FORMAT, MAX_SIZE_MB, NSFW
 from cardpicker.schema_types import CanonicalArtistClass as SerialisedCanonicalArtist
 from cardpicker.schema_types import CanonicalCardClass as SerialisedCanonicalCard
 from cardpicker.schema_types import Card as SerialisedCard
-from cardpicker.schema_types import CardType, ChildElement, DownloadCounts, Game
+from cardpicker.schema_types import CardType, ChildElement, DownloadCounts, Game, SourceContribution, SourceType
 from cardpicker.schema_types import Source as SerialisedSource
-from cardpicker.schema_types import SourceContribution, SourceType
 from cardpicker.schema_types import Tag as SerialisedTag
 from cardpicker.sources.source_types import SourceTypeChoices
 
@@ -178,6 +177,16 @@ class Source(models.Model):
         return None
 
 
+if TYPE_CHECKING:
+
+    class SourceWithContributions(Source):
+        cards: int
+        cardbacks: int
+        tokens: int
+        avg_dpi: float | None
+        total_size: int
+
+
 def summarise_contributions() -> tuple[list[SourceContribution], dict[str, int], int]:
     contributions = (
         Source.objects.alias(
@@ -195,7 +204,7 @@ def summarise_contributions() -> tuple[list[SourceContribution], dict[str, int],
     sources = []
     card_count_by_type: dict[str, int] = {card_type: 0 for card_type in CardTypes}
     total_database_size = 0
-    for source in contributions:
+    for source in cast("models.QuerySet[SourceWithContributions]", contributions):
         sources.append(
             SourceContribution(
                 name=source.name,
@@ -253,12 +262,20 @@ class CardQuerySet(models.QuerySet["Card"]):
 
 
 class ActiveCardManager(models.Manager["Card"]):
+    if TYPE_CHECKING:
+
+        def for_serialisation(self) -> CardQuerySet: ...
+
+        def filter(self, *args: Any, **kwargs: Any) -> CardQuerySet: ...
+
     def get_queryset(self) -> models.QuerySet["Card"]:
         return super().get_queryset().filter(deactivated_at__isnull=True)
 
 
 class Card(models.Model):
-    objects = ActiveCardManager.from_queryset(CardQuerySet)()
+    objects: ClassVar[ActiveCardManager] = ActiveCardManager.from_queryset(  # ty: ignore[incompatible-mutable-override]
+        CardQuerySet
+    )()
     all_objects = CardQuerySet.as_manager()
 
     card_type = models.CharField(max_length=20, choices=CardTypes.choices, default=CardTypes.CARD)

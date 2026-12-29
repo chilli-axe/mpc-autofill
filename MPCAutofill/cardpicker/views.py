@@ -32,9 +32,9 @@ from cardpicker.models import (
     Tag,
     summarise_contributions,
 )
-from cardpicker.schema_types import CardbacksRequest, CardbacksResponse
-from cardpicker.schema_types import Cards as SampleCards
 from cardpicker.schema_types import (
+    CardbacksRequest,
+    CardbacksResponse,
     CardsRequest,
     CardsResponse,
     ContributionsResponse,
@@ -64,6 +64,7 @@ from cardpicker.schema_types import (
     SourcesResponse,
     TagsResponse,
 )
+from cardpicker.schema_types import Cards as SampleCards
 from cardpicker.search.search_functions import (
     get_new_cards_paginator,
     get_search,
@@ -72,7 +73,6 @@ from cardpicker.search.search_functions import (
 )
 from cardpicker.tags import Tags
 
-# https://mypy.readthedocs.io/en/stable/generics.html#declaring-decorators
 F = TypeVar("F", bound=Callable[..., Any])
 
 
@@ -218,7 +218,7 @@ def post_explore_search(request: HttpRequest) -> HttpResponse:
         # An ordered LIMIT can scan the entire date index when matches cluster at the other end.
         result = matches.aggregate(
             count=Count("*"),
-            page=array.SliceTransform(start + 1, end, ArrayAgg("pk", ordering=sort)),  # type: ignore[attr-defined]
+            page=array.SliceTransform(start + 1, end, ArrayAgg("pk", ordering=sort)),  # ty: ignore[missing-attribute]
         )
         count = result["count"]
         page_ids = result["page"] or []

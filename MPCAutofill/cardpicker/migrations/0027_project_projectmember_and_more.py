@@ -9,7 +9,6 @@ import cardpicker.models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
         ("cardpicker", "0026_remove_token_source_card_card_type_delete_cardback_and_more"),

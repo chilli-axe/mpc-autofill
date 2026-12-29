@@ -26,13 +26,12 @@ def log_hours_minutes_seconds_elapsed(t0: float) -> None:
     print(f"{mins} minute{'s' if mins != 1 else ''} and {secs} second{'s' if secs != 1 else ''}.")
 
 
-@ratelimit.sleep_and_retry  # type: ignore  # `ratelimit` does not implement decorator typing correctly
-@ratelimit.limits(calls=1, period=0.1)  # type: ignore  # `ratelimit` does not implement decorator typing correctly
+@ratelimit.sleep_and_retry
+@ratelimit.limits(calls=1, period=0.1)
 def get_json_endpoint_rate_limited(url: str, headers: dict[str, Any] | None = None) -> dict[str, Any]:
     return json.loads(requests.get(url, headers=headers).content)
 
 
-# https://mypy.readthedocs.io/en/stable/generics.html#declaring-decorators
 F = TypeVar("F", bound=Callable[..., Any])
 
 

@@ -3,7 +3,7 @@
 from django.db import migrations
 
 
-def create_schedules(apps, schema_editor):  # type: ignore  # TODO
+def create_schedules(apps, schema_editor):
     Schedule = apps.get_model("django_q", "Schedule")
     Schedule.objects.create(
         name="update_database",
@@ -20,7 +20,6 @@ def create_schedules(apps, schema_editor):  # type: ignore  # TODO
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("cardpicker", "0042_remove_projectmember_projectmember_unique_and_more"),
         ("django_q", "0018_task_success_index"),  # manually added migration dependency

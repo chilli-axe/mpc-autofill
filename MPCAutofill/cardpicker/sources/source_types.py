@@ -98,7 +98,8 @@ class GoogleDrive(SourceType):
         error_drives = []
         for x in sources:
             try:
-                if folder := execute_google_drive_api_call(service.files().get(fileId=x.identifier)):
+                request = service.files().get(fileId=x.identifier)  # ty: ignore[missing-attribute]
+                if folder := execute_google_drive_api_call(request):
                     folders[x.key] = Folder(id=folder["id"], name=folder["name"], parent=None)
                 else:
                     raise KeyError
@@ -117,7 +118,7 @@ class GoogleDrive(SourceType):
     def get_all_folders_inside_folder(folder: Folder) -> list[Folder]:
         service = find_or_create_google_drive_service()
         results = execute_google_drive_api_call(
-            service.files().list(
+            service.files().list(  # ty: ignore[missing-attribute]
                 q="mimeType='application/vnd.google-apps.folder' and " f"'{folder.id}' in parents",
                 fields="files(id, name, parents)",
                 pageSize=500,
@@ -134,7 +135,7 @@ class GoogleDrive(SourceType):
         while True:
             # continue to query the gdrive API until all pages have been read
             results = execute_google_drive_api_call(
-                service.files().list(
+                service.files().list(  # ty: ignore[missing-attribute]
                     q="(mimeType contains 'image/png' or "
                     "mimeType contains 'image/jpg' or "
                     "mimeType contains 'image/jpeg') and "

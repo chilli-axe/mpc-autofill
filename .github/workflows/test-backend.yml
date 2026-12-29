@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - "MPCAutofill/**"
+      - ".github/actions/test-backend/**"
+      - ".python-version"
   workflow_dispatch:
 jobs:
   test-backend:

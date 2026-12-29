@@ -4,7 +4,6 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [("cardpicker", "0035_alter_card_tags_alter_tag_aliases")]
 
     operations = [

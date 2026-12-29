@@ -3,7 +3,7 @@
 from django.db import migrations
 
 
-def create_schedules(apps, schema_editor):  # type: ignore  # TODO
+def create_schedules(apps, schema_editor):
     Schedule = apps.get_model("django_q", "Schedule")
     Schedule.objects.create(
         name="import_canonical_card_data",
@@ -14,7 +14,6 @@ def create_schedules(apps, schema_editor):  # type: ignore  # TODO
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("cardpicker", "0047_canonicalcard_medium_thumbnail_url_and_more"),
     ]

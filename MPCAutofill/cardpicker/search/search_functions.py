@@ -4,7 +4,7 @@ import pycountry
 
 from django.contrib.postgres.search import SearchQuery, SearchVector
 from django.core.paginator import Paginator
-from django.db.models import Q, QuerySet, Value
+from django.db.models import Q, Value
 from django.db.models.functions import Lower
 from django.utils import timezone
 
@@ -147,14 +147,14 @@ def retrieve_cardback_identifiers(search_settings: SearchSettings) -> list[str]:
     return cardbacks
 
 
-def get_new_cards_paginator(source: Source) -> Paginator[QuerySet[Card]]:
+def get_new_cards_paginator(source: Source) -> Paginator[Card]:
     now = timezone.now()
     cards = (
         Card.objects.for_serialisation()
         .filter(source=source, date_created__lt=now, date_created__gte=now - dt.timedelta(days=NEW_CARDS_DAYS))
         .order_by("-date_created", "name")
     )
-    return Paginator(cards, NEW_CARDS_PAGE_SIZE)  # type: ignore  # TODO: `_SupportsPagination`
+    return Paginator(cards, NEW_CARDS_PAGE_SIZE)
 
 
 __all__ = [

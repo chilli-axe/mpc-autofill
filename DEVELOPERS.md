@@ -3,9 +3,11 @@
 Pre-commit hooks:
 
 - We use pre-commit hooks for enforcing type checks and code styling: https://pre-commit.com/
+- Ruff lints Python, sorts imports and formats code. Run `pre-commit run ruff --all-files` followed by `pre-commit run ruff-format --all-files`.
 - Each TypeScript project has its own ESLint hook. Run `npm ci` in each project you edit (`frontend`, `github-release-reverse-proxy`, `image-cdn`, or `schemas`).
 - CI runs ESLint across each changed project and the other hooks across the entire codebase.
-- Install hooks: `pre-commit install`
+- Install [uv](https://docs.astral.sh/uv/getting-started/installation/) for Python development and hooks.
+- Install hooks with `uv tool install --python 3.13 pre-commit` then `pre-commit install`.
 - The hooks are configured to write changes to files which fail the hooks. The standard workflow is:
   - Attempt to commit some staged changes
   - Styling hooks fail and write the fixes to some files
@@ -31,22 +33,20 @@ Pre-commit hooks:
 
 `/MPCAutofill`:
 
-- The backend is a standard Django application:
-  - Requires Python 3.13 as of August 2026 - authority is backend Dockerfile
-  - Set up your virtual environment: `python -m venv venv` -> `source venv/bin/activate`
-  - Install dependencies: `pip install -r requirements.txt`
-  - Run the dev server: `python manage.py runserver`
-  - Run migrations: `python manage.py migrate`
-  - Generate a migration: `python manage.py makemigrations`
+- Sync dependencies: `uv sync --locked`
+- Check types: `uv run --locked ty check`
+- Run the dev server: `uv run --locked python manage.py runserver`
+- Run migrations: `uv run --locked python manage.py migrate`
+- Generate a migration: `uv run --locked python manage.py makemigrations`
+- Run tests: `uv run --locked python -m pytest` (requires Docker for PostgreSQL test containers)
 
 `/desktop-tool`:
 
-- The desktop tool is a Click CLI compiled for distrubution with Nuitka:
-  - Requires Python 3.13 as of August 2026 - authority is desktop tool GitHub Actions
-  - Set up your virtual environment: `python -m venv venv` -> `source venv/bin/activate`
-  - Install dependencies: `pip install -r requirements.txt`
-  - Run: `python autofill.py`
-  - Build: `python -m nuitka autofill.py` (slow, you probably don't need to do this!)
+- Sync dependencies: `uv sync --locked`
+- Check types: `uv run --locked ty check`
+- Run the CLI: `uv run --locked python autofill.py`
+- Run tests: `uv run --locked python -m pytest`
+- Build a standalone executable: `uv run --locked --no-dev --group build python -m nuitka autofill.py`
 
 `/image-cdn`:
 

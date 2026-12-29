@@ -65,7 +65,7 @@ class ImportSite(ABC):
         return response
 
     class InvalidURLException(Exception):
-        def __init__(self, url: str):
+        def __init__(self, url: str) -> None:
             super().__init__(
                 f"There was a problem with importing your list from {self.__class__.__name__} at URL {url}. "
                 f"Check that your URL is correct and try again."
@@ -82,18 +82,15 @@ class GameIntegration(ABC):
 
     @classmethod
     @abstractmethod
-    def get_game(cls) -> Game:
-        ...
+    def get_game(cls) -> Game: ...
 
     @classmethod
     @abstractmethod
-    def get_dfc_pairs(cls) -> list[DFCPair]:
-        ...
+    def get_dfc_pairs(cls) -> list[DFCPair]: ...
 
     @classmethod
     @abstractmethod
-    def get_import_sites(cls) -> list[Type[ImportSite]]:
-        ...
+    def get_import_sites(cls) -> list[Type[ImportSite]]: ...
 
     @classmethod
     @abstractmethod
@@ -101,13 +98,11 @@ class GameIntegration(ABC):
         cls,
         default_cards_path: Path | None = None,
         oracle_cards_path: Path | None = None,
-    ) -> tuple[list[CanonicalCard], list[CanonicalArtist]]:
-        ...
+    ) -> tuple[list[CanonicalCard], list[CanonicalArtist]]: ...
 
     @classmethod
     @abstractmethod
-    def get_canonical_expansions(cls) -> list[CanonicalExpansion]:
-        ...
+    def get_canonical_expansions(cls) -> list[CanonicalExpansion]: ...
 
     # endregion
 

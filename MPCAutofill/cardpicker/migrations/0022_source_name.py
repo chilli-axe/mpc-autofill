@@ -3,7 +3,7 @@
 from django.db import migrations, models
 
 
-def insert_source_name(apps, schema_editor) -> None:  # type: ignore  # TODO: type this properly
+def insert_source_name(apps, schema_editor) -> None:
     model = apps.get_model("cardpicker", "Source")
     for source in model.objects.all():
         source.name = source.key
@@ -11,7 +11,6 @@ def insert_source_name(apps, schema_editor) -> None:  # type: ignore  # TODO: ty
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("cardpicker", "0021_alter_source_options_rename_order_source_ordinal"),
     ]

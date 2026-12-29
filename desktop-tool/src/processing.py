@@ -15,7 +15,7 @@ class ImagePostProcessingConfig:
     # jpeg: bool
 
 
-def post_process_image(raw_image: bytes, config: ImagePostProcessingConfig) -> "Image":
+def post_process_image(raw_image: bytes, config: ImagePostProcessingConfig) -> "Image.Image":
     from PIL import Image
 
     img = Image.open(io.BytesIO(raw_image))

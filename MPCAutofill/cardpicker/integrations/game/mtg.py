@@ -161,8 +161,8 @@ class Moxfield(ImportSite):
 
     # Note: requests to the Moxfield API must be rate limited to one request per second.
     @classmethod
-    @ratelimit.sleep_and_retry  # type: ignore  # `ratelimit` does not implement decorator typing correctly
-    @ratelimit.limits(calls=1, period=1)  # type: ignore  # `ratelimit` does not implement decorator typing correctly
+    @ratelimit.sleep_and_retry
+    @ratelimit.limits(calls=1, period=1)
     def retrieve_card_list(cls, url: str) -> str:
         path = urlparse(url).path
         deck_id = path.split("/")[-1]

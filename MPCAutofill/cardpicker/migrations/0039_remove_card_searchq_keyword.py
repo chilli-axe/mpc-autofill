@@ -4,7 +4,6 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("cardpicker", "0038_tag_is_enabled_by_default"),
     ]

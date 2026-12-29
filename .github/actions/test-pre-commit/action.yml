@@ -28,13 +28,11 @@ runs:
           fi
         done
         (IFS=,; echo "SKIP=${skip[*]}" >> "$GITHUB_ENV")
-    - name: Set up Python 3.13
-      uses: actions/setup-python@v6
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v10.4.0
       with:
-        python-version: 3.13
-    - name: Install pre-commit
-      run: pip install pre-commit
-      shell: bash
+        version: "0.14.0"
+        enable-cache: false
     - name: Run pre-commit
-      run: pre-commit run --all-files
+      run: uvx --python 3.13 pre-commit run --all-files
       shell: bash

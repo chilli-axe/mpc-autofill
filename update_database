@@ -1,11 +1,8 @@
+#!/usr/bin/env bash
 # helper script to crawl drives and rebuild index with ez command
 
-cd ~/mpc-autofill/MPCAutofill
-if [[ "$1" == "" ]]
-  then
-    # echo "No arguments supplied"
-    ~/mpc-autofill/MPCAutofill/env/bin/python ~/mpc-autofill/MPCAutofill/manage.py update_database
-  else
-    # echo "Argument $1"
-    ~/mpc-autofill/MPCAutofill/env/bin/python ~/mpc-autofill/MPCAutofill/manage.py update_database -d $1
+cd "$(dirname "$0")/MPCAutofill" || exit 1
+if [[ -n "${1:-}" ]]; then
+    exec uv run --locked python manage.py update_database -d "$1"
 fi
+exec uv run --locked python manage.py update_database

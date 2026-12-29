@@ -56,7 +56,7 @@ class AutofillDriver:
     state: str = attr.ib(init=False, default=States.initialising)
     action: Optional[str] = attr.ib(init=False, default=None)
     manager: enlighten.Manager = attr.ib(init=False, default=attr.Factory(enlighten.get_manager))
-    status_bar: enlighten.StatusBar = attr.ib(init=False, default=False)
+    status_bar: enlighten.StatusBar = attr.ib(init=False)
     order_progress_bar: enlighten.Counter = attr.ib(init=False, default=None)
     download_bar: enlighten.Counter = attr.ib(init=False, default=None)
     upload_bar: enlighten.Counter = attr.ib(init=False, default=None)
@@ -65,7 +65,7 @@ class AutofillDriver:
 
     def initialise_driver(self) -> None:
         try:
-            driver = self.browser.value(headless=self.headless, binary_location=self.binary_location)  # type: ignore  # TODO
+            driver = self.browser.value(headless=self.headless, binary_location=self.binary_location)
             driver.set_window_size(1200, 900)
             driver.implicitly_wait(5)
             driver.get(self.starting_url)
@@ -219,7 +219,7 @@ class AutofillDriver:
         "selenium.common.exceptions.JavaScriptException: Message: javascript error: setMode is not defined"
         """
 
-        return self.driver.execute_script(f"javascript:{'return ' if return_ else ''}{js}")  # type: ignore
+        return self.driver.execute_script(f"javascript:{'return ' if return_ else ''}{js}")
 
     @alert_handler
     @exception_retry_skip_handler
@@ -340,12 +340,12 @@ class AutofillDriver:
         return len(self.get_all_uploaded_image_pids())
 
     @exception_retry_skip_handler
-    def attempt_to_upload_image(self, image: CardImage) -> None:
+    def attempt_to_upload_image(self, name: Optional[str], file_path: str) -> None:
         """
-        A single attempt at uploading `image` to the targeted site.
+        A single attempt at uploading `file_path` to the targeted site.
         """
 
-        logger.debug(f"Attempting to upload {image.name}...")
+        logger.debug(f"Attempting to upload {name}...")
         # an image definitely shouldn't be uploading here, but doesn't hurt to make sure
         while self.is_image_currently_uploading():
             logger.debug("Waiting until the currently uploading image is done...")
@@ -353,14 +353,14 @@ class AutofillDriver:
 
         # send the image contents to mpc
         logger.debug("Sending image contents to the targeted site...")
-        self.driver.find_element(by=By.ID, value="uploadId").send_keys(image.file_path)
+        self.driver.find_element(by=By.ID, value="uploadId").send_keys(file_path)
         time.sleep(1)
 
         # wait for the image to finish uploading
         logger.debug("Waiting until the image has finished uploading...")
         while self.is_image_currently_uploading():
             time.sleep(0.5)
-        logger.debug(f"Finished uploading {image.name}!")
+        logger.debug(f"Finished uploading {name}!")
 
     @exception_retry_skip_handler
     def upload_image(self, image: CardImage, max_tries: int = 3) -> bool:
@@ -380,7 +380,7 @@ class AutofillDriver:
             tries = 0
             while True:
                 logger.debug(f"Commencing attempt {tries+1} of uploading {image.name}...")
-                self.attempt_to_upload_image(image)
+                self.attempt_to_upload_image(image.name, image.file_path)
                 if self.get_number_of_uploaded_images() > get_number_of_uploaded_images:
                     return True
                 tries += 1
@@ -531,7 +531,7 @@ class AutofillDriver:
             [
                 option_value
                 for option in qty_dropdown.options
-                if (option_value := int(option.get_attribute("value"))) >= quantity
+                if (value := option.get_attribute("value")) is not None and (option_value := int(value)) >= quantity
             ]
         )
         assert bracket_options, (
@@ -637,7 +637,9 @@ class AutofillDriver:
             # read the current project size and calculate the new projcet size
             # truncate the project if it would exceed the max size
             qty_element = self.driver.find_element(by=By.ID, value="txt_card_number")
-            current_project_size = int(qty_element.get_attribute("value"))  # type: ignore
+            current_quantity = qty_element.get_attribute("value")
+            assert current_quantity is not None
+            current_project_size = int(current_quantity)
             new_project_size = order.details.quantity
             if fulfilment_method == OrderFulfilmentMethod.append_to_project:
                 new_project_size += current_project_size
@@ -735,7 +737,7 @@ class AutofillDriver:
         self.wait()
         try:
             close_btn = self.driver.find_element(by=By.ID, value="closeBtn")
-            if close_btn.is_displayed():  # type: ignore  # TODO: because of missing types in selenium i guess?
+            if close_btn.is_displayed():
                 # this may not be clickable after processing one card order
                 close_btn.click()
         except NoSuchElementException:
