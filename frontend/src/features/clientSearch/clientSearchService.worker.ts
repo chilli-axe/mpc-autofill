@@ -146,13 +146,17 @@ export class ClientSearchService {
   }
 
   public getImageFolders() {
-    const summary = (index: ImageIndex | undefined) => ({
+    const summary = (index: ImageIndex | undefined, connected: boolean) => ({
+      connected,
       count: index?.size ?? 0,
       children: index?.folders ?? new Map<string, ImageFolder>(),
     });
     return {
-      local: summary(this.localFilesIndex?.index),
-      drive: summary(this.googleDriveIndex?.index),
+      local: summary(
+        this.localFilesIndex?.index,
+        this.hasLocalFilesDirectoryHandle()
+      ),
+      drive: summary(this.googleDriveIndex?.index, this.hasGoogleDriveIndex()),
     };
   }
 

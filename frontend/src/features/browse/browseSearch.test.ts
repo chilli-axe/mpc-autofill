@@ -4,6 +4,7 @@ import { ClientSearchService } from "@/features/clientSearch/clientSearchService
 import { folderMimeType } from "@/features/googleDrive/GoogleDriveService";
 
 import {
+  browseRefinements,
   browseRequest,
   defaults,
   initialOffsets,
@@ -42,6 +43,7 @@ test("browsing Drive narrows the index by ancestor, language, favorites and quer
   const service = new ClientSearchService();
   const resources = await service.resolveGoogleDriveResources([{ id: "root" }]);
   await service.indexGoogleDrive([], resources);
+  expect(service.getImageFolders().drive.connected).toBe(true);
   const deck = service.getImageFolders().drive.children.get("root");
   expect(deck?.count).toBe(4);
   expect(deck?.children.get("lands")?.count).toBe(3);
@@ -99,7 +101,10 @@ test("browsing Drive narrows the index by ancestor, language, favorites and quer
     service.browseImages("drive", french, "root").cards.map((c) => c.identifier)
   ).toEqual(["third"]);
   await service.clearGoogleDriveIndex();
-  expect(service.getImageFolders().drive.count).toBe(0);
+  expect(service.getImageFolders().drive).toMatchObject({
+    connected: false,
+    count: 0,
+  });
 });
 
 test("mixed pages advance each source independently without dropping any images", () => {
@@ -165,4 +170,76 @@ test("browse filters narrow global limits and never enable disabled sources", ()
       sourceSettings: { sources: [[3, true]] },
     },
   });
+});
+
+test("a tighter global range supersedes stale browse filters", () => {
+  const global = {
+    ...defaultSettings,
+    filterSettings: {
+      ...defaultSettings.filterSettings,
+      minimumDPI: 800,
+      maximumDPI: 1000,
+      maximumSize: 10,
+    },
+  };
+  const filters = browseRefinements(
+    {
+      ...defaults,
+      minimumDPI: 400,
+      maximumDPI: 600,
+      maximumSize: 20,
+      precise: true,
+    },
+    global
+  );
+  expect(filters).toEqual(defaults);
+  expect(
+    browseRequest("", filters, global, undefined, undefined).searchSettings
+      .filterSettings
+  ).toEqual(global.filterSettings);
+});
+
+test("a globally included tag can be refined to its children and disjoint filters never match everything", () => {
+  const tags = [
+    {
+      name: "Finish",
+      parent: null,
+      children: [
+        { name: "Foil", parent: "Finish", children: [] },
+        { name: "Matte", parent: "Finish", children: [] },
+      ],
+    },
+    { name: "Borderless", parent: null, children: [] },
+  ];
+  const global = {
+    ...defaultSettings,
+    searchTypeSettings: { fuzzySearch: true, filterCardbacks: false },
+    filterSettings: {
+      ...defaultSettings.filterSettings,
+      languages: ["EN", "FR"],
+      includesTags: ["Finish"],
+      excludesTags: ["Matte"],
+    },
+  };
+  const request = (includesTags: string[], languages: string[]) =>
+    browseRequest(
+      "Island",
+      { ...defaults, includesTags, languages, precise: true },
+      global,
+      undefined,
+      undefined,
+      tags
+    );
+  expect(
+    request(["Foil", "Matte", "Borderless"], ["FR", "DE"]).searchSettings
+  ).toMatchObject({
+    filterSettings: {
+      includesTags: ["Foil"],
+      languages: ["FR"],
+      excludesTags: ["Matte"],
+    },
+    searchTypeSettings: { fuzzySearch: false },
+  });
+  expect(request(["Borderless"], []).cardIdentifiers).toEqual([]);
+  expect(request([], ["DE"]).cardIdentifiers).toEqual([]);
 });

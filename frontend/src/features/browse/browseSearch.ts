@@ -4,15 +4,18 @@ import {
   FilterSettings,
   SearchSettings,
   SortBy,
+  Tag,
 } from "@/common/schema_types";
 import { CardDocument, ClientImageSource, ImagePage } from "@/common/types";
 import {
   getSourceRowsFromSourceSettings,
   parseDjangoDate,
 } from "@/common/utils";
+import { flattenTags, restrictTags } from "@/features/clientSearch/tags";
 
 export type ImageSource = ClientImageSource | "remote";
 export type Location = { source: ImageSource; path: string[] };
+export type BrowseLocation = Location | "favorites";
 export type BrowseFilters = FilterSettings & {
   favorites: boolean;
   precise: boolean;
@@ -46,6 +49,35 @@ export function withinLimits(
   };
 }
 
+export function browseRefinements(
+  filters: BrowseFilters,
+  global: SearchSettings
+): BrowseFilters {
+  const { minimumDPI, maximumDPI, maximumSize } = global.filterSettings;
+  const enabled = getSourceRowsFromSourceSettings(global.sourceSettings)
+    .filter(([, active]) => active)
+    .map(([id]) => id);
+  return {
+    ...filters,
+    minimumDPI:
+      filters.minimumDPI > minimumDPI && filters.minimumDPI <= maximumDPI
+        ? filters.minimumDPI
+        : defaults.minimumDPI,
+    maximumDPI:
+      filters.maximumDPI < maximumDPI && filters.maximumDPI >= minimumDPI
+        ? filters.maximumDPI
+        : defaults.maximumDPI,
+    maximumSize:
+      filters.maximumSize < maximumSize
+        ? filters.maximumSize
+        : defaults.maximumSize,
+    precise: global.searchTypeSettings.fuzzySearch && filters.precise,
+    disabledSources: filters.disabledSources.filter((id) =>
+      enabled.includes(id)
+    ),
+  };
+}
+
 function restrict(selected: string[], allowed: string[]) {
   if (!selected.length) return allowed;
   if (!allowed.length) return selected;
@@ -58,11 +90,21 @@ export function browseRequest(
   filters: BrowseFilters,
   global: SearchSettings,
   location: Location | undefined,
-  favorites: Set<string> | undefined
+  favorites: Set<string> | undefined,
+  tags: Tag[] = []
 ): ExploreSearchRequest {
   const limits = global.filterSettings;
   const languages = restrict(filters.languages, limits.languages);
-  const includesTags = restrict(filters.includesTags, limits.includesTags);
+  const allowedTags =
+    filters.includesTags.length && limits.includesTags.length
+      ? [
+          ...limits.includesTags,
+          ...flattenTags(
+            restrictTags(tags, limits.includesTags, limits.excludesTags)
+          ).map((tag) => tag.name),
+        ]
+      : limits.includesTags;
+  const includesTags = restrict(filters.includesTags, allowedTags);
   const contributor =
     location?.source === "remote" ? location.path[0] : undefined;
   const sources = getSourceRowsFromSourceSettings(global.sourceSettings).filter(
@@ -83,7 +125,7 @@ export function browseRequest(
     sortBy: filters.sort ?? SortBy.NameAscending,
     searchSettings: {
       searchTypeSettings: {
-        fuzzySearch: !filters.precise,
+        fuzzySearch: global.searchTypeSettings.fuzzySearch && !filters.precise,
         filterCardbacks: true,
       },
       filterSettings: {

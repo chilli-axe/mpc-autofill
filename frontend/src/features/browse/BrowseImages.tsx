@@ -1,12 +1,22 @@
 import styled from "@emotion/styled";
-import { useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Button from "react-bootstrap/Button";
+import Card from "react-bootstrap/Card";
+import Collapse from "react-bootstrap/Collapse";
 import { useDebounce } from "use-debounce";
 
 import { NavbarHeight } from "@/common/constants";
 import { useAppSelector } from "@/common/types";
 import { Icon } from "@/components/icon";
 import { useClientSearchContext } from "@/features/clientSearch/clientSearchContext";
+import { api } from "@/store/api";
 import { selectRemoteBackendURL } from "@/store/slices/backendSlice";
 import { selectFavoriteIdentifiersSet } from "@/store/slices/favoritesSlice";
 import { selectSearchSettings } from "@/store/slices/searchSettingsSlice";
@@ -15,10 +25,11 @@ import { ActiveFilters, FilterEditor, hasFilters } from "./BrowseFilters";
 import { BrowseHeading } from "./BrowseHeading";
 import {
   BrowseFilters,
+  BrowseLocation,
+  browseRefinements,
   browseRequest,
   defaults,
   ImageSource,
-  Location,
 } from "./browseSearch";
 import { ImageResults } from "./ImageResults";
 import {
@@ -75,71 +86,88 @@ interface Props {
 
 export function BrowseImages({ onBack }: Props) {
   const [showTree, setShowTree] = useState(true);
-  const [location, setLocation] = useState<Location>();
-  const [browseAll, setBrowseAll] = useState(false);
+  const [selected, setSelected] = useState<BrowseLocation>();
+  const inFavorites = selected === "favorites";
+  const location = inFavorites ? undefined : selected;
   const [query, setQuery] = useState("");
   const [menu, setMenu] = useState<ImageSource | "filters">();
-  const [filters, setFilters] = useState(defaults);
+  const [selection, setSelection] = useState(defaults);
+  const treeId = useId();
+  const searchInput = useRef<HTMLInputElement>(null);
   const filterButton = useRef<HTMLButtonElement>(null);
   const sourceButton = useRef<HTMLButtonElement>(null);
   const roots = useImageSources();
-  const names = locationNames(roots, location);
+  const disconnected = !!location && !roots[location.source].connected;
+  const names = locationNames(roots, selected);
   const name = names[names.length - 1];
   const global = useAppSelector(selectSearchSettings);
   const url = useAppSelector(selectRemoteBackendURL);
+  const filters = useMemo(
+    () => browseRefinements(selection, global),
+    [selection, global]
+  );
+  const { currentData: tags } = api.endpoints.getTags.useQuery(undefined, {
+    skip:
+      !url ||
+      !filters.includesTags.length ||
+      !global.filterSettings.includesTags.length,
+  });
   const favorites = useAppSelector((state) =>
-    filters.favorites ? selectFavoriteIdentifiersSet(state) : undefined
+    inFavorites || filters.favorites
+      ? selectFavoriteIdentifiersSet(state)
+      : undefined
   );
   const { forceUpdateValue } = useClientSearchContext();
-  const value = query.trim();
+  const value = query.trim(); // TODO: need to pull out card type here.
   const [debounced] = useDebounce(value, 300);
   const term = value ? debounced : "";
-  const waiting = !location && !browseAll && !value;
-  const searchLabel = location ? "Search " + name : "Search all sources";
+  const searchLabel = selected ? "Search " + name : "Search all sources";
   const filtered = hasFilters(filters);
   const request = useMemo(
-    () => browseRequest(term, filters, global, location, favorites),
-    [term, filters, global, location, favorites]
+    () => browseRequest(term, filters, global, location, favorites, tags),
+    [term, filters, global, location, favorites, tags]
   );
 
-  function choose(next?: Location, expand = false) {
-    setLocation(next);
-    setBrowseAll(!next);
-    setShowTree(expand);
-    if (filters.disabledSources.length)
-      setFilters({ ...filters, disabledSources: [] });
-  }
+  useEffect(() => {
+    searchInput.current?.focus({ preventScroll: true });
+  }, [disconnected]);
+
+  const choose = useCallback((next?: BrowseLocation, focusSearch = true) => {
+    setSelected(next);
+    setSelection((current) => {
+      const favorites = !!next && next !== "favorites" && current.favorites;
+      if (!current.disabledSources.length && favorites === current.favorites)
+        return current;
+      return { ...current, disabledSources: [], favorites };
+    });
+    if (focusSearch) searchInput.current?.focus({ preventScroll: true });
+  }, []);
 
   function closeMenu() {
     setMenu(undefined);
     if (location && names.length <= location.path.length)
-      choose({ source: location.source, path: [] }, true);
+      choose({ source: location.source, path: [] }, false);
     const button = menu === "filters" ? filterButton : sourceButton;
     requestAnimationFrame(() => button.current?.focus());
   }
 
   function apply(next: BrowseFilters) {
-    setFilters(next);
-    if (!location) setBrowseAll(true);
-    setShowTree(false);
+    setSelection(browseRefinements(next, global));
     if (menu) closeMenu();
   }
 
   const empty = (
     <p role="status">
-      {filtered
+      {inFavorites && !favorites?.size
+        ? "No favorites yet."
+        : filtered
         ? "No images match these filters."
         : term
         ? "No matches in " + name + "."
         : "No images available."}
-      {term && location && (
+      {term && selected && (
         <Button variant="link" onClick={() => choose()}>
           Search all sources
-        </Button>
-      )}
-      {!term && !filtered && location && canConnect(location.source) && (
-        <Button variant="link" onClick={() => setMenu(location.source)}>
-          Connect
         </Button>
       )}
     </p>
@@ -151,7 +179,7 @@ export function BrowseImages({ onBack }: Props) {
       onKeyDown={(event) => {
         if (event.key === "Escape" && !event.defaultPrevented) {
           if (menu) closeMenu();
-          else if (!query) onBack();
+          else if (disconnected || !query) onBack();
         }
       }}
     >
@@ -160,6 +188,7 @@ export function BrowseImages({ onBack }: Props) {
           filters={filters}
           apply={apply}
           onBack={closeMenu}
+          showFavorites={!inFavorites}
           showSources={
             !location || (location.source === "remote" && !location.path.length)
           }
@@ -172,8 +201,8 @@ export function BrowseImages({ onBack }: Props) {
           onView={() => {
             setMenu(undefined);
             setQuery("");
-            choose({ source: menu, path: [] });
-            requestAnimationFrame(() => sourceButton.current?.focus());
+            choose({ source: menu, path: [] }, false);
+            requestAnimationFrame(() => searchInput.current?.focus());
           }}
         />
       ) : null}
@@ -181,75 +210,89 @@ export function BrowseImages({ onBack }: Props) {
         <BrowseHeading
           title="Browse Images"
           backLabel="Back to project tools"
+          autoFocus={false}
           onBack={onBack}
         />
-        <button
-          ref={sourceButton}
-          type="button"
-          className="d-flex align-items-center gap-2 py-2 mb-2 bg-transparent text-white border-0"
-          title={names.join(" / ")}
-          onClick={() => setShowTree(!showTree)}
-          aria-expanded={showTree}
-        >
-          <Icon bootstrapIconName={showTree ? "folder2-open" : "folder2"} />
-          <span className="text-truncate">
-            {showTree ? "Sources" : waiting ? "Choose a source" : name}
-          </span>
-          <Icon bootstrapIconName={showTree ? "chevron-up" : "chevron-down"} />
-        </button>
-        {showTree && (
-          <ImageSources
-            roots={roots}
-            active={!waiting}
-            selected={location}
-            choose={choose}
-            connect={setMenu}
-          />
-        )}
-        <div className="mb-2 search-controls">
-          <div className="input-group">
-            <input
-              type="search"
-              className="form-control"
-              aria-label={searchLabel}
-              placeholder={searchLabel}
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setShowTree(
-                  !event.target.value.trim() && !location && !browseAll
-                );
-              }}
-            />
-            <Button
-              ref={filterButton}
-              variant={filtered ? "primary" : "secondary"}
-              title="Filters"
-              aria-label="Filters"
-              onClick={() => setMenu("filters")}
-            >
-              <Icon bootstrapIconName="sliders" />
-            </Button>
-          </div>
-          {filtered && <ActiveFilters filters={filters} apply={apply} />}
-        </div>
-        {waiting ? (
-          <p className="small">
-            Choose a source to browse its images or search across all sources.
-          </p>
-        ) : term !== value ? (
-          <p role="status">Searching…</p>
-        ) : request.cardIdentifiers?.length === 0 ? (
-          empty
-        ) : (
-          <ImageResults
-            key={JSON.stringify([location, request, url, forceUpdateValue])}
-            location={location}
-            request={request}
-            sort={filters.sort}
+        <Card bg="secondary" className="flex-shrink-0 mb-2">
+          <Card.Header
+            as="button"
+            ref={sourceButton}
+            type="button"
+            className="d-flex align-items-center gap-2 text-white border-0 px-2 py-2"
+            title={names.join(" / ")}
+            onClick={() => setShowTree(!showTree)}
+            aria-label={showTree ? "Sources" : `Sources, ${name}`}
+            aria-controls={treeId}
+            aria-expanded={showTree}
           >
-            {empty}
-          </ImageResults>
+            <Icon bootstrapIconName={showTree ? "folder2-open" : "folder2"} />
+            <span className="fw-semibold">Sources</span>
+            {!showTree && <small className="text-truncate">{name}</small>}
+            <span className="ms-auto">
+              <Icon
+                bootstrapIconName={showTree ? "chevron-up" : "chevron-down"}
+              />
+            </span>
+          </Card.Header>
+          <Collapse in={showTree}>
+            <div id={treeId} inert={!showTree}>
+              <ImageSources
+                roots={roots}
+                selected={selected}
+                choose={choose}
+                connect={setMenu}
+              />
+            </div>
+          </Collapse>
+        </Card>
+        {disconnected ? (
+          <p role="status">
+            This source is disconnected.
+            {canConnect(location.source) && (
+              <Button variant="link" onClick={() => setMenu(location.source)}>
+                Connect
+              </Button>
+            )}
+          </p>
+        ) : (
+          <>
+            <div className="mb-2 search-controls">
+              <div className="input-group">
+                <input
+                  ref={searchInput}
+                  type="search"
+                  className="form-control"
+                  aria-label={searchLabel}
+                  placeholder={searchLabel}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+                <Button
+                  ref={filterButton}
+                  variant={filtered ? "primary" : "secondary"}
+                  title="Filters"
+                  aria-label="Filters"
+                  onClick={() => setMenu("filters")}
+                >
+                  <Icon bootstrapIconName="sliders" />
+                </Button>
+              </div>
+              {filtered && <ActiveFilters filters={filters} apply={apply} />}
+            </div>
+            {request.cardIdentifiers?.length === 0 ? (
+              empty
+            ) : (
+              <ImageResults
+                key={JSON.stringify([url, forceUpdateValue])}
+                debouncing={term !== value}
+                location={location}
+                request={request}
+                sort={filters.sort}
+              >
+                {empty}
+              </ImageResults>
+            )}
+          </>
         )}
       </div>
     </Browser>

@@ -41,6 +41,7 @@ test("browsing a contributor keeps searches scoped, pages results and adds indep
   network,
 }) => {
   const requests: ExploreSearchRequest[] = [];
+  const imageSearch = Promise.withResolvers<void>();
   network.use(
     sourceDocumentsTwoResults,
     contributions,
@@ -48,6 +49,7 @@ test("browsing a contributor keeps searches scoped, pages results and adds indep
     http.post(`${localBackendURL}/2/exploreSearch/`, async ({ request }) => {
       const body = (await request.json()) as ExploreSearchRequest;
       requests.push(body);
+      if (body.query === "Image") await imageSearch.promise;
       return HttpResponse.json({
         count: 13,
         cards: body.pageStart
@@ -73,11 +75,46 @@ test("browsing a contributor keeps searches scoped, pages results and adds indep
   );
   const panel = await openBrowser(page);
   await expect(panel.getByText("2,006").first()).toBeVisible();
-  expect(requests).toHaveLength(0);
+  const search = panel.getByRole("searchbox");
+  await expect(search).toBeFocused();
+  const allCards = panel.getByRole("button", {
+    name: "All cards",
+    exact: true,
+  });
+  await expect(allCards).toHaveAttribute("aria-current", "true");
+  const pages = panel.getByRole("navigation", { name: "Image pages" });
+  await expect(pages).toContainText("1–12 of 13 results");
+  expect(requests[0]).toMatchObject({
+    query: null,
+    pageStart: 0,
+    pageSize: 12,
+  });
+  await search.fill("Image");
+  await expect.poll(() => requests.at(-1)?.query).toBe("Image");
+  const loading = panel.locator('[aria-busy="true"]');
+  await expect(loading.getByRole("status")).toBeVisible();
+  await expect(loading.locator("[inert]")).toHaveCSS("filter", "blur(8px)");
+  await expect(loading.getByText("Image 0", { exact: true })).toBeVisible();
+  await expect(
+    panel.getByRole("button", { name: "Next images" })
+  ).toBeDisabled();
+  await expect(search).toBeFocused();
+  imageSearch.resolve();
+  await expect(loading).toHaveCount(0);
+  await expect(allCards).toBeVisible();
+  await search.clear();
+  const sources = panel.getByRole("button", { name: /Sources/ });
+  await sources.click();
+  await expect(allCards).toBeHidden();
+  await sources.click();
+  await expect(allCards).toBeVisible();
   await panel.getByRole("button", { name: "Community", exact: true }).click();
   await panel.getByRole("button", { name: "Source 1", exact: true }).click();
+  await expect(sources).toHaveAttribute("aria-expanded", "true");
+  await sources.click();
+  await expect(allCards).toBeHidden();
   await panel.getByRole("searchbox", { name: "Search Source 1" }).fill("card");
-  await expect(panel.getByText("1–12 of 13 images")).toBeVisible();
+  await expect(pages).toContainText("1–12 of 13 results");
   expect(requests.at(-1)).toMatchObject({
     pageSize: 12,
     pageStart: 0,
@@ -99,18 +136,32 @@ test("browsing a contributor keeps searches scoped, pages results and adds indep
   await expect(page.getByTestId("front-slot0")).toContainText("1 / 2");
   await expect(page.getByTestId("front-slot1")).toContainText("2 / 2");
   await panel.getByRole("button", { name: "Previous images" }).click();
-  await expect(panel.getByText("1–12 of 13 images")).toBeVisible();
+  await expect(pages).toContainText("1–12 of 13 results");
   await panel.getByRole("button", { name: "Back to project tools" }).click();
   await expect(page.getByText("Your project contains")).toContainText(
     "2 cards"
   );
+  await page.getByRole("button", { name: /Browse images/ }).click();
+  await expect(
+    panel.getByRole("searchbox", { name: "Search Source 1" })
+  ).toBeFocused();
+  await expect(
+    panel.getByRole("button", { name: "Sources, Source 1" })
+  ).toHaveAttribute("aria-expanded", "false");
 });
 
 test("connecting a device indexes real files and restricts results to nested folders", async ({
   page,
   network,
 }) => {
-  network.use(sourceDocumentsTwoResults, contributions, ...defaultHandlers);
+  network.use(
+    sourceDocumentsTwoResults,
+    contributions,
+    http.post(`${localBackendURL}/2/exploreSearch/`, () =>
+      HttpResponse.json({ count: 0, cards: [] })
+    ),
+    ...defaultHandlers
+  );
   const panel = await openBrowser(page);
   await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
@@ -128,14 +179,41 @@ test("connecting a device indexes real files and restricts results to nested fol
     }
     Object.assign(window, { showDirectoryPicker: async () => deck });
   });
+  const device = panel.getByRole("button", {
+    name: "On this device",
+    exact: true,
+  });
+  await device.click();
+  await expect(panel.getByRole("searchbox")).toBeHidden();
+  await expect(panel.getByRole("button", { name: "Filters" })).toBeHidden();
   await panel.getByRole("button", { name: "Connect On this device" }).click();
   await panel.getByRole("button", { name: /Choose Folder/ }).click();
-  await panel.getByRole("button", { name: "View images" }).click();
+  await expect(panel.getByText(/2 images indexed/)).toBeVisible();
+  await panel.getByRole("button", { name: "Back to Browse Images" }).click();
   await expect(panel.getByRole("button", { name: /Add Island/ })).toHaveCount(
     2
   );
-  await panel.getByRole("button", { name: /On this device/ }).click();
-  await panel.getByRole("button", { name: "Deck", exact: true }).click();
+  await expect(device).toBeVisible();
+  const manage = panel.getByRole("button", {
+    name: "Manage On this device (connected)",
+  });
+  await expect(manage).toBeVisible();
+  const deck = panel.getByRole("button", { name: "Deck", exact: true });
+  const community = panel.getByRole("button", {
+    name: "Community",
+    exact: true,
+  });
+  await community.click();
+  await device.click();
+  await deck.click();
+  await community.click();
+  await expect(community).toHaveAttribute("aria-expanded", "false");
+  await expect(deck).toHaveAttribute("aria-expanded", "true");
+  await expect(deck).toHaveAttribute("aria-current", "true");
+  await deck.click();
+  await expect(deck).toHaveAttribute("aria-expanded", "false");
+  await expect(device).toHaveAttribute("aria-expanded", "true");
+  await deck.click();
   await panel.getByRole("button", { name: "Lands", exact: true }).click();
   await panel.getByRole("searchbox", { name: "Search Lands" }).fill("Island");
   await expect(panel.getByRole("button", { name: /Add Island/ })).toHaveCount(
@@ -145,4 +223,20 @@ test("connecting a device indexes real files and restricts results to nested fol
   await add.click();
   await expect(page.getByTestId("front-slot0")).toContainText("Island");
   await expect(page.getByTestId("front-slot0")).toContainText("Lands [");
+  await expect(panel.getByRole("button", { name: "Sources" })).toHaveAttribute(
+    "aria-expanded",
+    "true"
+  );
+  await manage.click();
+  await panel.getByRole("button", { name: "Disconnect" }).click();
+  await expect(
+    panel.getByRole("button", { name: /Choose Folder/ })
+  ).toBeEnabled();
+  await panel.getByRole("button", { name: "Back to Browse Images" }).click();
+  await expect(
+    panel.getByRole("button", { name: "Connect On this device" })
+  ).toBeVisible();
+  await expect(panel.getByRole("searchbox")).toBeHidden();
+  await panel.getByRole("button", { name: "All cards", exact: true }).click();
+  await expect(panel.getByRole("searchbox")).toHaveValue("Island");
 });

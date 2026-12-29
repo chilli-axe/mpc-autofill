@@ -18,20 +18,14 @@ interface FilterSettingsProps {
   setFilterSettings: {
     (newFilterSettings: FilterSettingsType): void;
   };
-  minDPILowerBound?: number;
-  maxDPIUpperBound?: number;
-  maxSizeUpperBound?: number;
-  allowedLanguages?: Array<string>;
+  limits?: FilterSettingsType;
   showBoilerplate?: boolean;
 }
 
 export function FilterSettings({
   filterSettings,
   setFilterSettings,
-  minDPILowerBound,
-  maxDPIUpperBound,
-  maxSizeUpperBound,
-  allowedLanguages,
+  limits,
   showBoilerplate = true,
 }: FilterSettingsProps) {
   return (
@@ -54,20 +48,21 @@ export function FilterSettings({
       <DPIFilter
         filterSettings={filterSettings}
         setFilterSettings={setFilterSettings}
-        minDPILowerBound={minDPILowerBound}
-        maxDPIUpperBound={maxDPIUpperBound}
+        minDPILowerBound={limits?.minimumDPI}
+        maxDPIUpperBound={limits?.maximumDPI}
       />
       <SizeFilter
         filterSettings={filterSettings}
         setFilterSettings={setFilterSettings}
-        maxSizeUpperBound={maxSizeUpperBound}
+        maxSizeUpperBound={limits?.maximumSize}
       />
       <LanguageFilter
         filterSettings={filterSettings}
         setFilterSettings={setFilterSettings}
-        allowedLanguages={allowedLanguages}
+        allowedLanguages={limits?.languages}
       />
       <TagFilter
+        limits={limits}
         filterSettings={filterSettings}
         setFilterSettings={setFilterSettings}
       />

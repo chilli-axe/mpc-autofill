@@ -6,6 +6,7 @@ interface HeadingProps {
   title: string;
   onBack: () => void;
   backLabel?: string;
+  autoFocus?: boolean;
   children?: React.ReactNode;
 }
 
@@ -13,6 +14,7 @@ export function BrowseHeading({
   title,
   onBack,
   backLabel = "Back to Browse Images",
+  autoFocus = true,
   children,
 }: HeadingProps) {
   return (
@@ -21,7 +23,7 @@ export function BrowseHeading({
         variant="link"
         className="px-2 text-white"
         onClick={onBack}
-        autoFocus
+        autoFocus={autoFocus}
         aria-label={backLabel}
         title={backLabel}
       >

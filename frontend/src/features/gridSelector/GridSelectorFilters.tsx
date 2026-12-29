@@ -60,9 +60,6 @@ export const GridSelectorFilters = memo(function GridSelectorFilters({
   setSourceSettings,
   projectFilter,
 }: GridSelectorFiltersProps) {
-  // TODO:
-  // constrain languages according to gloabl search settings
-  // do the same for tags
   const dispatch = useAppDispatch();
   const jumpToVersionVisible = useAppSelector(selectJumpToVersionVisible);
   const viewVisible = useAppSelector(selectViewVisible);
@@ -124,11 +121,8 @@ export const GridSelectorFilters = memo(function GridSelectorFilters({
           <FilterSettingsElement
             filterSettings={filterSettings}
             setFilterSettings={setFilterSettings}
-            minDPILowerBound={projectFilter?.minimumDPI}
-            maxDPIUpperBound={projectFilter?.maximumDPI}
-            maxSizeUpperBound={projectFilter?.maximumSize}
+            limits={projectFilter}
             showBoilerplate={false}
-            // allowedLanguages={allowedLanguages}
           />
           <SourceSettingsElement
             sourceSettings={sourceSettings}

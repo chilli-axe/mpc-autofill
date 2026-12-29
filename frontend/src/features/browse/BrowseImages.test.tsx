@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { Provider } from "react-redux";
 
@@ -20,14 +26,15 @@ import {
   searchResultsForDFCMatchedCards1And4,
 } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
+import { setAllFavoriteRenders } from "@/store/slices/favoritesSlice";
 import { setupStore } from "@/store/store";
 
 import { BrowseImages } from "./BrowseImages";
 
-function renderBrowser() {
+function renderBrowser(searchSettings = defaultSettings) {
   const store = setupStore({
     backend: localBackend,
-    searchSettings: defaultSettings,
+    searchSettings,
     sourceDocuments: { status: "succeeded", error: null, sourceDocuments },
   });
   render(
@@ -68,7 +75,11 @@ test("Browse Images adds the chosen version and resolves its back without a toas
   jest.spyOn(clientSearchService, "getCardDocuments").mockResolvedValue({});
   jest.spyOn(clientSearchService, "searchCardbacks").mockResolvedValue([]);
   const store = renderBrowser();
-  fireEvent.click(screen.getByRole("button", { name: "All cards" }));
+  expect(screen.getByRole("button", { name: "All cards" })).toHaveAttribute(
+    "aria-current",
+    "true"
+  );
+  expect(screen.getByRole("searchbox")).toHaveFocus();
   const add = await screen.findByRole("button", {
     name: "Add Alternate frame from Source 1",
   });
@@ -83,6 +94,67 @@ test("Browse Images adds the chosen version and resolves its back without a toas
     })
   );
   expect(store.getState().toasts.notifications).toEqual({});
+});
+
+test("Favorites searches saved versions across sources and keeps local IDs off the server", async () => {
+  const requests: ExploreSearchRequest[] = [];
+  server.use(
+    http.get(`${localBackendURL}/2/contributions/`, () =>
+      HttpResponse.json({ sources: [] })
+    ),
+    http.post(`${localBackendURL}/2/exploreSearch/`, async ({ request }) => {
+      requests.push((await request.json()) as ExploreSearchRequest);
+      return HttpResponse.json({ count: 1, cards: [cardDocument1] });
+    }),
+    ...defaultHandlers
+  );
+  const search = jest
+    .spyOn(clientSearchService, "browseImages")
+    .mockResolvedValue({ count: 0, cards: [] });
+  const store = renderBrowser();
+  const click = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  await screen.findByRole("button", {
+    name: `Add ${cardDocument1.name} from Source 1`,
+  });
+  click("Favorites");
+  expect(screen.getByText("No favorites yet.")).toBeInTheDocument();
+  expect(requests).toHaveLength(1);
+  const ids = [cardDocument1.identifier, "./Island.png"];
+  act(() => {
+    store.dispatch(setAllFavoriteRenders({ island: ids }));
+  });
+  fireEvent.change(
+    screen.getByRole("searchbox", { name: "Search Favorites" }),
+    { target: { value: "Island" } }
+  );
+  await waitFor(() =>
+    expect(requests.at(-1)).toMatchObject({
+      query: "Island",
+      cardIdentifiers: [cardDocument1.identifier],
+    })
+  );
+  expect(search).toHaveBeenCalledWith(
+    "local",
+    expect.objectContaining({ query: "Island", cardIdentifiers: ids }),
+    undefined
+  );
+  expect(screen.getByRole("button", { name: "Sources" })).toHaveAttribute(
+    "aria-expanded",
+    "true"
+  );
+  expect(screen.getByRole("button", { name: "Favorites" })).toHaveTextContent(
+    "2"
+  );
+  click("All cards");
+  expect(screen.getByRole("button", { name: "All cards" })).toHaveAttribute(
+    "aria-current",
+    "true"
+  );
+  await waitFor(() => expect(requests.at(-1)?.cardIdentifiers).toBeUndefined());
+  expect(
+    screen.getByRole("searchbox", { name: "Search all sources" })
+  ).toHaveValue("Island");
 });
 
 test("filters and paged searches remain scoped to the contributor and leave global filters unchanged", async () => {
@@ -127,6 +199,7 @@ test("filters and paged searches remain scoped to the contributor and leave glob
     target: { value: 400 },
   });
   fireEvent.click(button("Apply filters"));
+  expect(button("Sources")).toHaveAttribute("aria-expanded", "true");
   await screen.findByText("1–12 of 13 images");
   expect(requests.at(-1)).toMatchObject({
     pageStart: 0,
@@ -154,17 +227,25 @@ test("typing inside a local folder never sends that search to the server", async
   );
   jest.spyOn(clientSearchService, "getImageFolders").mockResolvedValue({
     local: {
+      connected: true,
       count: 1,
       children: new Map([
         ["/Deck", { name: "Deck", count: 1, children: new Map() }],
       ]),
     },
-    drive: { count: 0, children: new Map() },
+    drive: { connected: false, count: 0, children: new Map() },
   });
+  const searchFinished = Promise.withResolvers<void>();
   const search = jest
     .spyOn(clientSearchService, "browseImages")
-    .mockResolvedValue({ cards: [], count: 0 });
+    .mockImplementation(async (source, request) => {
+      if (request.query) await searchFinished.promise;
+      const cards = source === "local" && !request.query ? [cardDocument1] : [];
+      return { cards, count: cards.length };
+    });
   renderBrowser();
+  await waitFor(() => expect(remote).toHaveBeenCalledTimes(1));
+  remote.mockClear();
   fireEvent.click(
     await screen.findByRole("button", {
       name: "On this device",
@@ -172,16 +253,121 @@ test("typing inside a local folder never sends that search to the server", async
     })
   );
   fireEvent.click(screen.getByRole("button", { name: "Deck" }));
-  fireEvent.change(screen.getByRole("searchbox", { name: "Search Deck" }), {
+  const input = screen.getByRole("searchbox", { name: "Search Deck" });
+  expect(input).toHaveFocus();
+  const image = await screen.findByRole("button", {
+    name: `Add ${cardDocument1.name} from Source 1`,
+  });
+  const sources = screen.getByRole("button", {
+    name: "Sources",
+    expanded: true,
+  });
+  fireEvent.change(input, {
     target: { value: "Mountain" },
   });
+  expect(image.closest("[inert]")).not.toBeNull();
+  await waitFor(() =>
+    expect(search).toHaveBeenLastCalledWith(
+      "local",
+      expect.objectContaining({ query: "Mountain" }),
+      "/Deck"
+    )
+  );
+  expect(image.closest('[aria-busy="true"]')).toBeInTheDocument();
+  searchFinished.resolve();
   await screen.findByText("No matches in Deck.", { exact: false });
-  expect(search).toHaveBeenLastCalledWith(
-    "local",
-    expect.objectContaining({ query: "Mountain" }),
-    "/Deck"
+  expect(image).not.toBeInTheDocument();
+  expect(sources).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("button", { name: "Deck" })).toHaveAttribute(
+    "aria-current",
+    "true"
   );
   expect(remote).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Search all sources" }));
+  expect(sources).toHaveAttribute("aria-expanded", "true");
   await waitFor(() => expect(remote).toHaveBeenCalledTimes(1));
+});
+
+test("browse controls and both search paths stay inside Global Filters after reset", async () => {
+  const global = {
+    ...defaultSettings,
+    filterSettings: {
+      minimumDPI: 800,
+      maximumDPI: 1200,
+      maximumSize: 15,
+      languages: ["EN"],
+      includesTags: ["Finish"],
+      excludesTags: ["NSFW"],
+    },
+    sourceSettings: {
+      sources: [
+        [0, true],
+        [1, false],
+        [2, true],
+      ],
+    },
+  };
+  const requests: ExploreSearchRequest[] = [];
+  server.use(
+    http.get(`${localBackendURL}/2/contributions/`, () =>
+      HttpResponse.json({ sources: [] })
+    ),
+    http.post(`${localBackendURL}/2/exploreSearch/`, async ({ request }) => {
+      requests.push((await request.json()) as ExploreSearchRequest);
+      return HttpResponse.json({ count: 0, cards: [] });
+    }),
+    ...defaultHandlers
+  );
+  const search = jest
+    .spyOn(clientSearchService, "browseImages")
+    .mockResolvedValue({ cards: [], count: 0 });
+  const store = renderBrowser(global);
+  const click = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  await waitFor(() => expect(requests).toHaveLength(1));
+  click("Filters");
+  const [min, max, size] = screen.getAllByRole("slider");
+  for (const control of [min, max]) {
+    expect(control).toHaveAttribute("min", "800");
+    expect(control).toHaveAttribute("max", "1200");
+  }
+  expect(size).toHaveAttribute("max", "15");
+  expect(screen.getByText("Source 1")).toBeInTheDocument();
+  expect(screen.queryByText("Source 2")).toBeNull();
+  fireEvent.change(min, { target: { value: "950" } });
+  fireEvent.change(max, { target: { value: "900" } });
+  expect(max).toHaveValue("950");
+  fireEvent.change(max, { target: { value: "1100" } });
+  fireEvent.change(size, { target: { value: "10" } });
+  click("Apply filters");
+  await waitFor(() =>
+    expect(requests.at(-1)?.searchSettings.filterSettings).toEqual({
+      ...global.filterSettings,
+      minimumDPI: 950,
+      maximumDPI: 1100,
+      maximumSize: 10,
+    })
+  );
+  click("Filters");
+  click("Reset");
+  expect(
+    screen.getAllByRole("slider").map((el) => el.getAttribute("value"))
+  ).toEqual(["800", "1200", "15"]);
+  click("Apply filters");
+  await screen.findByText("No images available.");
+  expect(requests[0].searchSettings).toEqual({
+    filterSettings: global.filterSettings,
+    sourceSettings: {
+      sources: [
+        [0, true],
+        [2, true],
+      ],
+    },
+    searchTypeSettings: { fuzzySearch: false, filterCardbacks: true },
+  });
+  for (const source of ["local", "drive"]) {
+    expect(search).toHaveBeenCalledWith(source, requests[0], undefined);
+  }
+  expect(store.getState().searchSettings).toEqual(global);
+  expect(screen.queryByRole("button", { name: /Remove .*DPI/ })).toBeNull();
 });

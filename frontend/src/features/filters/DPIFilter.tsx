@@ -29,14 +29,17 @@ export const DPIFilter = ({
           <b>{filterSettings.minimumDPI} DPI</b>
         </Form.Label>
         <Form.Range
-          defaultValue={filterSettings.minimumDPI}
+          value={filterSettings.minimumDPI}
           min={effectiveMinDPILowerBound}
-          max={MaximumDPI}
+          max={effectiveMaxDPIUpperBound}
           step={DPIStep}
           onChange={(event) => {
             setFilterSettings({
               ...filterSettings,
-              minimumDPI: parseInt(event.target.value),
+              minimumDPI: Math.min(
+                event.target.valueAsNumber,
+                filterSettings.maximumDPI
+              ),
             });
           }}
         />
@@ -48,14 +51,17 @@ export const DPIFilter = ({
           <b>{filterSettings.maximumDPI} DPI</b>
         </Form.Label>
         <Form.Range
-          defaultValue={filterSettings.maximumDPI}
-          min={MinimumDPI}
+          value={filterSettings.maximumDPI}
+          min={effectiveMinDPILowerBound}
           max={effectiveMaxDPIUpperBound}
           step={DPIStep}
           onChange={(event) => {
             setFilterSettings({
               ...filterSettings,
-              maximumDPI: parseInt(event.target.value),
+              maximumDPI: Math.max(
+                event.target.valueAsNumber,
+                filterSettings.minimumDPI
+              ),
             });
           }}
         />

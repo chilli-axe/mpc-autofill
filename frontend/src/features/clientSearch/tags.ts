@@ -5,6 +5,22 @@ export function flattenTags(tags: Tag[]): Tag[] {
   return tags.flatMap((tag) => [tag, ...flattenTags(tag.children)]);
 }
 
+export function restrictTags(
+  tags: Tag[],
+  included: string[] = [],
+  excluded: string[] = []
+): Tag[] {
+  if (!included.length && !excluded.length) return tags;
+  return tags.flatMap((tag) => {
+    if (excluded.includes(tag.name)) return [];
+    if (included.length && !included.includes(tag.name)) {
+      return restrictTags(tag.children, included, excluded);
+    }
+    // A tag implies all its parents, so its children are valid refinements.
+    return [{ ...tag, children: restrictTags(tag.children, [], excluded) }];
+  });
+}
+
 export const extractNameAndTags = (
   name: string | null | undefined,
   tags: Map<string, Tag>

@@ -3,17 +3,20 @@ import Form from "react-bootstrap/Form";
 
 import { FilterSettings, Tag } from "@/common/schema_types";
 import { StyledDropdownTreeSelect } from "@/common/StyledDropdownTreeSelect";
+import { restrictTags } from "@/features/clientSearch/tags";
 import { useGetTagsQuery } from "@/store/api";
 import type { TreeNode } from "@/vendor/react-dropdown-tree-select";
 
 interface TagFilterProps {
   filterSettings: FilterSettings;
   setFilterSettings: (value: FilterSettings) => void;
+  limits?: FilterSettings;
 }
 
 export const TagFilter = ({
   filterSettings,
   setFilterSettings,
+  limits,
 }: TagFilterProps) => {
   const getTagsQuery = useGetTagsQuery();
 
@@ -49,7 +52,7 @@ export const TagFilter = ({
    * Recursively convert a `Tag` into a data structure usable by react-dropdown-tree-select.
    */
   const getTagsTree = useCallback(
-    (checkedTags: Array<string>): Array<TreeNode> => {
+    (checkedTags: string[], included?: string[]): TreeNode[] => {
       const processTag = (tag: Tag): TreeNode => {
         return {
           label: tag.name,
@@ -59,14 +62,18 @@ export const TagFilter = ({
           children: tag.children.map((childTag) => processTag(childTag)),
         };
       };
-      return (getTagsQuery.data ?? []).map((tag) => processTag(tag));
+      return restrictTags(
+        getTagsQuery.data ?? [],
+        included,
+        limits?.excludesTags
+      ).map(processTag);
     },
-    [getTagsQuery.data, expandedNodes]
+    [getTagsQuery.data, expandedNodes, limits?.excludesTags]
   );
 
   const includesTagsTree = useMemo(
-    () => getTagsTree(filterSettings.includesTags),
-    [getTagsTree, filterSettings.includesTags]
+    () => getTagsTree(filterSettings.includesTags, limits?.includesTags),
+    [getTagsTree, filterSettings.includesTags, limits?.includesTags]
   );
   const excludesTagsTree = useMemo(
     () => getTagsTree(filterSettings.excludesTags),

@@ -3,7 +3,7 @@ import { ReactElement, useState } from "react";
 import Button from "react-bootstrap/Button";
 
 import { SortByOptions } from "@/common/constants";
-import { FilterSettings as FilterValues, useAppSelector } from "@/common/types";
+import { useAppSelector } from "@/common/types";
 import { getSourceRowsFromSourceSettings } from "@/common/utils";
 import { AutofillCollapse } from "@/components/AutofillCollapse";
 import { Icon } from "@/components/icon";
@@ -89,58 +89,56 @@ export function FilterEditor({
   apply,
   onBack,
   showSources,
-}: FilterProps & { onBack: () => void; showSources: boolean }) {
+  showFavorites,
+}: FilterProps & {
+  onBack: () => void;
+  showSources: boolean;
+  showFavorites: boolean;
+}) {
   const [draft, setDraft] = useState(filters);
-  const [reset, setReset] = useState(0);
-  const { filterSettings: limits, sourceSettings } =
-    useAppSelector(selectSearchSettings);
+  const {
+    filterSettings: limits,
+    sourceSettings,
+    searchTypeSettings,
+  } = useAppSelector(selectSearchSettings);
   const sources = getSourceRowsFromSourceSettings(sourceSettings).filter(
     ([, enabled]) => enabled
   );
   const update = (changes: Partial<BrowseFilters>) =>
     setDraft((previous) => ({ ...previous, ...changes }));
   const values = withinLimits(draft, limits);
-  const updateFilters = (next: FilterValues) => {
-    update({
-      ...next,
-      minimumDPI:
-        next.minimumDPI === limits.minimumDPI
-          ? defaults.minimumDPI
-          : next.minimumDPI,
-      maximumDPI:
-        next.maximumDPI === limits.maximumDPI
-          ? defaults.maximumDPI
-          : next.maximumDPI,
-      maximumSize:
-        next.maximumSize === limits.maximumSize
-          ? defaults.maximumSize
-          : next.maximumSize,
-    });
-  };
   return (
     <>
       <BrowseHeading title="Filters" onBack={onBack} />
       <Sections className="px-1">
         <Section title="Search" zIndex={3}>
           <>
-            <SearchTypeSettings
-              searchTypeSettings={{
-                fuzzySearch: !draft.precise,
-                filterCardbacks: false,
-              }}
-              setSearchTypeSettings={({ fuzzySearch }) =>
-                update({ precise: !fuzzySearch })
-              }
-              enableFiltersApplyToCardbacks={false}
-            />
-            <div className="mt-2 px-1">
-              <Toggle
-                active={draft.favorites}
-                onChange={(favorites) => update({ favorites })}
-                on="Favorites only"
-                off="All images"
+            {searchTypeSettings.fuzzySearch ? (
+              <SearchTypeSettings
+                searchTypeSettings={{
+                  fuzzySearch: !draft.precise,
+                  filterCardbacks: false,
+                }}
+                setSearchTypeSettings={({ fuzzySearch }) =>
+                  update({ precise: !fuzzySearch })
+                }
+                enableFiltersApplyToCardbacks={false}
               />
-            </div>
+            ) : (
+              <p className="small mb-2">
+                Precise search is set in Global Filters.
+              </p>
+            )}
+            {showFavorites && (
+              <div className="mt-2 px-1">
+                <Toggle
+                  active={draft.favorites}
+                  onChange={(favorites) => update({ favorites })}
+                  on="Favorites only"
+                  off="All images"
+                />
+              </div>
+            )}
           </>
         </Section>
         <Section title="Sort" zIndex={2}>
@@ -152,13 +150,9 @@ export function FilterEditor({
         <Section title="Filter" zIndex={1} expanded>
           <>
             <FilterSettings
-              key={reset}
               filterSettings={values}
-              setFilterSettings={updateFilters}
-              minDPILowerBound={limits.minimumDPI}
-              maxDPIUpperBound={limits.maximumDPI}
-              maxSizeUpperBound={limits.maximumSize}
-              allowedLanguages={limits.languages}
+              setFilterSettings={update}
+              limits={limits}
               showBoilerplate={false}
             />
             {showSources && sources.length > 1 && (
@@ -184,13 +178,7 @@ export function FilterEditor({
         </Section>
       </Sections>
       <footer className="d-flex gap-2 py-3">
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setDraft(defaults);
-            setReset(reset + 1);
-          }}
-        >
+        <Button variant="secondary" onClick={() => setDraft(defaults)}>
           Reset
         </Button>
         <Button className="flex-fill" onClick={() => apply(draft)}>

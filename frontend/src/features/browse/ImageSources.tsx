@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import Button from "react-bootstrap/Button";
 
 import { useAppSelector } from "@/common/types";
@@ -13,11 +13,13 @@ import { useClientSearchContext } from "@/features/clientSearch/clientSearchCont
 import { ClientSearchService } from "@/features/clientSearch/clientSearchService";
 import { useGetContributionsQuery } from "@/store/api";
 import { useRemoteBackendConfigured } from "@/store/slices/backendSlice";
+import { selectFavoriteIdentifiersSet } from "@/store/slices/favoritesSlice";
 import { selectSearchSettings } from "@/store/slices/searchSettingsSlice";
 import { selectSourceDocuments } from "@/store/slices/sourceDocumentsSlice";
 
 import { BrowseHeading } from "./BrowseHeading";
-import { ImageSource, Location } from "./browseSearch";
+import { BrowseLocation, ImageSource, Location } from "./browseSearch";
+import { ConnectionIcon } from "./ConnectionIcon";
 
 const settings = {
   local: {
@@ -34,6 +36,7 @@ const settings = {
 };
 
 export const allImages = "All cards";
+const favorites = "Favorites";
 export const canConnect = (source: ImageSource) =>
   source !== "remote" || !getEnvURL();
 
@@ -42,7 +45,7 @@ interface Folder {
   count?: number;
   children: Map<string, Folder>;
 }
-type Roots = Record<ImageSource, Folder>;
+type Roots = Record<ImageSource, Folder & { connected: boolean }>;
 
 export function useImageSources() {
   const { clientSearchService, forceUpdateValue } = useClientSearchContext();
@@ -75,7 +78,7 @@ export function useImageSources() {
     let total = 0;
     for (const [id, active] of getSourceRowsFromSourceSettings(sources)) {
       const source = documents?.[id];
-      if (!active || !source) continue;
+      if (!connected || !active || !source) continue;
       const count = counts.get(source.name);
       total += count ?? 0;
       children.set(String(id), {
@@ -87,18 +90,21 @@ export function useImageSources() {
     const roots: Roots = {
       local: {
         name: settings.local.name,
+        connected: false,
         count: 0,
         children: new Map(),
         ...indexes?.local,
       },
       drive: {
         name: settings.drive.name,
+        connected: false,
         count: 0,
         children: new Map(),
         ...indexes?.drive,
       },
       remote: {
         name: settings.remote.name,
+        connected,
         count: connected && !data ? undefined : total,
         children,
       },
@@ -107,9 +113,10 @@ export function useImageSources() {
   }, [indexes, documents, sources, data, connected]);
 }
 
-export function locationNames(roots: Roots, location?: Location) {
+export function locationNames(roots: Roots, location?: BrowseLocation) {
   if (!location) return [allImages];
-  let node = roots[location.source];
+  if (location === "favorites") return [favorites];
+  let node: Folder = roots[location.source];
   const names = [node.name];
   for (const key of location.path) {
     const child = node.children.get(key);
@@ -121,13 +128,10 @@ export function locationNames(roots: Roots, location?: Location) {
 }
 
 const Tree = styled.div`
-  flex: none;
   max-height: min(42dvh, 400px);
   overflow: auto;
   scrollbar-width: thin;
-  background: var(--bs-secondary);
-  padding-block: 6px;
-  margin-bottom: 12px;
+  border-top: 1px solid #ffffff20;
   [role="group"] {
     border-top: 1px solid #ffffff20;
   }
@@ -157,6 +161,7 @@ const Tree = styled.div`
   }
   .connect {
     flex: 0 0 42px;
+    padding-inline: 0;
     justify-content: center;
   }
   @container (max-width: 250px) {
@@ -175,8 +180,8 @@ const Tree = styled.div`
 `;
 
 interface TreeProps {
-  selected?: Location;
-  choose: (location?: Location, expand?: boolean) => void;
+  selected?: BrowseLocation;
+  choose: (location?: BrowseLocation, focusSearch?: boolean) => void;
   connect: (source: ImageSource) => void;
 }
 
@@ -186,40 +191,54 @@ function FolderRow({
   selected,
   choose,
   connect,
-}: TreeProps & { node: Folder; location: Location }) {
+  connected,
+}: TreeProps & { node: Folder; location: Location; connected?: boolean }) {
   const { source, path } = location;
   const root = !path.length;
-  const expanded =
+  const [expanded, setExpanded] = useState(false);
+  const onSelectedPath =
+    selected !== "favorites" &&
     selected?.source === source &&
     path.every((id, i) => selected.path[i] === id);
-  const current = expanded && selected.path.length === path.length;
+  const current = onSelectedPath && selected.path.length === path.length;
+  const hasChildren = node.children.size > 0;
   return (
     <>
       <div className="d-flex">
         <button
           aria-label={node.name}
           aria-current={current}
-          aria-expanded={node.children.size ? expanded : undefined}
+          aria-expanded={hasChildren ? expanded : undefined}
           style={{ marginLeft: Math.min(path.length * 14, 48) }}
-          onClick={() => choose(location, !expanded && node.children.size > 0)}
+          onClick={() => {
+            if (hasChildren) {
+              setExpanded(!expanded);
+              if (expanded && (!onSelectedPath || current)) return;
+            }
+            choose(location, !hasChildren && connected !== false);
+          }}
         >
           <Icon bootstrapIconName={root ? settings[source].icon : "folder2"} />
           {node.name}
-          {node.children.size > 0 && (
+          {hasChildren && (
             <Icon
               bootstrapIconName={expanded ? "chevron-down" : "chevron-right"}
             />
           )}
           <small>{node.count?.toLocaleString()}</small>
         </button>
-        {root && canConnect(source) && (
+        {connected !== undefined && canConnect(source) && (
           <button
             className="connect"
-            title="Connect"
-            aria-label={"Connect " + node.name}
+            title={connected ? "Connected — Manage source" : "Connect"}
+            aria-label={
+              connected
+                ? `Manage ${node.name} (connected)`
+                : "Connect " + node.name
+            }
             onClick={() => connect(source)}
           >
-            <Icon bootstrapIconName="lightning" />
+            <ConnectionIcon connected={connected} />
           </button>
         )}
       </div>
@@ -238,11 +257,13 @@ function FolderRow({
   );
 }
 
-export function ImageSources({
+export const ImageSources = memo(function ImageSources({
   roots,
-  active,
   ...props
-}: TreeProps & { roots: Roots; active: boolean }) {
+}: TreeProps & { roots: Roots }) {
+  const favoriteCount = useAppSelector(
+    (state) => selectFavoriteIdentifiersSet(state).size
+  );
   const sources: ImageSource[] = ["local"];
   if (process.env.NEXT_PUBLIC_GOOGLE_DRIVE_API_KEY) sources.push("drive");
   sources.push("remote");
@@ -252,29 +273,40 @@ export function ImageSources({
       : undefined;
   return (
     <Tree>
-      <div className="d-flex">
-        <button
-          aria-label={allImages}
-          aria-current={active && !props.selected}
-          onClick={() => props.choose()}
-        >
-          <Icon bootstrapIconName="grid" />
-          {allImages}
-          <small>{total?.toLocaleString()}</small>
-        </button>
-      </div>
+      {[
+        { name: allImages, location: undefined, icon: "grid", count: total },
+        {
+          name: favorites,
+          location: "favorites" as const,
+          icon: "heart",
+          count: favoriteCount,
+        },
+      ].map(({ name, location, icon, count }) => (
+        <div key={name} className="d-flex">
+          <button
+            aria-label={name}
+            aria-current={props.selected === location}
+            onClick={() => props.choose(location)}
+          >
+            <Icon bootstrapIconName={icon} />
+            {name}
+            <small>{count?.toLocaleString()}</small>
+          </button>
+        </div>
+      ))}
       {sources.map((source) => (
         <div key={source} role="group" aria-label={roots[source].name}>
           <FolderRow
             {...props}
             node={roots[source]}
+            connected={roots[source].connected}
             location={{ source, path: [] }}
           />
         </div>
       ))}
     </Tree>
   );
-}
+});
 
 export function SourceSettingsPanel({
   source,
@@ -293,13 +325,7 @@ export function SourceSettingsPanel({
       className="overflow-y-auto pb-3 text-break"
       aria-label={"Connect " + name}
     >
-      <BrowseHeading title="Source Settings" onBack={onBack}>
-        {hasImages && (
-          <Button className="p-0" variant="link" onClick={onView}>
-            View images
-          </Button>
-        )}
-      </BrowseHeading>
+      <BrowseHeading title="Source Settings" onBack={onBack}></BrowseHeading>
       <Config />
     </section>
   );

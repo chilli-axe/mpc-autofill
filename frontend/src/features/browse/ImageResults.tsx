@@ -1,6 +1,7 @@
 import styled from "@emotion/styled";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Button from "react-bootstrap/Button";
+import { usePreviousDistinct } from "react-use";
 
 import { ExploreSearchRequest, SortBy } from "@/common/schema_types";
 import {
@@ -9,7 +10,9 @@ import {
   ImagePage,
   useAppDispatch,
 } from "@/common/types";
+import { Blurrable } from "@/components/Blurrable";
 import { Icon } from "@/components/icon";
+import { Spinner } from "@/components/Spinner";
 import { MemoizedCard } from "@/features/card/Card";
 import { useAddCardToProject } from "@/features/card/useAddCardToProject";
 import { useClientSearchContext } from "@/features/clientSearch/clientSearchContext";
@@ -21,14 +24,25 @@ import { switchToFront } from "@/store/slices/viewSettingsSlice";
 
 import { initialOffsets, Location, mergePages, pageSize } from "./browseSearch";
 
-const Grid = styled.div`
+const Results = styled.div`
+  flex: 1;
+  min-height: 6rem;
+  position: relative;
+  overflow: hidden;
+`;
+
+const Grid = styled(Blurrable)`
+  position: absolute;
+  inset: 0;
+  &[inert] {
+    overflow-y: hidden;
+  }
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: max-content;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  padding-bottom: 32px;
   .mpccard {
     content-visibility: visible;
   }
@@ -100,7 +114,7 @@ const empty: ImagePage = { cards: [], count: 0 };
 
 function useClientPage(
   source: ClientImageSource,
-  request: ExploreSearchRequest,
+  request: ExploreSearchRequest | undefined,
   offset: number,
   location?: Location
 ) {
@@ -108,18 +122,22 @@ function useClientPage(
   const dispatch = useAppDispatch();
   const enabled = !location || location.source === source;
   const folder = location?.path.at(-1);
-  const [result, setResult] = useState<{ offset: number; page: ImagePage }>();
+  const [result, setResult] = useState<{
+    request: ExploreSearchRequest;
+    offset: number;
+    page: ImagePage;
+  }>();
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !request) return;
     let cancelled = false;
     clientSearchService
       .browseImages(source, { ...request, pageStart: offset }, folder)
       .then((page) => {
-        if (!cancelled) setResult({ offset, page: page ?? empty });
+        if (!cancelled) setResult({ request, offset, page: page ?? empty });
       })
       .catch((error: Error) => {
         if (cancelled) return;
-        setResult({ offset, page: empty });
+        setResult({ request, offset, page: empty });
         dispatch(
           setNotification([
             "browse-" + source,
@@ -136,10 +154,13 @@ function useClientPage(
     };
   }, [clientSearchService, dispatch, enabled, folder, source, request, offset]);
   if (!enabled) return empty;
-  return result?.offset === offset ? result.page : undefined;
+  return result?.offset === offset && result.request === request
+    ? result.page
+    : undefined;
 }
 
 interface ResultsProps {
+  debouncing: boolean;
   request: ExploreSearchRequest;
   location?: Location;
   sort?: SortBy;
@@ -147,6 +168,7 @@ interface ResultsProps {
 }
 
 export function ImageResults({
+  debouncing,
   request,
   location,
   sort,
@@ -160,15 +182,22 @@ export function ImageResults({
     addCardToProject(card);
   };
 
-  const [history, setHistory] = useState([initialOffsets]);
+  const [pagination, setPagination] = useState({
+    request,
+    history: [initialOffsets],
+  });
+  const history =
+    pagination.request === request ? pagination.history : [initialOffsets];
   const offsets = history[history.length - 1];
-  const local = useClientPage("local", request, offsets.local, location);
-  const drive = useClientPage("drive", request, offsets.drive, location);
+  const activeRequest = debouncing ? undefined : request;
+  const local = useClientPage("local", activeRequest, offsets.local, location);
+  const drive = useClientPage("drive", activeRequest, offsets.drive, location);
   const remoteIds = request.cardIdentifiers?.filter(
     (id) => !id.startsWith("./")
   );
   const remoteEnabled =
     useRemoteBackendConfigured() &&
+    !debouncing &&
     remoteIds?.length !== 0 &&
     (!location || location.source === "remote") &&
     request.searchSettings.sourceSettings.sources.length > 0;
@@ -178,17 +207,26 @@ export function ImageResults({
   );
   const remote =
     remoteEnabled && !remoteQuery.isError ? remoteQuery.currentData : empty;
-  if (!local || !drive || !remote) return <p role="status">Searching…</p>;
-
-  const { cards, count, next } = mergePages(
-    { local, drive, remote },
-    offsets,
-    sort
-  );
   const start = (history.length - 1) * pageSize;
+  const loading = debouncing || (remoteEnabled && remoteQuery.isFetching);
+  const page = useMemo(() => {
+    if (loading || !local || !drive || !remote) return;
+    return {
+      request,
+      start,
+      ...mergePages({ local, drive, remote }, offsets, sort),
+    };
+  }, [loading, local, drive, remote, request, start, offsets, sort]);
+  const previous = usePreviousDistinct(page);
+  const displayed = page ?? previous;
+  const grid = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (grid.current) grid.current.scrollTop = 0;
+  }, [displayed?.request, displayed?.start]);
+
   return (
     <>
-      {remoteQuery.isError && (
+      {page && remoteQuery.isError && (
         <p role="alert">
           Couldn’t load server images.{" "}
           <Button variant="link" onClick={() => remoteQuery.refetch()}>
@@ -196,23 +234,29 @@ export function ImageResults({
           </Button>
         </p>
       )}
-      {!cards.length && !remoteQuery.isError && children}
-      {count > pageSize && (
+      {page && !page.cards.length && !remoteQuery.isError && children}
+      {displayed && displayed.count > pageSize && (
         <nav
           className="d-flex align-items-center mb-2 small"
           aria-label="Image pages"
         >
           <span className="me-auto" aria-live="polite">
-            {(start + 1).toLocaleString()}–
-            {(start + cards.length).toLocaleString()} of{" "}
-            {count.toLocaleString()} images
+            {page && (
+              <>
+                {(start + 1).toLocaleString()}–
+                {(start + page.cards.length).toLocaleString()} of{" "}
+                {page.count.toLocaleString()} images
+              </>
+            )}
           </span>
           <Button
             variant="link"
             size="sm"
             aria-label="Previous images"
-            disabled={!start}
-            onClick={() => setHistory(history.slice(0, -1))}
+            disabled={!page || !start}
+            onClick={() =>
+              setPagination({ request, history: history.slice(0, -1) })
+            }
           >
             <Icon bootstrapIconName="chevron-left" />
           </Button>
@@ -220,22 +264,27 @@ export function ImageResults({
             variant="link"
             size="sm"
             aria-label="Next images"
-            disabled={start + cards.length >= count}
-            onClick={() => setHistory([...history, next])}
+            disabled={!page || start + page.cards.length >= page.count}
+            onClick={() =>
+              setPagination({ request, history: [...history, displayed.next] })
+            }
           >
             <Icon bootstrapIconName="chevron-right" />
           </Button>
         </nav>
       )}
-      <Grid key={start}>
-        {cards.map((card) => (
-          <BrowseCard
-            key={card.sourceId + ":" + card.identifier}
-            card={card}
-            onAdd={() => add(card)}
-          />
-        ))}
-      </Grid>
+      <Results aria-busy={!page}>
+        {!page && <Spinner size={6} zIndex={3} positionAbsolute />}
+        <Grid ref={grid} disabled={!page} inert={!page}>
+          {displayed?.cards.map((card) => (
+            <BrowseCard
+              key={card.sourceId + ":" + card.identifier}
+              card={card}
+              onAdd={() => add(card)}
+            />
+          ))}
+        </Grid>
+      </Results>
     </>
   );
 }
