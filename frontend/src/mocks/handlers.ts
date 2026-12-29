@@ -2,12 +2,7 @@ import { http, HttpResponse } from "msw";
 
 import { Card, Cardback, Token } from "@/common/constants";
 import { computeSearchQueryHashKey } from "@/common/processing";
-import {
-  Campaign,
-  CardType,
-  Supporter,
-  SupporterTier,
-} from "@/common/schema_types";
+import { CardType } from "@/common/schema_types";
 import {
   cardDocument1,
   cardDocument2,
@@ -625,19 +620,6 @@ export const backendInfo = http.get(buildRoute("2/info"), () =>
     { status: 200 }
   )
 );
-export const patreon = http.get(buildRoute("2/patreon"), () =>
-  HttpResponse.json(
-    {
-      patreon: {
-        campaign: null,
-        members: [],
-        tiers: null,
-        url: null,
-      },
-    },
-    { status: 200 }
-  )
-);
 
 export const backendInfoServerError = http.get(buildRoute("2/info/"), () =>
   HttpResponse.json(createError("2/info"), { status: 500 })
@@ -668,7 +650,6 @@ export const defaultHandlers = [
   importSitesOneResult,
   sampleCards,
   backendInfo,
-  patreon,
   searchEngineHealthy,
 ];
 

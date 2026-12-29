@@ -2,9 +2,8 @@
 
 // To parse this data:
 //
-//   import { Convert, Campaign, CanonicalArtist, CanonicalCard, Card, CardType, DownloadCounts, FilterSettings, Game, ImportSite, Language, NewCardsFirstPage, SearchQuery, SearchSettings, SearchTypeSettings, SortBy, Source, SourceContribution, SourceSettings, SourceType, Supporter, SupporterTier, Tag, CardbacksRequest, CardbacksResponse, CardsRequest, CardsResponse, ContributionsResponse, DFCPairsResponse, DownloadCountsRequest, EditorSearchRequest, EditorSearchResponse, ErrorResponse, ExploreSearchRequest, ExploreSearchResponse, ImportSiteDecklistRequest, ImportSiteDecklistResponse, ImportSitesResponse, InfoResponse, LanguagesResponse, NewCardsFirstPagesResponse, NewCardsPageResponse, OldEditorSearchRequest, OldEditorSearchResponse, PatreonResponse, SampleCardsResponse, SearchEngineHealthResponse, SourcesResponse, TagsResponse } from "./file";
+//   import { Convert, CanonicalArtist, CanonicalCard, Card, CardType, DownloadCounts, FilterSettings, Game, ImportSite, Language, NewCardsFirstPage, SearchQuery, SearchSettings, SearchTypeSettings, SortBy, Source, SourceContribution, SourceSettings, SourceType, Tag, CardbacksRequest, CardbacksResponse, CardsRequest, CardsResponse, ContributionsResponse, DFCPairsResponse, DownloadCountsRequest, EditorSearchRequest, EditorSearchResponse, ErrorResponse, ExploreSearchRequest, ExploreSearchResponse, ImportSiteDecklistRequest, ImportSiteDecklistResponse, ImportSitesResponse, InfoResponse, LanguagesResponse, NewCardsFirstPagesResponse, NewCardsPageResponse, OldEditorSearchRequest, OldEditorSearchResponse, SampleCardsResponse, SearchEngineHealthResponse, SourcesResponse, TagsResponse } from "./file";
 //
-//   const campaign = Convert.toCampaign(json);
 //   const canonicalArtist = Convert.toCanonicalArtist(json);
 //   const canonicalCard = Convert.toCanonicalCard(json);
 //   const card = Convert.toCard(json);
@@ -24,8 +23,6 @@
 //   const sourceRow = Convert.toSourceRow(json);
 //   const sourceSettings = Convert.toSourceSettings(json);
 //   const sourceType = Convert.toSourceType(json);
-//   const supporter = Convert.toSupporter(json);
-//   const supporterTier = Convert.toSupporterTier(json);
 //   const tag = Convert.toTag(json);
 //   const cardbacksRequest = Convert.toCardbacksRequest(json);
 //   const cardbacksResponse = Convert.toCardbacksResponse(json);
@@ -48,7 +45,6 @@
 //   const newCardsPageResponse = Convert.toNewCardsPageResponse(json);
 //   const oldEditorSearchRequest = Convert.toOldEditorSearchRequest(json);
 //   const oldEditorSearchResponse = Convert.toOldEditorSearchResponse(json);
-//   const patreonResponse = Convert.toPatreonResponse(json);
 //   const sampleCardsResponse = Convert.toSampleCardsResponse(json);
 //   const searchEngineHealthResponse = Convert.toSearchEngineHealthResponse(json);
 //   const sourcesResponse = Convert.toSourcesResponse(json);
@@ -343,35 +339,6 @@ export interface OldEditorSearchResponse {
   results: { [key: string]: { [key: string]: string[] } };
 }
 
-export interface PatreonResponse {
-  patreon: Patreon;
-}
-
-export interface Patreon {
-  campaign: Campaign | null;
-  members: Supporter[];
-  tiers: { [key: string]: SupporterTier } | null;
-  url: null | string;
-}
-
-export interface Campaign {
-  about: string;
-  id: string;
-}
-
-export interface Supporter {
-  date: string;
-  name: string;
-  tier: string;
-  usd: number;
-}
-
-export interface SupporterTier {
-  description: string;
-  title: string;
-  usd: number;
-}
-
 export interface SampleCardsResponse {
   cards: Cards;
   [property: string]: any;
@@ -416,14 +383,6 @@ export interface ChildElement {
 // Converts JSON strings to/from your types
 // and asserts the results of JSON.parse at runtime
 export class Convert {
-  public static toCampaign(json: string): Campaign | null {
-    return cast(JSON.parse(json), u(r("Campaign"), null));
-  }
-
-  public static campaignToJson(value: Campaign | null): string {
-    return JSON.stringify(uncast(value, u(r("Campaign"), null)), null, 2);
-  }
-
   public static toCanonicalArtist(json: string): CanonicalArtist | null {
     return cast(JSON.parse(json), u(r("CanonicalArtist"), null));
   }
@@ -578,22 +537,6 @@ export class Convert {
 
   public static sourceTypeToJson(value: SourceType): string {
     return JSON.stringify(uncast(value, r("SourceType")), null, 2);
-  }
-
-  public static toSupporter(json: string): Supporter {
-    return cast(JSON.parse(json), r("Supporter"));
-  }
-
-  public static supporterToJson(value: Supporter): string {
-    return JSON.stringify(uncast(value, r("Supporter")), null, 2);
-  }
-
-  public static toSupporterTier(json: string): SupporterTier {
-    return cast(JSON.parse(json), r("SupporterTier"));
-  }
-
-  public static supporterTierToJson(value: SupporterTier): string {
-    return JSON.stringify(uncast(value, r("SupporterTier")), null, 2);
   }
 
   public static toTag(json: string): Tag {
@@ -812,14 +755,6 @@ export class Convert {
     value: OldEditorSearchResponse
   ): string {
     return JSON.stringify(uncast(value, r("OldEditorSearchResponse")), null, 2);
-  }
-
-  public static toPatreonResponse(json: string): PatreonResponse {
-    return cast(JSON.parse(json), r("PatreonResponse"));
-  }
-
-  public static patreonResponseToJson(value: PatreonResponse): string {
-    return JSON.stringify(uncast(value, r("PatreonResponse")), null, 2);
   }
 
   public static toSampleCardsResponse(json: string): SampleCardsResponse {
@@ -1344,43 +1279,6 @@ const typeMap: any = {
   ),
   OldEditorSearchResponse: o(
     [{ json: "results", js: "results", typ: m(m(a(""))) }],
-    false
-  ),
-  PatreonResponse: o(
-    [{ json: "patreon", js: "patreon", typ: r("Patreon") }],
-    false
-  ),
-  Patreon: o(
-    [
-      { json: "campaign", js: "campaign", typ: u(r("Campaign"), null) },
-      { json: "members", js: "members", typ: a(r("Supporter")) },
-      { json: "tiers", js: "tiers", typ: u(m(r("SupporterTier")), null) },
-      { json: "url", js: "url", typ: u(null, "") },
-    ],
-    false
-  ),
-  Campaign: o(
-    [
-      { json: "about", js: "about", typ: "" },
-      { json: "id", js: "id", typ: "" },
-    ],
-    false
-  ),
-  Supporter: o(
-    [
-      { json: "date", js: "date", typ: "" },
-      { json: "name", js: "name", typ: "" },
-      { json: "tier", js: "tier", typ: "" },
-      { json: "usd", js: "usd", typ: 3.14 },
-    ],
-    false
-  ),
-  SupporterTier: o(
-    [
-      { json: "description", js: "description", typ: "" },
-      { json: "title", js: "title", typ: "" },
-      { json: "usd", js: "usd", typ: 3.14 },
-    ],
     false
   ),
   SampleCardsResponse: o(

@@ -22,13 +22,11 @@ import {
   DownloadManager,
   OpenDownloadManagerButton,
 } from "@/features/download/DownloadManager";
-import { useGetBackendInfoQuery, useGetPatreonQuery } from "@/store/api";
 import {
   useAnyBackendConfigured,
   useProjectName,
   useRemoteBackendConfigured,
 } from "@/store/slices/backendSlice";
-import { showModal } from "@/store/slices/modalsSlice";
 
 const MaxWidthContainer = styled(Container)`
   max-width: ${ContentMaxWidth}px;
@@ -46,8 +44,6 @@ export default function ProjectNavbar() {
   const dispatch = useAppDispatch();
   const remoteBackendConfigured = useRemoteBackendConfigured();
   const anyBackendConfigured = useAnyBackendConfigured();
-  const backendInfoQuery = useGetBackendInfoQuery();
-  const patreonQuery = useGetPatreonQuery();
 
   const [shownOffcanvas, setShownOffcanvas] = useState<
     "backendConfig" | "downloadManager" | null
@@ -55,13 +51,6 @@ export default function ProjectNavbar() {
   const handleCloseOffcanvas = () => setShownOffcanvas(null);
   const handleShowBackendConfig = () => setShownOffcanvas("backendConfig");
   const handleShowDownloadManager = () => setShownOffcanvas("downloadManager");
-
-  const handleShowSupportDeveloperModal = () => {
-    dispatch(showModal("supportDeveloper"));
-  };
-  const handleShowSupportBackendModal = () => {
-    dispatch(showModal("supportBackend"));
-  };
 
   const projectName = useProjectName();
   const router = useRouter();
@@ -143,23 +132,13 @@ export default function ProjectNavbar() {
               >
                 Download
               </Nav.Link>
-              <NavDropdown title="Donate">
-                <NavDropdown.Item
-                  onClick={handleShowSupportDeveloperModal}
-                  eventKey="support-developer"
-                >
-                  <i className="bi bi-code" /> Support the Developer
-                </NavDropdown.Item>
-                {backendInfoQuery.data?.name != null &&
-                  (patreonQuery.data?.url ?? "").trim().length > 0 && (
-                    <NavDropdown.Item
-                      onClick={handleShowSupportBackendModal}
-                      eventKey="support-backend"
-                    >
-                      <i className="bi bi-server" /> Support the Server
-                    </NavDropdown.Item>
-                  )}
-              </NavDropdown>
+              <Nav.Link
+                as={Link}
+                href="https://buymeacoffee.com/chilli.axe"
+                target="_blank"
+              >
+                Donate
+              </Nav.Link>
             </Nav>
             <Nav className="ms-auto d-flex">
               <Nav.Link className="m-0 py-0" eventKey="download-manager">

@@ -281,35 +281,6 @@ class OldEditorSearchResponse(BaseModel):
     results: Dict[str, Dict[str, List[str]]]
 
 
-class CampaignClass(BaseModel):
-    about: str
-    id: str
-
-
-class Supporter(BaseModel):
-    date: str
-    name: str
-    tier: str
-    usd: float
-
-
-class SupporterTier(BaseModel):
-    description: str
-    title: str
-    usd: float
-
-
-class Patreon(BaseModel):
-    members: List[Supporter]
-    campaign: Optional[CampaignClass] = None
-    tiers: Optional[Dict[str, SupporterTier]] = None
-    url: Optional[str] = None
-
-
-class PatreonResponse(BaseModel):
-    patreon: Patreon
-
-
 class Cards(BaseModel):
     CARD: List[Card]
     CARDBACK: List[Card]

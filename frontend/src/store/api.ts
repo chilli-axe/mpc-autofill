@@ -37,8 +37,6 @@ import {
   NewCardsPageResponse,
   OldEditorSearchRequest,
   OldEditorSearchResponse,
-  Patreon,
-  PatreonResponse,
   SampleCardsResponse,
   SourcesResponse,
   Tag,
@@ -130,12 +128,6 @@ export const api = createApi({
       providesTags: [QueryTags.BackendSpecific],
       transformResponse: (response: InfoResponse, meta, arg) => response.info,
     }),
-    getPatreon: builder.query<Patreon, void>({
-      query: () => ({ url: `2/patreon/`, method: "GET" }),
-      providesTags: [QueryTags.BackendSpecific],
-      transformResponse: (response: PatreonResponse, meta, arg) =>
-        response.patreon,
-    }),
     getNewCardsFirstPage: builder.query<
       { [sourceKey: string]: NewCardsFirstPage },
       void
@@ -207,7 +199,6 @@ const {
   useGetSampleCardsQuery: useRawGetSampleCardsQuery,
   useGetContributionsQuery: useRawGetContributionsQuery,
   useGetBackendInfoQuery: useRawGetBackendInfoQuery,
-  useGetPatreonQuery: useRawGetPatreonQuery,
   useGetNewCardsFirstPageQuery: useRawGetNewCardsFirstPageQuery,
   useGetNewCardsPageQuery: useRawGetNewCardsPageQuery,
   usePostExploreSearchQuery: useRawPostExploreSearchQuery,
@@ -259,13 +250,6 @@ export function useGetContributionsQuery() {
 export function useGetBackendInfoQuery() {
   const remoteBackendConfigured = useRemoteBackendConfigured();
   return useRawGetBackendInfoQuery(undefined, {
-    skip: !remoteBackendConfigured,
-  });
-}
-
-export function useGetPatreonQuery() {
-  const remoteBackendConfigured = useRemoteBackendConfigured();
-  return useRawGetPatreonQuery(undefined, {
     skip: !remoteBackendConfigured,
   });
 }
