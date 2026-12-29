@@ -323,13 +323,15 @@ def get_tags(request: HttpRequest) -> HttpResponse:
 
     if request.method != "GET":
         raise BadRequestException("Expected GET request.")
-    return JsonResponse(
-        TagsResponse(
-            tags=sorted(
-                [tag.serialise() for tag in Tags.get_tags().values() if tag.parent is None], key=lambda x: x.name
-            )
-        ).model_dump()
-    )
+    roots = []
+    children_by_parent: dict[int, list[Tag]] = defaultdict(list)
+    for tag in sorted(Tags.get_tags().values(), key=lambda tag: tag.name):
+        if tag.parent_id is None:
+            roots.append(tag)
+        else:
+            children_by_parent[tag.parent_id].append(tag)
+
+    return JsonResponse(TagsResponse(tags=[tag.serialise(children_by_parent) for tag in roots]).model_dump())
 
 
 @csrf_exempt

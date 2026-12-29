@@ -1154,8 +1154,9 @@ class TestGetTags:
             },
         ]
 
-    def test_get_hierarchical_tags(self, client, django_settings, grandchild_tag):
-        response = client.get(reverse(views.get_tags))
+    def test_get_hierarchical_tags(self, client, django_settings, grandchild_tag, django_assert_num_queries):
+        with django_assert_num_queries(1):
+            response = client.get(reverse(views.get_tags))
         assert response.json()["tags"] == [
             {"name": "NSFW", "parent": None, "aliases": [], "isDisabledByDefault": True, "children": []},
             {

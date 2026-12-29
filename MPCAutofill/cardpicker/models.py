@@ -440,22 +440,17 @@ class Tag(models.Model):
     def __str__(self) -> str:
         return self.name
 
-    def serialise(self) -> SerialisedTag:
+    def serialise(self, children_by_parent: dict[int, list[Self]], parent_name: str | None = None) -> SerialisedTag:
         return SerialisedTag(
             name=self.name,
             aliases=self.aliases,
             isDisabledByDefault=self.name == NSFW or self.is_disabled_by_default,
-            parent=(self.parent.name if self.parent else None),
-            # recursively serialise each child tag
-            children=(
-                [ChildElement(**x.to_dict()) for x in self.tag_set.order_by("name").all()]
-                if self.pk is not None
-                else []
-            ),
+            parent=parent_name,
+            children=[
+                ChildElement(**child.serialise(children_by_parent, self.name).model_dump())
+                for child in children_by_parent.get(self.pk, [])
+            ],
         )
-
-    def to_dict(self) -> dict[str, Any]:
-        return self.serialise().model_dump()
 
     @classmethod
     def default_excluded_tags(cls) -> list[str]:
