@@ -1,4 +1,6 @@
 from django.contrib import admin
+from django.db.models import QuerySet
+from django.http import HttpRequest
 
 from .models import (
     CanonicalArtist,
@@ -23,9 +25,13 @@ class AdminTag(admin.ModelAdmin[Tag]):
 
 @admin.register(Card)
 class AdminCard(admin.ModelAdmin[Card]):
-    list_display = ("identifier", "name", "source", "dpi", "date_created", "tags")
+    list_display = ("identifier", "name", "source", "dpi", "date_created", "tags", "deactivated_at")
+    list_filter = (("deactivated_at", admin.EmptyFieldListFilter),)
     search_fields = ("identifier", "name")
     raw_id_fields = ["canonical_card", "inferred_canonical_card"]
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[Card]:
+        return Card.all_objects.all()
 
 
 @admin.register(DFCPair)
