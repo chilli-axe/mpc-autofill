@@ -11,13 +11,15 @@ function ProjectEditorOrDefault() {
   return anyBackendConfigured ? (
     <ProjectEditor />
   ) : (
-    <NoBackendDefault requirement="any" />
+    <ProjectContainer gutter={0}>
+      <NoBackendDefault requirement="any" />
+    </ProjectContainer>
   );
 }
 
 export default function Editor() {
   return (
-    <ProjectContainer gutter={0}>
+    <>
       <Head>
         <title>Edit MPC Project</title>{" "}
         {/* TODO: set this to the project title */}
@@ -27,6 +29,6 @@ export default function Editor() {
         />
       </Head>
       <ProjectEditorOrDefault />
-    </ProjectContainer>
+    </>
   );
 }

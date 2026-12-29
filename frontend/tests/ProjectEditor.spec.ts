@@ -70,6 +70,45 @@ test("editor navigation and slot history", async ({ page }) => {
   );
 });
 
+test("both headers span the panels and both margins scroll the grid", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 700 });
+  await loadPageWithDefaultBackend(page);
+  await page
+    .getByRole("textbox", { name: "import-text" })
+    .fill("40x my search query");
+  await page.getByRole("button", { name: "import-text-submit" }).click();
+  await expect(page.getByTestId("front-slot0")).toContainText(
+    cardDocument1.name
+  );
+
+  const grid = page.getByTestId("left-panel");
+  const tools = page.getByTestId("right-panel");
+  const toolsBounds = await tools.evaluate((el) => el.getBoundingClientRect());
+  for (const control of [
+    page.getByRole("button", { name: "Redo slot change" }),
+    page.getByText("Select All", { exact: true }),
+  ]) {
+    await expect(control).toBeVisible();
+    const bounds = await control.evaluate((el) => el.getBoundingClientRect());
+    expect(bounds.x).toBeGreaterThan(toolsBounds.x);
+    expect(bounds.bottom).toBeLessThanOrEqual(toolsBounds.y);
+  }
+
+  const gridScroll = () => grid.evaluate((el) => el.scrollTop);
+  await page.mouse.move(400, 350);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(gridScroll).toBe(300);
+  await page.mouse.move(100, 350);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(gridScroll).toBe(600);
+  await page.mouse.move(1500, 350);
+  await page.mouse.wheel(0, -300);
+  await expect.poll(gridScroll).toBe(300);
+  await expect(tools).toHaveJSProperty("scrollTop", 0);
+});
+
 test("the selection menu stays accessible beside the project tools on a phone", async ({
   page,
 }) => {

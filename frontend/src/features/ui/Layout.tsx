@@ -30,7 +30,7 @@ const OverscrollProvider = styled(Provider)`
   overflow-y: hidden; // https://stackoverflow.com/a/69589919/13021511
 `;
 
-const ContentContainer = styled(Container)`
+export const ContentContainer = styled(Container)`
   overflow-y: scroll;
   overflow-x: hidden;
   top: ${NavbarHeight}px;
@@ -41,7 +41,7 @@ const ContentContainer = styled(Container)`
   height: calc(100dvh - ${NavbarHeight}px); // handles the ios address bar
 `;
 
-const MaxWidthContainer = styled(Container)`
+export const MaxWidthContainer = styled(Container)`
   max-width: ${ContentMaxWidth}px;
 `;
 

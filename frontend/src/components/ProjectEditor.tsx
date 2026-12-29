@@ -10,7 +10,7 @@ import Button from "react-bootstrap/Button";
 import Col from "react-bootstrap/Col";
 import Row from "react-bootstrap/Row";
 
-import { NavbarHeight } from "@/common/constants";
+import { ContentMaxWidth } from "@/common/constants";
 import { useAppSelector } from "@/common/types";
 import { Ribbon } from "@/components/Ribbon";
 import { SelectedImagesRibbon } from "@/features/bulkManagement/SelectedImagesRibbon";
@@ -27,25 +27,44 @@ import { ImportXML } from "@/features/import/ImportXML";
 import { ProjectHeader } from "@/features/project/ProjectHeader";
 import { SearchSettings } from "@/features/searchSettings/SearchSettings";
 import { Status } from "@/features/status/Status";
+import { ContentContainer, MaxWidthContainer } from "@/features/ui/Layout";
 import { selectIsProjectEmpty } from "@/store/slices/projectSlice";
 
 import { RightPaddedIcon } from "./icon";
 
+const Panels = styled(Row)`
+  flex: 1;
+  min-height: 0;
+
+  @media (min-width: ${ContentMaxWidth}px) {
+    --margin-width: max(0px, (100% - ${ContentMaxWidth}px) / 2);
+    --tools-width: min(33.333333%, ${ContentMaxWidth / 3}px);
+    position: relative;
+
+    .grid-panel {
+      width: 100%;
+      padding-left: var(--margin-width);
+      padding-right: calc(var(--margin-width) + var(--tools-width));
+    }
+
+    .tools-panel {
+      position: absolute;
+      right: var(--margin-width);
+      width: var(--tools-width);
+    }
+  }
+`;
+
 const ProjectColumn = styled(Col)`
+  height: 100%;
+  overflow-y: auto;
   scrollbar-width: thin;
-  height: calc(100vh - ${NavbarHeight}px);
-  height: calc(100dvh - ${NavbarHeight}px);
+
   @media (max-width: 767px) {
     &.col-12 {
       height: auto;
     }
   }
-`;
-
-const GridPanel = styled.div`
-  flex: 1 1 auto;
-  overflow-y: auto;
-  scrollbar-width: thin;
 `;
 
 const AddCardsPanel = () => (
@@ -141,12 +160,8 @@ function ProjectEditor() {
   }, [isProjectEmpty]);
 
   return (
-    <Row className="g-0">
-      <ProjectColumn
-        className="d-flex flex-column"
-        md={printing ? 12 : 8}
-        xs={printing || isProjectEmpty ? 12 : 6}
-      >
+    <ContentContainer fluid className="g-0 d-flex flex-column">
+      <MaxWidthContainer className="g-0">
         <ProjectHeader printing={printing} setPrinting={setPrinting} />
         {!isProjectEmpty && (
           <Ribbon
@@ -157,27 +172,30 @@ function ProjectEditor() {
             <SelectedImagesRibbon />
           </Ribbon>
         )}
-        <GridPanel
+      </MaxWidthContainer>
+      <Panels className="g-0" hidden={printing}>
+        <ProjectColumn
           key={isProjectEmpty ? "import" : "grid"}
+          className="grid-panel"
           data-testid="left-panel"
-          hidden={printing}
+          md={8}
+          xs={isProjectEmpty ? 12 : 6}
         >
           {isProjectEmpty ? <AddCardsPanel /> : <CardGrid />}
-        </GridPanel>
-        <div hidden={!printing}>
-          <FinishedMyProject isVisible={printing} />
-        </div>
-      </ProjectColumn>
-      <ProjectColumn
-        data-testid="right-panel"
-        md={4}
-        xs={isProjectEmpty ? 12 : 6}
-        className="px-2 overflow-y-auto"
-        hidden={printing}
-      >
-        <ProjectTools onPrint={() => setPrinting(true)} />
-      </ProjectColumn>
-    </Row>
+        </ProjectColumn>
+        <ProjectColumn
+          data-testid="right-panel"
+          md={4}
+          xs={isProjectEmpty ? 12 : 6}
+          className="tools-panel px-2"
+        >
+          <ProjectTools onPrint={() => setPrinting(true)} />
+        </ProjectColumn>
+      </Panels>
+      <MaxWidthContainer className="g-0" hidden={!printing}>
+        <FinishedMyProject isVisible={printing} />
+      </MaxWidthContainer>
+    </ContentContainer>
   );
 }
 

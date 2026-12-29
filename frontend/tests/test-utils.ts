@@ -373,17 +373,11 @@ export const openCardSlotGridSelector = async (
   return gridSelector;
 };
 
-export const clickMoreSelectOptionsDropdown = async (page: Page) => {
-  await page.getByRole("button", { name: "More selection options" }).click();
-};
-
 export const selectSimilar = async (page: Page) => {
-  await clickMoreSelectOptionsDropdown(page);
   await page.getByText("Select Similar").click();
 };
 
 export const selectAll = async (page: Page) => {
-  await clickMoreSelectOptionsDropdown(page);
   await page.getByText("Select All").click();
 };
 
