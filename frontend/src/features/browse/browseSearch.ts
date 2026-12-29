@@ -19,7 +19,7 @@ export type BrowseLocation = Location | "favorites";
 export type BrowseFilters = FilterSettings & {
   favorites: boolean;
   precise: boolean;
-  sort?: SortBy;
+  sort: SortBy;
   disabledSources: number[];
 };
 
@@ -33,6 +33,7 @@ export const defaults: BrowseFilters = {
   favorites: false,
   precise: false,
   disabledSources: [],
+  sort: SortBy.DateCreatedDescending,
 };
 
 export function withinLimits(
