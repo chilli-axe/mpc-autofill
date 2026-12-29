@@ -57,6 +57,7 @@ test("Browse Images adds the chosen version and resolves its back without a toas
   const card = {
     ...cardDocument1,
     name: "Alternate frame",
+    smallThumbnailUrl: "/thumbnail.png",
     searchq: "my search query",
   };
   server.use(
@@ -83,6 +84,11 @@ test("Browse Images adds the chosen version and resolves its back without a toas
   const add = await screen.findByRole("button", {
     name: "Add Alternate frame from Source 1",
   });
+  expect(screen.getByRole("status")).toHaveTextContent("Loading...");
+  await act(async () => {
+    fireEvent.load(screen.getByAltText(card.name));
+  });
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
   fireEvent.click(add);
   await waitFor(() =>
     expect(store.getState().project.members[0]).toMatchObject({
@@ -184,7 +190,8 @@ test("filters and paged searches remain scoped to the contributor and leave glob
   fireEvent.change(screen.getByRole("searchbox", { name: "Search Source 1" }), {
     target: { value: "Island" },
   });
-  await screen.findByText("1–12 of 13 images");
+  const pages = () => screen.getByRole("navigation", { name: "Image pages" });
+  await waitFor(() => expect(pages()).toHaveTextContent("1–12 of 13 results"));
   expect(requests.at(-1)).toMatchObject({
     query: "Island",
     pageStart: 0,
@@ -192,7 +199,7 @@ test("filters and paged searches remain scoped to the contributor and leave glob
     searchSettings: { sourceSettings: { sources: [[0, true]] } },
   });
   fireEvent.click(button("Next images"));
-  await screen.findByText("13–13 of 13 images");
+  await waitFor(() => expect(pages()).toHaveTextContent("13–13 of 13 results"));
   expect(requests.at(-1)?.pageStart).toBe(12);
   fireEvent.click(button("Filters"));
   fireEvent.change(screen.getAllByRole("slider")[0], {
@@ -200,7 +207,7 @@ test("filters and paged searches remain scoped to the contributor and leave glob
   });
   fireEvent.click(button("Apply filters"));
   expect(button("Sources")).toHaveAttribute("aria-expanded", "true");
-  await screen.findByText("1–12 of 13 images");
+  await waitFor(() => expect(pages()).toHaveTextContent("1–12 of 13 results"));
   expect(requests.at(-1)).toMatchObject({
     pageStart: 0,
     query: "Island",
@@ -265,7 +272,8 @@ test("typing inside a local folder never sends that search to the server", async
   fireEvent.change(input, {
     target: { value: "Mountain" },
   });
-  expect(image.closest("[inert]")).not.toBeNull();
+  expect(image.closest("[inert]")).toHaveStyle({ filter: "blur(8px)" });
+  expect(screen.getByRole("status")).toHaveTextContent("Loading...");
   await waitFor(() =>
     expect(search).toHaveBeenLastCalledWith(
       "local",

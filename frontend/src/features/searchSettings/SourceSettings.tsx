@@ -21,7 +21,7 @@ import {
   useAppSelector,
 } from "@/common/types";
 import { getSourceRowsFromSourceSettings } from "@/common/utils";
-import { Spinner } from "@/components/Spinner";
+import { Spinner, useLoadingIndicator } from "@/components/Spinner";
 import { selectSourceDocuments } from "@/store/slices/sourceDocumentsSlice";
 import { Toggle } from "@/vendor/react-bootstrap-toggle";
 
@@ -202,8 +202,9 @@ export function SourceSettings({
     }
   }, [sourceRows, setSourceSettings, anySourcesActive]);
 
-  let sourceTable = <Spinner />;
-  if (maybeSourceDocuments != null) {
+  const showSpinner = useLoadingIndicator(maybeSourceDocuments == null);
+  let sourceTable = showSpinner ? <Spinner /> : null;
+  if (maybeSourceDocuments != null && !showSpinner) {
     const Row = enableReorderingSources ? SortableSourceRow : SourceRow;
     sourceTable = (
       <Table variant="secondary" style={{ tableLayout: "auto" }}>

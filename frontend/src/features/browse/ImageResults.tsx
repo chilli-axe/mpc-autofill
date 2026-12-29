@@ -12,7 +12,7 @@ import {
 } from "@/common/types";
 import { Blurrable } from "@/components/Blurrable";
 import { Icon } from "@/components/icon";
-import { Spinner } from "@/components/Spinner";
+import { Spinner, useLoadingIndicator } from "@/components/Spinner";
 import { MemoizedCard } from "@/features/card/Card";
 import { useAddCardToProject } from "@/features/card/useAddCardToProject";
 import { useClientSearchContext } from "@/features/clientSearch/clientSearchContext";
@@ -217,6 +217,8 @@ export function ImageResults({
       ...mergePages({ local, drive, remote }, offsets, sort),
     };
   }, [loading, local, drive, remote, request, start, offsets, sort]);
+  const showSpinner = useLoadingIndicator(!page, { immediate: debouncing });
+  const busy = !page || showSpinner;
   const previous = usePreviousDistinct(page);
   const displayed = page ?? previous;
   const grid = useRef<HTMLDivElement>(null);
@@ -226,7 +228,7 @@ export function ImageResults({
 
   return (
     <>
-      {page && remoteQuery.isError && (
+      {!busy && remoteQuery.isError && (
         <p role="alert">
           Couldn’t load server images.{" "}
           <Button variant="link" onClick={() => remoteQuery.refetch()}>
@@ -234,18 +236,20 @@ export function ImageResults({
           </Button>
         </p>
       )}
-      {page && !page.cards.length && !remoteQuery.isError && children}
+      {!busy && !page.cards.length && !remoteQuery.isError && children}
       {displayed && displayed.count > pageSize && (
         <nav
           className="d-flex align-items-center mb-2 small"
           aria-label="Image pages"
         >
           <span className="me-auto" aria-live="polite">
-            {page && (
+            {!showSpinner && (
               <>
-                {(start + 1).toLocaleString()}–
-                {(start + page.cards.length).toLocaleString()} of{" "}
-                {page.count.toLocaleString()} images
+                <b>{(displayed.start + 1).toLocaleString()}</b>–
+                <b>
+                  {(displayed.start + displayed.cards.length).toLocaleString()}
+                </b>{" "}
+                of <b>{displayed.count.toLocaleString()}</b> results
               </>
             )}
           </span>
@@ -253,7 +257,7 @@ export function ImageResults({
             variant="link"
             size="sm"
             aria-label="Previous images"
-            disabled={!page || !start}
+            disabled={busy || !start}
             onClick={() =>
               setPagination({ request, history: history.slice(0, -1) })
             }
@@ -264,7 +268,7 @@ export function ImageResults({
             variant="link"
             size="sm"
             aria-label="Next images"
-            disabled={!page || start + page.cards.length >= page.count}
+            disabled={busy || start + page.cards.length >= page.count}
             onClick={() =>
               setPagination({ request, history: [...history, displayed.next] })
             }
@@ -273,9 +277,9 @@ export function ImageResults({
           </Button>
         </nav>
       )}
-      <Results aria-busy={!page}>
-        {!page && <Spinner size={6} zIndex={3} positionAbsolute />}
-        <Grid ref={grid} disabled={!page} inert={!page}>
+      <Results aria-busy={busy}>
+        {showSpinner && <Spinner size={6} zIndex={3} positionAbsolute />}
+        <Grid ref={grid} disabled={showSpinner} inert={busy}>
           {displayed?.cards.map((card) => (
             <BrowseCard
               key={card.sourceId + ":" + card.identifier}

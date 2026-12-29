@@ -189,6 +189,11 @@ test("the selection menu stays accessible beside the project tools on a phone", 
     page.getByRole("button", { name: "Redo slot change" })
   ).toBeInViewport();
   await expect(page.getByTestId("right-panel")).toBeInViewport();
+  await page.setViewportSize({ width: 1920, height: 800 });
+  await expect(
+    page.getByRole("button", { name: "More selection options" })
+  ).toBeHidden();
+  await expect(page.getByText("Select All", { exact: true })).toBeInViewport();
 });
 
 test("rapid undo and redo clicks each restore a version with animations enabled", async ({
@@ -204,6 +209,25 @@ test("rapid undo and redo clicks each restore a version with animations enabled"
   await page.getByRole("button", { name: "import-text-submit" }).click();
   const slot = page.getByTestId("front-slot0");
   await expect(slot).toContainText("1 / 3");
+  const selectAll = page.getByText("Select All", { exact: true });
+  const actions = selectAll.locator("..");
+  await expect(actions).toHaveCSS("opacity", "1");
+  const monitor = await actions.evaluateHandle((element) => {
+    let hidden = 0;
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.oldValue?.includes("opacity: 0")) hidden++;
+      }
+    });
+    observer.observe(element, {
+      attributeFilter: ["style"],
+      attributeOldValue: true,
+    });
+    return () => {
+      observer.disconnect();
+      return hidden;
+    };
+  });
   await slot.getByText("❯").click();
   await slot.getByText("❯").click();
   await expect(slot).toContainText("3 / 3");
@@ -216,4 +240,8 @@ test("rapid undo and redo clicks each restore a version with animations enabled"
     .getByRole("button", { name: "Redo slot change" })
     .dblclick({ delay: 45 });
   await expect(slot).toContainText("3 / 3");
+  await page.getByLabel("select-front0").click();
+  await page.getByLabel("select-front0").click();
+  await expect(selectAll).toBeVisible();
+  expect(await monitor.evaluate((stop) => stop())).toBe(0);
 });

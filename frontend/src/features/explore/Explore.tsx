@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Button from "react-bootstrap/Button";
 import Col from "react-bootstrap/Col";
 import Row from "react-bootstrap/Row";
+import { useAsync } from "react-use";
 import { useDebounce } from "use-debounce";
 
 import {
@@ -25,7 +26,7 @@ import {
 import { Blurrable } from "@/components/Blurrable";
 import { OverflowCol } from "@/components/OverflowCol";
 import { Ribbon } from "@/components/Ribbon";
-import { Spinner } from "@/components/Spinner";
+import { Spinner, useLoadingIndicator } from "@/components/Spinner";
 import { DatedCard } from "@/features/card/Card";
 import { GenericErrorPage } from "@/features/ui/GenericErrorPage";
 import { usePostExploreSearchQuery } from "@/store/api";
@@ -46,25 +47,16 @@ const useExploreSearchResults = (
   const postExploreSearchQuery =
     usePostExploreSearchQuery(exploreSearchRequest);
   const { clientSearchService } = useClientSearchContext();
-  const [localResults, setLocalResults] = useState<{
-    cards: Array<CardDocument>;
-    count: number;
-  }>({ cards: [], count: 0 });
-  useEffect(() => {
-    if (backendType === "local") {
-      clientSearchService
-        .exploreSearch(
-          exploreSearchRequest.sortBy,
-          exploreSearchRequest.query ?? undefined,
-          exploreSearchRequest.cardTypes,
-          exploreSearchRequest.searchSettings,
-          exploreSearchRequest.pageStart,
-          exploreSearchRequest.pageSize
-        )
-        .then(setLocalResults);
-    } else {
-      setLocalResults({ cards: [], count: 0 });
-    }
+  const localResults = useAsync(async () => {
+    if (backendType !== "local") return;
+    return clientSearchService.exploreSearch(
+      exploreSearchRequest.sortBy,
+      exploreSearchRequest.query ?? undefined,
+      exploreSearchRequest.cardTypes,
+      exploreSearchRequest.searchSettings,
+      exploreSearchRequest.pageStart,
+      exploreSearchRequest.pageSize
+    );
   }, [exploreSearchRequest, backendType, clientSearchService]);
 
   if (backendType === "remote") {
@@ -76,8 +68,9 @@ const useExploreSearchResults = (
   }
   if (backendType === "local") {
     return {
-      ...localResults,
-      isFetching: false,
+      cards: localResults.value?.cards ?? [],
+      count: localResults.value?.count ?? 0,
+      isFetching: localResults.loading,
     };
   }
   return assertNever(backendType);
@@ -89,6 +82,8 @@ export function Explore() {
 
   const remote = useRemoteBackendConfigured();
   const status = useAppSelector((state) => state.sourceDocuments.status);
+  const loading = remote && status !== "succeeded" && status !== "failed";
+  const showSpinner = useLoadingIndicator(loading);
   if (remote && status === "failed") {
     return (
       <GenericErrorPage
@@ -97,9 +92,8 @@ export function Explore() {
       />
     );
   }
-  if (remote && status !== "succeeded") {
-    return <Spinner />;
-  }
+  if (showSpinner) return <Spinner />;
+  if (loading) return null;
   return (
     <ExploreResults
       defaultSettings={getDefaultSearchSettings(
@@ -187,9 +181,15 @@ function ExploreResults({
   const nextPageExists =
     multiplePagesExist && pageStart + ExplorePageSize < resultCount;
 
-  const displaySpinner =
-    debouncedExploreSearchRequestState.isPending() || isFetching;
-  const noResults = cards?.length === 0 && !displaySpinner;
+  const typing = query !== debouncedExploreSearchRequest.query;
+  const displaySpinner = useLoadingIndicator(typing || isFetching, {
+    immediate: typing,
+  });
+  const busy =
+    debouncedExploreSearchRequestState.isPending() ||
+    isFetching ||
+    displaySpinner;
+  const noResults = cards?.length === 0 && !busy;
 
   return (
     <Row className="g-0">
@@ -233,11 +233,10 @@ function ExploreResults({
           />
         )}
         <OverflowCol
-          disabled={displaySpinner}
-          scrollable={!displaySpinner}
+          scrollable={!busy}
           heightDelta={RibbonHeight + NavbarHeight}
         >
-          <Blurrable disabled={displaySpinner}>
+          <Blurrable disabled={displaySpinner} inert={busy}>
             <Row xxl={4} lg={3} md={2} sm={1} xs={1} className="g-0">
               {cards?.map((card) => (
                 <DatedCard
@@ -260,14 +259,14 @@ function ExploreResults({
             <Button
               variant="outline-info"
               className="position-absolute top-50 start-0 translate-middle-y ms-1"
-              disabled={!previousPageExists}
+              disabled={busy || !previousPageExists}
               onClick={() =>
                 setPageStart((value) => Math.max(value - ExplorePageSize, 0))
               }
             >
               &#10094;
             </Button>
-            {!displaySpinner && (
+            {!busy && (
               <span>
                 {multiplePagesExist && (
                   <>
@@ -282,7 +281,7 @@ function ExploreResults({
             <Button
               variant="outline-info"
               className="position-absolute top-50 end-0 translate-middle-y"
-              disabled={!nextPageExists}
+              disabled={busy || !nextPageExists}
               onClick={() =>
                 setPageStart((value) =>
                   Math.min(value + ExplorePageSize, resultCount)
