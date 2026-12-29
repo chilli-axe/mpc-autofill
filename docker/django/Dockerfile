@@ -1,5 +1,12 @@
 # Docker to serve Django via Unicorn
+FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
+
 FROM python:3.13-slim AS builder
+COPY --from=uv /uv /usr/local/bin/uv
+
+ENV UV_PROJECT_ENVIRONMENT=/opt/mpc-autofill
+ENV UV_PYTHON_DOWNLOADS=never
+ENV PATH="/opt/mpc-autofill/bin:$PATH"
 
 # Keeps Python from generating .pyc files in the container
 ENV PYTHONDONTWRITEBYTECODE=1
@@ -13,13 +20,9 @@ RUN apt-get update && \
         gcc netcat-traditional curl libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy requirements.txt
-COPY MPCAutofill/requirements.txt /MPCAutofill/
 WORKDIR /MPCAutofill
-
-# Install pip requirements
-RUN pip3 install gunicorn wheel
-RUN pip3 install -r requirements.txt
+COPY MPCAutofill/pyproject.toml MPCAutofill/uv.lock /MPCAutofill/MPCAutofill/
+RUN uv sync --project MPCAutofill --locked --no-dev --no-cache
 
 # Copy relevant files from repository
 COPY docker /MPCAutofill/docker

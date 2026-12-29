@@ -1,4 +1,5 @@
+#!/usr/bin/env bash
 # helper script to synchronise dfcs in database w/ scryfall with ez command
 
-cd ~/mpc-autofill/MPCAutofill
-~/mpc-autofill/MPCAutofill/env/bin/python ~/mpc-autofill/MPCAutofill/manage.py update_dfcs
+cd "$(dirname "$0")/MPCAutofill" || exit 1
+exec uv run --locked python manage.py update_dfcs
