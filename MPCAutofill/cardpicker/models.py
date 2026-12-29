@@ -211,8 +211,10 @@ class FoldCardName(models.Func):
     output_field = models.TextField()
 
 
-DEFAULT_BROWSE_FILTERS = models.Q(dpi__range=(0, 1500), size__lte=MAX_SIZE_MB * 1_000_000) & ~models.Q(
-    tags__overlap=[NSFW]
+DEFAULT_BROWSE_FILTERS = (
+    models.Q(dpi__range=(0, 1500), size__lte=MAX_SIZE_MB * 1_000_000)
+    & ~models.Q(tags__overlap=[NSFW])
+    & models.Q(deactivated_at__isnull=True)
 )
 
 
@@ -378,13 +380,13 @@ class Card(models.Model):
                 fields=["source", "card_type"],
                 condition=DEFAULT_BROWSE_FILTERS,
                 include=["tags"],
-                name="card_browse_tags",
+                name="card_active_browse_tags",
             ),
             models.Index(
                 fields=["date_created"],
                 include=["source", "card_type", "searchq", "id", "tags"],
                 condition=DEFAULT_BROWSE_FILTERS,
-                name="card_browse_created_tags",
+                name="card_active_browse_created",
             ),
             models.Index(fields=["date_created"], name="card_created"),
             models.Index(fields=["date_modified"], name="card_modified"),
