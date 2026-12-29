@@ -118,7 +118,7 @@ export function BrowseImages({ onBack }: Props) {
       : undefined
   );
   const { forceUpdateValue } = useClientSearchContext();
-  const value = query.trim(); // TODO: need to pull out card type here.
+  const value = query.trim();
   const [debounced] = useDebounce(value, 300);
   const term = value ? debounced : "";
   const searchLabel = selected ? "Search " + name : "Search all sources";

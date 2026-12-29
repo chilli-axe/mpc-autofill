@@ -1,4 +1,5 @@
 import { MaximumDPI, MaximumSize, MinimumDPI } from "@/common/constants";
+import { processSearchQuery } from "@/common/processing";
 import {
   ExploreSearchRequest,
   FilterSettings,
@@ -87,13 +88,14 @@ function restrict(selected: string[], allowed: string[]) {
 
 export const pageSize = 12;
 export function browseRequest(
-  query: string,
+  term: string,
   filters: BrowseFilters,
   global: SearchSettings,
   location: Location | undefined,
   favorites: Set<string> | undefined,
   tags: Tag[] = []
 ): ExploreSearchRequest {
+  const query = term ? processSearchQuery(term) : null;
   const limits = global.filterSettings;
   const languages = restrict(filters.languages, limits.languages);
   const allowedTags =
@@ -118,8 +120,10 @@ export function browseRequest(
     (filters.languages.length > 0 && !languages.length) ||
     (filters.includesTags.length > 0 && !includesTags.length);
   return {
-    query: query || null,
-    cardTypes: [],
+    query: query?.query ?? null,
+    cardTypes: query ? [query.cardType] : [],
+    collectorNumber: query?.collectorNumber,
+    expansionCode: query?.expansionCode,
     cardIdentifiers: noMatches ? [] : favorites && Array.from(favorites),
     pageStart: 0,
     pageSize,

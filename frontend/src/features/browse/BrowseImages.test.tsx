@@ -102,6 +102,35 @@ test("Browse Images adds the chosen version and resolves its back without a toas
   expect(store.getState().toasts.notifications).toEqual({});
 });
 
+test("Browse Images sends only the final printing query after typing", async () => {
+  const requests: ExploreSearchRequest[] = [];
+  server.use(
+    http.get(`${localBackendURL}/2/contributions/`, () =>
+      HttpResponse.json({ sources: [] })
+    ),
+    http.post(`${localBackendURL}/2/exploreSearch/`, async ({ request }) => {
+      requests.push((await request.json()) as ExploreSearchRequest);
+      return HttpResponse.json({ count: 0, cards: [] });
+    }),
+    ...defaultHandlers
+  );
+  renderBrowser();
+  await screen.findByText("No images available.");
+  const input = screen.getByRole("searchbox");
+  fireEvent.change(input, { target: { value: "Brainstorm (ice)" } });
+  fireEvent.change(input, { target: { value: "Brainstorm (ice) 61" } });
+  await screen.findByText(/No matches in/);
+  expect(requests).toMatchObject([
+    { query: null, cardTypes: [] },
+    {
+      query: "brainstorm",
+      cardTypes: ["CARD"],
+      expansionCode: "ICE",
+      collectorNumber: "61",
+    },
+  ]);
+});
+
 test("Favorites searches saved versions across sources and keeps local IDs off the server", async () => {
   const requests: ExploreSearchRequest[] = [];
   server.use(
@@ -136,13 +165,13 @@ test("Favorites searches saved versions across sources and keeps local IDs off t
   );
   await waitFor(() =>
     expect(requests.at(-1)).toMatchObject({
-      query: "Island",
+      query: "island",
       cardIdentifiers: [cardDocument1.identifier],
     })
   );
   expect(search).toHaveBeenCalledWith(
     "local",
-    expect.objectContaining({ query: "Island", cardIdentifiers: ids }),
+    expect.objectContaining({ query: "island", cardIdentifiers: ids }),
     undefined
   );
   expect(screen.getByRole("button", { name: "Sources" })).toHaveAttribute(
@@ -193,7 +222,7 @@ test("filters and paged searches remain scoped to the contributor and leave glob
   const pages = () => screen.getByRole("navigation", { name: "Image pages" });
   await waitFor(() => expect(pages()).toHaveTextContent("1–12 of 13 results"));
   expect(requests.at(-1)).toMatchObject({
-    query: "Island",
+    query: "island",
     pageStart: 0,
     pageSize: 12,
     searchSettings: { sourceSettings: { sources: [[0, true]] } },
@@ -210,7 +239,7 @@ test("filters and paged searches remain scoped to the contributor and leave glob
   await waitFor(() => expect(pages()).toHaveTextContent("1–12 of 13 results"));
   expect(requests.at(-1)).toMatchObject({
     pageStart: 0,
-    query: "Island",
+    query: "island",
     searchSettings: { filterSettings: { minimumDPI: 400 } },
   });
   expect(store.getState().searchSettings).toEqual(defaultSettings);
@@ -277,7 +306,7 @@ test("typing inside a local folder never sends that search to the server", async
   await waitFor(() =>
     expect(search).toHaveBeenLastCalledWith(
       "local",
-      expect.objectContaining({ query: "Mountain" }),
+      expect.objectContaining({ query: "mountain" }),
       "/Deck"
     )
   );

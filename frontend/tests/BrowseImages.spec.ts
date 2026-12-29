@@ -49,7 +49,7 @@ test("browsing a contributor keeps searches scoped, pages results and adds indep
     http.post(`${localBackendURL}/2/exploreSearch/`, async ({ request }) => {
       const body = (await request.json()) as ExploreSearchRequest;
       requests.push(body);
-      if (body.query === "Image") await imageSearch.promise;
+      if (body.query === "image") await imageSearch.promise;
       return HttpResponse.json({
         count: 13,
         cards: body.pageStart
@@ -89,8 +89,13 @@ test("browsing a contributor keeps searches scoped, pages results and adds indep
     pageStart: 0,
     pageSize: 12,
   });
-  await search.fill("Image");
-  await expect.poll(() => requests.at(-1)?.query).toBe("Image");
+  await search.fill("t:Image");
+  await expect
+    .poll(() => requests.at(-1))
+    .toMatchObject({
+      query: "image",
+      cardTypes: [CardType.Token],
+    });
   const loading = panel.locator('[aria-busy="true"]');
   await expect(loading.getByRole("status")).toBeVisible();
   await expect(loading.locator("[inert]")).toHaveCSS("filter", "blur(8px)");
