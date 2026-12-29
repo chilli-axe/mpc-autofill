@@ -193,7 +193,7 @@
     'CARD': dict({
       'Brainstorm': dict({
         'canonicalArtist': dict({
-          'name': 'Artist 106',
+          'name': 'Artist 110',
         }),
         'canonicalCard': dict({
           'artist': None,
@@ -375,14 +375,6 @@
     'status_code': 400,
   })
 # ---
-# name: TestGetSearchEngineHealth.test_search_healthy
-  dict({
-    'json': dict({
-      'online': True,
-    }),
-    'status_code': 200,
-  })
-# ---
 # name: TestGetSearchEngineHealth.test_post_request
   dict({
     'json': dict({
@@ -391,6 +383,14 @@
       'name': 'Bad request',
     }),
     'status_code': 400,
+  })
+# ---
+# name: TestGetSearchEngineHealth.test_search_healthy
+  dict({
+    'json': dict({
+      'online': True,
+    }),
+    'status_code': 200,
   })
 # ---
 # name: TestGetSources.test_get_multiple_sources
@@ -449,7 +449,7 @@
           'cards': list([
             dict({
               'canonicalArtist': dict({
-                'name': 'Artist 111',
+                'name': 'Artist 115',
               }),
               'canonicalCard': dict({
                 'artist': None,
@@ -783,7 +783,7 @@
       'cards': list([
         dict({
           'canonicalArtist': dict({
-            'name': 'Artist 113',
+            'name': 'Artist 117',
           }),
           'canonicalCard': dict({
             'artist': None,
