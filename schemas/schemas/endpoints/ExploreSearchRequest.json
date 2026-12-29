@@ -9,16 +9,22 @@
     "query": {
       "type": ["string", "null"]
     },
-    "cardIdentifiers": {
-      "description": "Restrict results to these Card identifiers. An empty list matches no images.",
-      "type": "array",
-      "items": { "type": "string" }
+    "expansionCode": {
+      "type": "string"
+    },
+    "collectorNumber": {
+      "type": "string"
     },
     "cardTypes": {
       "type": "array",
       "items": {
         "$ref": "../CardType.json"
       }
+    },
+    "cardIdentifiers": {
+      "description": "Restrict results to these Card identifiers. An empty list matches no images.",
+      "type": "array",
+      "items": { "type": "string" }
     },
     "searchSettings": {
       "$ref": "../SearchSettings.json"

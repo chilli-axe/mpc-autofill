@@ -203,6 +203,8 @@ class ExploreSearchRequest(BaseModel):
     cardIdentifiers: Optional[List[str]] = None
     """Restrict results to these Card identifiers. An empty list matches no images."""
 
+    collectorNumber: Optional[str] = None
+    expansionCode: Optional[str] = None
     query: Optional[str] = None
 
 
