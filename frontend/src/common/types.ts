@@ -15,7 +15,6 @@ import {
 } from "@/common/schema_types";
 import type { AppDispatch, AppStore, RootState } from "@/store/store";
 export type {
-  Campaign,
   CardbacksRequest,
   ErrorResponse,
   FilterSettings,
@@ -24,7 +23,6 @@ export type {
   Info,
   Language,
   NewCardsFirstPage,
-  Patreon,
   SearchQuery,
   SearchSettings,
   SearchTypeSettings,
@@ -33,8 +31,6 @@ export type {
   SourceContribution,
   Source as SourceDocument,
   SourceSettings,
-  Supporter,
-  SupporterTier,
   Tag,
 } from "@/common/schema_types";
 import { Orama, SearchableType } from "@orama/orama";
@@ -229,8 +225,6 @@ export type Modals =
   | "gridSelector"
   | "changeQuery"
   | "downloadImages"
-  | "supportDeveloper"
-  | "supportBackend"
   | "invalidIdentifiers"
   | "PDFGenerator";
 

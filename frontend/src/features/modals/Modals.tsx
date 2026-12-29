@@ -1,13 +1,9 @@
-import React from "react";
-
 import { useAppDispatch, useAppSelector } from "@/common/types";
 import { MemoizedCardDetailedView } from "@/features/cardDetailedView/CardDetailedViewModal";
 import { ChangeQueryModal } from "@/features/changeQuery/ChangeQueryModal";
 import { DownloadImagesModal } from "@/features/download/DownloadImagesModal";
 import { InvalidIdentifiersModal } from "@/features/invalidIdentifiers/InvalidIdentifiersModal";
 import { PDFGeneratorModal } from "@/features/pdf/PDFGeneratorModal";
-import { SupportBackendModal } from "@/features/support/SupportBackendModal";
-import { SupportDeveloperModal } from "@/features/support/SupportDeveloperModal";
 import {
   hideModal,
   selectModalProps,
@@ -60,14 +56,6 @@ export function Modals() {
           )}
         </>
       )}
-      <SupportDeveloperModal
-        show={shownModal === "supportDeveloper"}
-        handleClose={handleClose}
-      />
-      <SupportBackendModal
-        show={shownModal === "supportBackend"}
-        handleClose={handleClose}
-      />
       <InvalidIdentifiersModal
         show={shownModal === "invalidIdentifiers"}
         handleClose={handleClose}
