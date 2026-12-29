@@ -35,7 +35,7 @@ async function quicktypeJSONSchema(
     rendererOptions: {
       "python-version": "3.7", // even though we're on 3.9, 3.7 is the latest that can be specified here
       "pydantic-base-model": true,
-      "just-types": false,
+      "just-types": targetLanguage instanceof PythonTargetLanguage,
       "no-nice-property-names": true, // prevent renaming camelCase to snake_case
     },
   });
