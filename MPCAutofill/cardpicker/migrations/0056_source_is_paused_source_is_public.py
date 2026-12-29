@@ -18,6 +18,6 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="source",
             name="is_public",
-            field=models.BooleanField(default=False, verbose_name="Public"),
+            field=models.BooleanField(default=True, verbose_name="Public"),
         ),
     ]

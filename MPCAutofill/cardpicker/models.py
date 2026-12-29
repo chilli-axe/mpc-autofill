@@ -121,7 +121,7 @@ class Source(models.Model):
     description = models.CharField(max_length=400, blank=True)
     ordinal = models.IntegerField(default=0)  # TODO: why is this not unique?
     is_paused = models.BooleanField(default=False, verbose_name="Paused")
-    is_public = models.BooleanField(default=False, verbose_name="Public")
+    is_public = models.BooleanField(default=True, verbose_name="Public")
 
     def __str__(self) -> str:
         (qty_total, qty_cards, qty_cardbacks, qty_tokens, _) = self.count()
