@@ -120,6 +120,8 @@ class Source(models.Model):
     external_link = models.CharField(max_length=200, blank=True, null=True)
     description = models.CharField(max_length=400, blank=True)
     ordinal = models.IntegerField(default=0)  # TODO: why is this not unique?
+    is_paused = models.BooleanField(default=False, verbose_name="Paused")
+    is_public = models.BooleanField(default=False, verbose_name="Public")
 
     def __str__(self) -> str:
         (qty_total, qty_cards, qty_cardbacks, qty_tokens, _) = self.count()
@@ -160,12 +162,17 @@ class Source(models.Model):
             key=self.key,
             name=self.name,
             sourceType=SourceType(SourceTypeChoices[self.source_type].label),
-            externalLink=self.external_link,
+            externalLink=self.format_external_link(),
             description=self.description,
         )
 
     def to_dict(self) -> dict[str, Any]:
         return self.serialise().model_dump()
+
+    def format_external_link(self) -> str | None:
+        if self.is_public and self.external_link:
+            return self.external_link
+        return None
 
 
 def summarise_contributions() -> tuple[list[SourceContribution], dict[str, int], int]:
@@ -186,6 +193,7 @@ def summarise_contributions() -> tuple[list[SourceContribution], dict[str, int],
                 cardpicker_source.external_link,
                 cardpicker_source.description,
                 cardpicker_source.ordinal,
+                cardpicker_source.is_public,
                 COALESCE(SUM(cardpicker_card.dpi), 0),
                 COUNT(cardpicker_card.dpi),
                 COALESCE(SUM(cardpicker_card.size), 0)
@@ -196,7 +204,8 @@ def summarise_contributions() -> tuple[list[SourceContribution], dict[str, int],
                 cardpicker_source.source_type,
                 cardpicker_source.external_link,
                 cardpicker_source.description,
-                cardpicker_source.ordinal
+                cardpicker_source.ordinal,
+                cardpicker_source.is_public
             ORDER BY cardpicker_source.ordinal, cardpicker_source.name
             """
         )
@@ -229,6 +238,7 @@ def summarise_contributions() -> tuple[list[SourceContribution], dict[str, int],
         external_link,
         description,
         ordinal,
+        is_public,
         total_dpi,
         total_count,
         total_size,
@@ -238,7 +248,7 @@ def summarise_contributions() -> tuple[list[SourceContribution], dict[str, int],
             SourceContribution(
                 name=name,
                 sourceType=SourceType(SourceTypeChoices[source_type].label),
-                externalLink=external_link,
+                externalLink=external_link if is_public and external_link else None,
                 description=description,
                 qtyCards=f"{source_card_count_by_type[identifier].get(CardTypes.CARD, 0):,d}",
                 qtyCardbacks=f"{source_card_count_by_type[identifier].get(CardTypes.CARDBACK, 0) :,d}",
@@ -389,7 +399,7 @@ class Card(models.Model):
         return self.source.name
 
     def get_source_external_link(self) -> Optional[str]:
-        return self.source.external_link or None
+        return self.source.format_external_link()
 
     def get_source_type(self) -> SourceType:
         return SourceType(SourceTypeChoices[self.source.source_type].label)
