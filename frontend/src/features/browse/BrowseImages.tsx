@@ -82,11 +82,14 @@ const Browser = styled.section`
 
 interface Props {
   onBack: () => void;
+  initialSource?: ImageSource;
 }
 
-export function BrowseImages({ onBack }: Props) {
+export function BrowseImages({ onBack, initialSource }: Props) {
   const [showTree, setShowTree] = useState(true);
-  const [selected, setSelected] = useState<BrowseLocation>();
+  const [selected, setSelected] = useState<BrowseLocation | undefined>(
+    () => initialSource && { source: initialSource, path: [] }
+  );
   const inFavorites = selected === "favorites";
   const location = inFavorites ? undefined : selected;
   const [query, setQuery] = useState("");
@@ -97,7 +100,7 @@ export function BrowseImages({ onBack }: Props) {
   const filterButton = useRef<HTMLButtonElement>(null);
   const sourceButton = useRef<HTMLButtonElement>(null);
   const roots = useImageSources();
-  const disconnected = !!location && !roots[location.source].connected;
+  const disconnected = !!location && roots[location.source].connected === false;
   const names = locationNames(roots, selected);
   const name = names[names.length - 1];
   const global = useAppSelector(selectSearchSettings);

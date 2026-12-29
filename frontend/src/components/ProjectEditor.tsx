@@ -13,6 +13,7 @@ import Row from "react-bootstrap/Row";
 import { ContentMaxWidth } from "@/common/constants";
 import { useAppSelector } from "@/common/types";
 import { Ribbon } from "@/components/Ribbon";
+import { useChooseLocalFolder } from "@/features/backend/LocalFolderBackendConfig";
 import { BrowseImages } from "@/features/browse/BrowseImages";
 import { SelectedImagesRibbon } from "@/features/bulkManagement/SelectedImagesRibbon";
 import { CardGrid } from "@/features/card/CardGrid";
@@ -79,6 +80,8 @@ interface ProjectToolsProps {
 
 function ProjectTools({ onPrint, browsing, setBrowsing }: ProjectToolsProps) {
   const isProjectEmpty = useAppSelector(selectIsProjectEmpty);
+  const { chooseDirectory, choosing } = useChooseLocalFolder();
+  const [folderVersion, setFolderVersion] = useState(0);
   const browseButton = useRef<HTMLButtonElement>(null);
   const closeBrowser = () => {
     setBrowsing(false);
@@ -96,6 +99,20 @@ function ProjectTools({ onPrint, browsing, setBrowsing }: ProjectToolsProps) {
           onClick={(event) => {
             browseButton.current = event.currentTarget;
             setBrowsing(true);
+          }}
+        />
+        <SidebarAction
+          icon={<Icon bootstrapIconName="folder2-open" />}
+          label="Open a local folder"
+          description="Images on this device"
+          disabled={choosing}
+          onClick={async (event) => {
+            const button = event.currentTarget;
+            if (await chooseDirectory()) {
+              browseButton.current = button;
+              setFolderVersion((version) => version + 1);
+              setBrowsing(true);
+            }
           }}
         />
         <h5 className="pt-3">Project Settings</h5>
@@ -124,7 +141,11 @@ function ProjectTools({ onPrint, browsing, setBrowsing }: ProjectToolsProps) {
         )}
       </div>
       <Activity mode={browsing ? "visible" : "hidden"}>
-        <BrowseImages onBack={closeBrowser} />
+        <BrowseImages
+          key={folderVersion}
+          initialSource={folderVersion ? "local" : undefined}
+          onBack={closeBrowser}
+        />
       </Activity>
     </>
   );

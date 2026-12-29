@@ -45,7 +45,7 @@ interface Folder {
   count?: number;
   children: Map<string, Folder>;
 }
-type Roots = Record<ImageSource, Folder & { connected: boolean }>;
+type Roots = Record<ImageSource, Folder & { connected?: boolean }>;
 
 export function useImageSources() {
   const { clientSearchService, forceUpdateValue } = useClientSearchContext();
@@ -90,14 +90,12 @@ export function useImageSources() {
     const roots: Roots = {
       local: {
         name: settings.local.name,
-        connected: false,
         count: 0,
         children: new Map(),
         ...indexes?.local,
       },
       drive: {
         name: settings.drive.name,
-        connected: false,
         count: 0,
         children: new Map(),
         ...indexes?.drive,
@@ -195,12 +193,12 @@ function FolderRow({
 }: TreeProps & { node: Folder; location: Location; connected?: boolean }) {
   const { source, path } = location;
   const root = !path.length;
-  const [expanded, setExpanded] = useState(false);
   const onSelectedPath =
     selected !== "favorites" &&
     selected?.source === source &&
     path.every((id, i) => selected.path[i] === id);
   const current = onSelectedPath && selected.path.length === path.length;
+  const [expanded, setExpanded] = useState(current);
   const hasChildren = node.children.size > 0;
   return (
     <>

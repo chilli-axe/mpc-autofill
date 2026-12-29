@@ -155,19 +155,7 @@ test("browsing a contributor keeps searches scoped, pages results and adds indep
   ).toHaveAttribute("aria-expanded", "false");
 });
 
-test("connecting a device indexes real files and restricts results to nested folders", async ({
-  page,
-  network,
-}) => {
-  network.use(
-    sourceDocumentsTwoResults,
-    contributions,
-    http.post(`${localBackendURL}/2/exploreSearch/`, () =>
-      HttpResponse.json({ count: 0, cards: [] })
-    ),
-    ...defaultHandlers
-  );
-  const panel = await openBrowser(page);
+async function mockFolderPicker(page: Page) {
   await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
     const deck = await root.getDirectoryHandle("Deck", { create: true });
@@ -184,6 +172,82 @@ test("connecting a device indexes real files and restricts results to nested fol
     }
     Object.assign(window, { showDirectoryPicker: async () => deck });
   });
+}
+
+test("opening a local folder from the sidebar starts a fresh device search", async ({
+  page,
+  network,
+}) => {
+  network.use(
+    sourceDocumentsTwoResults,
+    contributions,
+    http.post(`${localBackendURL}/2/exploreSearch/`, () =>
+      HttpResponse.json({ count: 0, cards: [] })
+    ),
+    ...defaultHandlers
+  );
+  const panel = await openBrowser(page);
+  await panel.getByRole("searchbox").fill("Mountain");
+  await panel.getByRole("button", { name: "Back to project tools" }).click();
+  const open = page.getByRole("button", { name: /Open a local folder/ });
+  await expect(open).toContainText("Images on this device");
+  await mockFolderPicker(page);
+  await open.click();
+  const device = panel.getByRole("button", {
+    name: "On this device",
+    exact: true,
+  });
+  await expect(device).toHaveAttribute("aria-current", "true");
+  await expect(
+    panel.getByRole("button", { name: "Deck", exact: true })
+  ).toBeVisible();
+  const search = panel.getByRole("searchbox", {
+    name: "Search On this device",
+  });
+  await expect(search).toHaveValue("");
+  await expect(search).toBeFocused();
+  await expect(panel.getByRole("button", { name: /Add Island/ })).toHaveCount(
+    2
+  );
+  await panel.getByRole("button", { name: "Back to project tools" }).click();
+  await expect(open).toBeFocused();
+});
+
+test("cancelling the folder picker stays in project tools", async ({
+  page,
+  network,
+}) => {
+  network.use(sourceDocumentsTwoResults, ...defaultHandlers);
+  await loadPageWithDefaultBackend(page);
+  await page.evaluate(() => {
+    Object.assign(window, {
+      showDirectoryPicker: async () => {
+        throw new DOMException("Cancelled", "AbortError");
+      },
+    });
+  });
+  const open = page.getByRole("button", { name: /Open a local folder/ });
+  await open.click();
+  await expect(open).toBeEnabled();
+  await expect(
+    page.getByRole("region", { name: "Browse Images" })
+  ).toBeHidden();
+});
+
+test("connecting a device indexes real files and restricts results to nested folders", async ({
+  page,
+  network,
+}) => {
+  network.use(
+    sourceDocumentsTwoResults,
+    contributions,
+    http.post(`${localBackendURL}/2/exploreSearch/`, () =>
+      HttpResponse.json({ count: 0, cards: [] })
+    ),
+    ...defaultHandlers
+  );
+  const panel = await openBrowser(page);
+  await mockFolderPicker(page);
   const device = panel.getByRole("button", {
     name: "On this device",
     exact: true,
