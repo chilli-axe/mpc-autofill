@@ -16,17 +16,12 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Install npm
-      uses: actions/setup-node@v6
+    - uses: ./.github/actions/install-dependencies
       with:
-        node-version: 22.15
-    - name: Install packages
-      working-directory: frontend
-      run: npm ci
-      shell: bash
+        project: frontend
     - name: Build frontend
       working-directory: frontend
-      run: npx next build
+      run: pnpm run build
       shell: bash
       env:
         NEXT_TELEMETRY_DISABLED: 1

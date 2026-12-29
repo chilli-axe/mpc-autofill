@@ -2,17 +2,10 @@ name: Image CDN tests
 runs:
   using: composite
   steps:
-    - name: Install npm
-      uses: actions/setup-node@v6
+    - uses: ./.github/actions/install-dependencies
       with:
-        node-version: "22"
-    - name: Compile image CDN
-      working-directory: image-cdn
-      run: |
-        npm ci
-      shell: bash
+        project: image-cdn
     - name: Run Vitest tests
       working-directory: image-cdn
-      run: |
-        npm run test
+      run: pnpm run test
       shell: bash

@@ -12,33 +12,24 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-      - name: Install npm
-        uses: actions/setup-node@v6
+      - uses: ./.github/actions/install-dependencies
         with:
-          node-version: 22.15
-      - name: Install packages
-        working-directory: frontend
-        run: |
-          npm ci
+          project: frontend
       - name: Install Playwright Browsers
-        run: |
-          npx playwright install --with-deps
+        run: pnpm exec playwright install --with-deps
         working-directory: frontend
         shell: bash
       - name: Run Jest tests
         working-directory: frontend
-        run: |
-          npm run test
+        run: pnpm run test
         shell: bash
       - name: Run Playwright tests
-        run: |
-          npm run test-e2e
+        run: pnpm run test-e2e
         working-directory: frontend
         shell: bash
       - name: Build frontend
         working-directory: frontend
-        run: |
-          npx next build
+        run: pnpm run build
         env:
           NEXT_PUBLIC_GA_MEASUREMENT_ID: ${{ secrets.NEXT_PUBLIC_GA_MEASUREMENT_ID }}
           NEXT_PUBLIC_IMAGE_BUCKET_URL: ${{ secrets.IMAGE_CDN_BUCKET_DOMAIN }}

@@ -1,11 +1,14 @@
 ## MPC Autofill Dev Guide
 
+JavaScript and TypeScript projects:
+
+- Use Node.js 22.15 or later in the 22.x series and run `corepack enable pnpm` once. Each project pins its pnpm version in `package.json`.
+- Run `pnpm install --frozen-lockfile` in each project you work on (`frontend`, `image-cdn`, `github-release-reverse-proxy`, `cloudflare-static-site`, or `schemas`).
+- After editing dependencies, run `pnpm install` in that directory and commit its updated `pnpm-lock.yaml`.
+
 Pre-commit hooks:
 
 - We use pre-commit hooks for enforcing type checks and code styling: https://pre-commit.com/
-- Ruff lints Python, sorts imports and formats code. Run `pre-commit run ruff --all-files` followed by `pre-commit run ruff-format --all-files`.
-- Each TypeScript project has its own ESLint hook. Run `npm ci` in each project you edit (`frontend`, `github-release-reverse-proxy`, `image-cdn`, or `schemas`).
-- CI runs ESLint across each changed project and the other hooks across the entire codebase.
 - Install [uv](https://docs.astral.sh/uv/getting-started/installation/) for Python development and hooks.
 - Install hooks with `uv tool install --python 3.13 pre-commit` then `pre-commit install`.
 - The hooks are configured to write changes to files which fail the hooks. The standard workflow is:
@@ -17,19 +20,17 @@ Pre-commit hooks:
 
 - MPC Autofill defines cross-domain data structures in JSON schemas and uses Quicktype to generate Python and TypeScript code for them.
 - The JSON schema files are the authority on these data structures, and generated code must not be modified by hand.
-- Generate code for JSON schemas: `npm run build`
+- Generate code for JSON schemas: `pnpm run build`
 
 `/frontend`:
 
 - The frontend is a standard Next.js application (statically generated):
-  - Requires Node `22.15` as of August 2026 - authority is frontend GitHub Actions
-  - Install dependencies: `npm install`
-  - Run the dev server: `npm run dev`
+  - Run the dev server: `pnpm run dev`
   - Run the tests:
-    - Unit tests: `npm run test`
-    - Playwright (end-to-end) tests: `npm run test-e2e`
+    - Unit tests: `pnpm run test`
+    - Playwright (end-to-end) tests: `pnpm run test-e2e`
     - Update snapshots for each of the above: `test-update-snapshot`, `test-e2e-update-snapshot`
-  - Build frontend assets: `npm run build`
+  - Build frontend assets: `pnpm run build`
 
 `/MPCAutofill`:
 
@@ -51,6 +52,5 @@ Pre-commit hooks:
 `/image-cdn`:
 
 - The image CDN is a TypeScript-based Cloudflare Worker:
-  - Install dependencies: `npm install`
-  - Run the dev server: `npm run dev`
-  - Run the tests: `npm run test`
+  - Run the dev server: `pnpm run dev`
+  - Run the tests: `pnpm run test`

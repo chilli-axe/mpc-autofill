@@ -1,4 +1,5 @@
 {
+	"packageManager": "pnpm@10.34.10",
 	"name": "github-release-reverse-proxy",
 	"version": "0.0.0",
 	"private": true,
@@ -20,5 +21,11 @@
 		"typescript-eslint": "^8.50.1",
 		"vitest": "^4.1.12",
 		"wrangler": "^4.177.0"
+	},
+	"pnpm": {
+		"onlyBuiltDependencies": [
+			"esbuild",
+			"workerd"
+		]
 	}
 }

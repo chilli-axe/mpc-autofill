@@ -3,7 +3,6 @@ FROM node:22.15-slim AS builder
 
 # Copy frontend files
 COPY frontend /frontend
-RUN rm -rf /frontend/out
 WORKDIR /frontend
 
 # Point frontend at the correct URL to communicate with the backend
@@ -12,8 +11,8 @@ RUN if ! grep -q "^NEXT_PUBLIC_BACKEND_URL=" /frontend/.env /frontend/.env.local
 fi
 
 # Build frontend, placing files in /frontend/out
-RUN npm install
-RUN npx next build
+RUN corepack enable pnpm && pnpm install --frozen-lockfile
+RUN pnpm run build
 
 FROM nginx:1.31.9-alpine
 

@@ -16,12 +16,13 @@ runs:
       with:
         path: frontend/out
         key: frontend-build-${{ github.run_id }}
-    - uses: actions/setup-node@v6
+    - uses: ./.github/actions/install-dependencies
       with:
-        node-version: "22"
+        project: cloudflare-static-site
     - name: Deploy frontend to Cloudflare
       uses: cloudflare/wrangler-action@v3
       with:
+        packageManager: pnpm
         wranglerVersion: "4.177.0"
         accountId: ${{ inputs.cloudflare-account-id }}
         apiToken: ${{ inputs.cloudflare-api-token }}

@@ -28,12 +28,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: ./.github/actions/install-dependencies
         with:
-          node-version: 22.15
-      - name: Install dependencies
-        working-directory: frontend
-        run: npm ci
+          project: frontend
       - name: Download blob reports
         uses: actions/download-artifact@v8
         with:
@@ -42,7 +39,7 @@ jobs:
           merge-multiple: true
       - name: Merge reports
         working-directory: frontend
-        run: npx playwright merge-reports --reporter html ./all-blob-reports
+        run: pnpm exec playwright merge-reports --reporter html ./all-blob-reports
       - name: Upload HTML report
         uses: actions/upload-artifact@v7
         with:

@@ -21,6 +21,7 @@ repos:
     rev: "v2.7.1"
     hooks:
       - id: prettier
+        exclude: '/pnpm-lock\.yaml$'
   - repo: local
     hooks:
       - id: ty-backend
