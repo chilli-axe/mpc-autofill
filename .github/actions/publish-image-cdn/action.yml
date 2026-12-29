@@ -19,12 +19,13 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v6
+    - uses: ./.github/actions/install-dependencies
       with:
-        node-version: "22"
+        project: image-cdn
     - name: Deploy image CDN Worker
       uses: cloudflare/wrangler-action@v3
       with:
+        packageManager: pnpm
         wranglerVersion: "4.177.0"
         apiToken: ${{ inputs.cloudflare-api-token }}
         accountId: ${{ inputs.cloudflare-account-id }}

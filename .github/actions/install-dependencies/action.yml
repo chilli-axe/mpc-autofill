@@ -1,0 +1,20 @@
+name: Install dependencies
+description: Install the project's pinned pnpm version and dependencies
+inputs:
+  project:
+    description: Project directory
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v4
+      with:
+        package_json_file: ${{ inputs.project }}/package.json
+    - uses: actions/setup-node@v6
+      with:
+        node-version: "22"
+        cache: pnpm
+        cache-dependency-path: ${{ inputs.project }}/pnpm-lock.yaml
+    - run: pnpm install --frozen-lockfile
+      working-directory: ${{ inputs.project }}
+      shell: bash

@@ -12,31 +12,24 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Install npm
-      uses: actions/setup-node@v6
+    - uses: ./.github/actions/install-dependencies
       with:
-        node-version: 22.15
+        project: frontend
     - name: Compile frontend
       working-directory: frontend
-      run: |
-        npm ci
-        npm run build
+      run: pnpm run build
       shell: bash
     - name: Install Playwright Browsers
-      run: |
-        npm install
-        npx playwright install --with-deps
+      run: pnpm exec playwright install --with-deps
       working-directory: frontend
       shell: bash
     - name: Run Jest tests
       if: ${{ inputs.shard_index == '1' }}
       working-directory: frontend
-      run: |
-        npm run test
+      run: pnpm run test
       shell: bash
     - name: Run Playwright tests
-      run: |
-        npx playwright test --shard=${{ inputs.shard_index }}/${{ inputs.shard_total }}
+      run: pnpm exec playwright test --shard=${{ inputs.shard_index }}/${{ inputs.shard_total }}
       working-directory: frontend
       shell: bash
     - name: Upload blob report

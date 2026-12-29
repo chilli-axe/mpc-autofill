@@ -1,4 +1,5 @@
 {
+  "packageManager": "pnpm@10.34.10",
   "name": "cloudflare-static-site",
   "version": "0.0.0",
   "private": true,
@@ -9,5 +10,11 @@
   },
   "devDependencies": {
     "wrangler": "^4.153.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "workerd"
+    ]
   }
 }

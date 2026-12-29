@@ -3,11 +3,14 @@ description: Validate code styling and type safety with pre-commit hooks
 runs:
   using: composite
   steps:
+    - uses: pnpm/action-setup@v4
+      with:
+        package_json_file: frontend/package.json
     - uses: actions/setup-node@v6
       with:
         node-version: "22"
-        cache: npm
-        cache-dependency-path: "*/package-lock.json"
+        cache: pnpm
+        cache-dependency-path: "*/pnpm-lock.yaml"
     - name: Install lint dependencies for changed TypeScript projects
       shell: bash
       env:
@@ -24,7 +27,7 @@ runs:
           if [[ -n "$BEFORE" ]] && git diff --quiet "$BEFORE" HEAD -- "$project/" .pre-commit-config.yaml .github/actions/test-pre-commit/; then
             skip+=("eslint-$project")
           else
-            npm ci --ignore-scripts --prefix "$project"
+            pnpm --dir "$project" install --frozen-lockfile --ignore-scripts
           fi
         done
         (IFS=,; echo "SKIP=${skip[*]}" >> "$GITHUB_ENV")
