@@ -456,7 +456,7 @@ class MTGIntegration(GameIntegration):
 
         def row_to_canonical_card(row: CardRow) -> CanonicalCard | None:
             try:
-                if row.layout == "art_series":
+                if row.layout == "art_series" or row.oracle_id is None:
                     return None
 
                 if row.set not in expansions_by_code:

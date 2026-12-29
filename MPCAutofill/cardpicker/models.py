@@ -5,7 +5,7 @@ from typing import Any, Optional, Self
 
 from django.contrib.auth.models import User
 from django.contrib.postgres.fields import ArrayField
-from django.contrib.postgres.indexes import GinIndex
+from django.contrib.postgres.indexes import GinIndex, OpClass
 from django.contrib.postgres.search import SearchVector
 from django.db import models, transaction
 from django.db.models.functions import Coalesce, Collate
@@ -68,9 +68,14 @@ class CanonicalArtist(models.Model):
         return SerialisedCanonicalArtist(name=self.name)
 
 
+class FoldCardName(models.Func):
+    function = "fold_card_name"
+    output_field = models.TextField()
+
+
 class CanonicalCard(models.Model):
     identifier = models.UUIDField(unique=True)
-    canonical_id = models.UUIDField(null=True, blank=True)
+    canonical_id = models.UUIDField()
     name = models.TextField(db_index=True)
     artist = models.ForeignKey(to=CanonicalArtist, on_delete=models.CASCADE)
     expansion = models.ForeignKey(to=CanonicalExpansion, on_delete=models.CASCADE)
@@ -84,6 +89,11 @@ class CanonicalCard(models.Model):
         return f"{self.name} [{self.expansion.code.upper()} {self.collector_number}]"
 
     class Meta:
+        indexes = [
+            models.Index(fields=["canonical_id"], name="canonical_oracle_id"),
+            models.Index(FoldCardName("name"), name="canonical_name_exact"),
+            GinIndex(OpClass(FoldCardName("name"), name="gin_trgm_ops"), name="canonical_name_trigram"),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["expansion", "collector_number"],
@@ -204,11 +214,6 @@ def summarise_contributions() -> tuple[list[SourceContribution], dict[str, int],
         card_count_by_type[CardTypes.TOKEN] += source.tokens
         total_database_size += source.total_size
     return sources, card_count_by_type, total_database_size
-
-
-class FoldCardName(models.Func):
-    function = "fold_card_name"
-    output_field = models.TextField()
 
 
 EFFECTIVE_PRINTING = Coalesce("canonical_card", "inferred_canonical_card")
@@ -375,6 +380,7 @@ class Card(models.Model):
     class Meta:
         ordering = ["-priority"]
         indexes = [
+            models.Index(EFFECTIVE_PRINTING, name="card_effective_printing"),
             models.Index(FoldCardName("searchq"), name="card_name_exact"),
             GinIndex(SearchVector(FoldCardName("searchq"), config="simple"), name="card_name_words"),
             models.Index(
