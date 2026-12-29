@@ -2,7 +2,10 @@
   "title": "Source Row",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "array",
-  "items": [
+  "minItems": 2,
+  "maxItems": 2,
+  "items": { "type": ["integer", "boolean"] },
+  "prefixItems": [
     {
       "type": "integer",
       "description": "The source's primary key",
