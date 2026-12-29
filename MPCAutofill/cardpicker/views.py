@@ -204,9 +204,11 @@ def post_explore_search(request: HttpRequest) -> HttpResponse:
     }[sort_by]
     sort_by_popularity = sort_by.startswith("popularity")
     matches = get_search(
-        explore_search_request.searchSettings,
-        explore_search_request.query,
-        explore_search_request.cardTypes,
+        search_settings=explore_search_request.searchSettings,
+        query=explore_search_request.query,
+        card_types=explore_search_request.cardTypes,
+        expansion_code=explore_search_request.expansionCode,
+        collector_number=explore_search_request.collectorNumber,
         card_identifiers=explore_search_request.cardIdentifiers,
     )
     start = explore_search_request.pageStart
