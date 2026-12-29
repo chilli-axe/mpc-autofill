@@ -9,7 +9,15 @@ from django.db.models.functions import Lower
 from django.utils import timezone
 
 from cardpicker.constants import NEW_CARDS_DAYS, NEW_CARDS_PAGE_SIZE, NSFW
-from cardpicker.models import Card, CardQuerySet, CardTypes, FoldCardName, Source
+from cardpicker.models import (
+    EFFECTIVE_PRINTING,
+    CanonicalCard,
+    Card,
+    CardQuerySet,
+    CardTypes,
+    FoldCardName,
+    Source,
+)
 from cardpicker.schema_types import CardType, SearchSettings
 from cardpicker.search.sanitisation import to_searchable
 
@@ -40,6 +48,7 @@ def get_search(
     card_types: list[CardType],
     expansion_code: str | None = None,
     collector_number: str | None = None,
+    card_identifiers: list[str] | None = None,
 ) -> CardQuerySet:
     filters = search_settings.filterSettings
     cards = Card.objects.filter(
@@ -56,10 +65,15 @@ def get_search(
             cards = cards.alias(folded_name=FoldCardName("searchq")).filter(folded_name=name)
     if card_types:
         cards = cards.filter(card_type__in=[card_type.value for card_type in card_types])
-    if expansion_code:
-        cards = cards.filter(canonical_card__expansion__code__iexact=expansion_code)
-    if collector_number:
-        cards = cards.filter(canonical_card__collector_number=collector_number)
+    if card_identifiers is not None:
+        cards = cards.filter(identifier__in=card_identifiers)
+    if expansion_code or collector_number:
+        printings = CanonicalCard.objects.all()
+        if expansion_code:
+            printings = printings.filter(expansion__code__iexact=expansion_code)
+        if collector_number:
+            printings = printings.filter(collector_number=collector_number)
+        cards = cards.alias(printing=EFFECTIVE_PRINTING).filter(printing__in=printings)
     if filters.languages:
         cards = cards.alias(language_code=Lower("language")).filter(
             language_code__in=get_enabled_languages(search_settings)

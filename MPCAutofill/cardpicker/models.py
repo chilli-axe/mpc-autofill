@@ -8,7 +8,7 @@ from django.contrib.postgres.fields import ArrayField
 from django.contrib.postgres.indexes import GinIndex
 from django.contrib.postgres.search import SearchVector
 from django.db import models, transaction
-from django.db.models.functions import Collate
+from django.db.models.functions import Coalesce, Collate
 from django.utils import dateformat, timezone
 from django.utils.translation import gettext_lazy
 
@@ -211,6 +211,7 @@ class FoldCardName(models.Func):
     output_field = models.TextField()
 
 
+EFFECTIVE_PRINTING = Coalesce("canonical_card", "inferred_canonical_card")
 DEFAULT_BROWSE_FILTERS = (
     models.Q(dpi__range=(0, 1500), size__lte=MAX_SIZE_MB * 1_000_000)
     & ~models.Q(tags__overlap=[NSFW])

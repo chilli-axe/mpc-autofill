@@ -764,6 +764,26 @@ class TestPostExploreSearchResults:
             expected_card.identifier for expected_card in expected_cards
         ]
 
+    @pytest.mark.parametrize("sort_by", ["nameAscending", "popularityAllTimeDescending"])
+    @pytest.mark.parametrize("empty", [True, False])
+    def test_explore_search_favorites(self, client, island, island_classical, sort_by, empty):
+        favorites = [] if empty else [island.identifier]
+        response = client.post(
+            reverse(views.post_explore_search),
+            {
+                "searchSettings": BASE_SEARCH_SETTINGS,
+                "query": "island",
+                "cardTypes": ["CARD"],
+                "sortBy": sort_by,
+                "cardIdentifiers": favorites,
+                "pageSize": 10,
+                "pageStart": 0,
+            },
+            content_type="application/json",
+        )
+        assert response.json()["count"] == len(favorites)
+        assert [row["identifier"] for row in response.json()["cards"]] == favorites
+
     @pytest.mark.parametrize(
         "page_start, page_size",
         [

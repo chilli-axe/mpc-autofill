@@ -189,23 +189,7 @@ def post_explore_search(request: HttpRequest) -> HttpResponse:
         )
 
     name = Collate("searchq", "C")
-    popularity = {
-        SortBy.popularityTodayDescending: "-downloads_today",
-        SortBy.popularityWeekDescending: "-downloads_this_week",
-        SortBy.popularityMonthDescending: "-downloads_this_month",
-        SortBy.popularityAllTimeDescending: "-total_downloads",
-    }.get(explore_search_request.sortBy)
-    if popularity:
-        matches = get_search(
-            explore_search_request.searchSettings, explore_search_request.query, explore_search_request.cardTypes
-        )
-        start = explore_search_request.pageStart
-        ranked = matches.with_download_counts().order_by(popularity, name.asc(), "pk")
-        page_ids = list(ranked.values_list("pk", flat=True)[start : start + explore_search_request.pageSize])
-        by_id = Card.objects.for_serialisation().in_bulk(page_ids)
-        cards = [by_id[pk].serialise() for pk in page_ids if pk in by_id]
-        return JsonResponse(ExploreSearchResponse(cards=cards, count=matches.count()).model_dump())
-
+    sort_by = explore_search_request.sortBy
     sort = {
         SortBy.nameAscending: [name.asc(), "pk"],
         SortBy.nameDescending: [name.desc(), "-pk"],
@@ -213,16 +197,24 @@ def post_explore_search(request: HttpRequest) -> HttpResponse:
         SortBy.dateCreatedDescending: ["-date_created", name.asc(), "-pk"],
         SortBy.dateModifiedAscending: ["date_modified", name.asc(), "pk"],
         SortBy.dateModifiedDescending: ["-date_modified", name.asc(), "-pk"],
-    }[explore_search_request.sortBy]
+        SortBy.popularityTodayDescending: ["-downloads_today", name.asc(), "pk"],
+        SortBy.popularityWeekDescending: ["-downloads_this_week", name.asc(), "pk"],
+        SortBy.popularityMonthDescending: ["-downloads_this_month", name.asc(), "pk"],
+        SortBy.popularityAllTimeDescending: ["-total_downloads", name.asc(), "pk"],
+    }[sort_by]
+    sort_by_popularity = sort_by.startswith("popularity")
     matches = get_search(
         search_settings=explore_search_request.searchSettings,
         query=explore_search_request.query,
         card_types=explore_search_request.cardTypes,
+        expansion_code=explore_search_request.expansionCode,
+        collector_number=explore_search_request.collectorNumber,
+        card_identifiers=explore_search_request.cardIdentifiers,
     )
     start = explore_search_request.pageStart
     end = start + explore_search_request.pageSize
     # PostgreSQL array subscripts are signed 32-bit integers.
-    if explore_search_request.query and end < 2**31:
+    if explore_search_request.query and not sort_by_popularity and end < 2**31:
         # An ordered LIMIT can scan the entire date index when matches cluster at the other end.
         result = matches.aggregate(
             count=Count("*"),
@@ -232,6 +224,8 @@ def post_explore_search(request: HttpRequest) -> HttpResponse:
         page_ids = result["page"] or []
     else:
         count = matches.count()
+        if sort_by_popularity:
+            matches = matches.with_download_counts()
         page_ids = list(matches.order_by(*sort).values_list("pk", flat=True)[start:end]) if start < count else []
 
     by_id = Card.objects.for_serialisation().in_bulk(page_ids)
