@@ -1,0 +1,18 @@
+FROM python:3.13 AS build
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+
+WORKDIR /app
+COPY MPCAutofill/pyproject.toml MPCAutofill/uv.lock ./
+RUN uv sync --frozen --no-dev --compile-bytecode && \
+    uv pip install kubernetes-wsgi
+COPY MPCAutofill/ /app
+RUN .venv/bin/python manage.py collectstatic --no-input
+
+FROM python:3.13-slim
+
+COPY --from=build /app /app
+COPY --from=build /static /static
+WORKDIR /app
+USER 65534:64434
+ENV PATH="/app/.venv/bin:$PATH"
+ENTRYPOINT ["python", "-m",  "kubernetes_wsgi", "--health-check-path", "/health/", "--min-threads=10", "MPCAutofill.wsgi"]
