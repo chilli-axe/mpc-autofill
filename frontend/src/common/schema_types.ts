@@ -296,8 +296,14 @@ export interface Info {
   description: null | string;
   discord: null | string;
   email: null | string;
+  gameIntegration?: GameIntegration | null;
   name: null | string;
   reddit: null | string;
+}
+
+export interface GameIntegration {
+  canonicalCardSource: string;
+  name: string;
 }
 
 export interface LanguagesResponse {
@@ -1235,8 +1241,20 @@ const typeMap: any = {
       { json: "description", js: "description", typ: u(null, "") },
       { json: "discord", js: "discord", typ: u(null, "") },
       { json: "email", js: "email", typ: u(null, "") },
+      {
+        json: "gameIntegration",
+        js: "gameIntegration",
+        typ: u(undefined, u(r("GameIntegration"), null)),
+      },
       { json: "name", js: "name", typ: u(null, "") },
       { json: "reddit", js: "reddit", typ: u(null, "") },
+    ],
+    false
+  ),
+  GameIntegration: o(
+    [
+      { json: "canonicalCardSource", js: "canonicalCardSource", typ: "" },
+      { json: "name", js: "name", typ: "" },
     ],
     false
   ),

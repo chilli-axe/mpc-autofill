@@ -318,6 +318,10 @@ class MTGIntegration(GameIntegration):
         return Game.MTG
 
     @classmethod
+    def get_canonical_card_source(cls) -> str:
+        return "Scryfall"
+
+    @classmethod
     def query_scryfall_paginated(cls, url: str) -> list[dict[str, Any]]:
         response = get_json_endpoint_rate_limited(url, headers=Scryfall.get_headers())
         data = response["data"]

@@ -86,6 +86,10 @@ class GameIntegration(ABC):
 
     @classmethod
     @abstractmethod
+    def get_canonical_card_source(cls) -> str: ...
+
+    @classmethod
+    @abstractmethod
     def get_dfc_pairs(cls) -> list[DFCPair]: ...
 
     @classmethod

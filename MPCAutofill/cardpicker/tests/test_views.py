@@ -1561,7 +1561,16 @@ class TestGetInfo:
     def autouse_populated_database(self, populated_database):
         pass
 
-    # TODO: write tests
+    def test_mtg_integration(self, client, settings):
+        settings.GAME = "MTG"
+        response = client.get(reverse(views.get_info))
+        assert response.json()["info"]["gameIntegration"] == {"name": "MTG", "canonicalCardSource": "Scryfall"}
+
+    def test_no_game_integration(self, client, settings):
+        settings.GAME = ""
+        response = client.get(reverse(views.get_info))
+        assert response.json()["info"]["gameIntegration"] is None
+
     def test_post_request(self, client, django_settings, snapshot):
         response = client.post(reverse(views.get_info))
         snapshot_response(response, snapshot)

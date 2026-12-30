@@ -45,6 +45,7 @@ from cardpicker.schema_types import (
     ErrorResponse,
     ExploreSearchRequest,
     ExploreSearchResponse,
+    GameIntegration,
     ImportSite,
     ImportSiteDecklistRequest,
     ImportSiteDecklistResponse,
@@ -510,6 +511,7 @@ def get_info(request: HttpRequest) -> HttpResponse:
     if request.method != "GET":
         raise BadRequestException("Expected GET request.")
 
+    game_integration = get_configured_game_integration()
     return JsonResponse(
         InfoResponse(
             info=Info(
@@ -518,7 +520,15 @@ def get_info(request: HttpRequest) -> HttpResponse:
                 email=settings.TARGET_EMAIL,
                 reddit=settings.REDDIT,
                 discord=settings.DISCORD,
-            )
+                gameIntegration=(
+                    GameIntegration(
+                        name=game_integration.get_game(),
+                        canonicalCardSource=game_integration.get_canonical_card_source(),
+                    )
+                    if game_integration is not None
+                    else None
+                ),
+            ),
         ).model_dump()
     )
 
