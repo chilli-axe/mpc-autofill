@@ -18,6 +18,7 @@ import {
   defaults,
   printingDefaults,
 } from "./browseSearch";
+import { processQuery } from "@/common/processing";
 
 export const Browser = styled.section`
   display: flex;
@@ -82,7 +83,7 @@ export function useBrowseSearch(
       ? selectFavoriteIdentifiersSet(state)
       : undefined
   );
-  const value = query.trim();
+  const value = processQuery(query);
   const [debounced] = useDebounce(value, 300);
   const term = value ? debounced : "";
   return {
