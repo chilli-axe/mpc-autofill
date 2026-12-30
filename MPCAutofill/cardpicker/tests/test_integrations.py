@@ -21,6 +21,7 @@ import requests_mock
 from PIL import Image
 
 from django.conf import settings as conf_settings
+from django.core.management import call_command
 
 from cardpicker.integrations.game.mtg import Moxfield, MTGIntegration
 from cardpicker.integrations.integrations import get_configured_game_integration
@@ -272,7 +273,7 @@ class TestMTGIntegration:
             return SimpleNamespace(raw=io.BytesIO(_TEST_IMAGE_BYTES))
 
         with patch("cardpicker.integrations.game.mtg.requests.get", side_effect=download) as get:
-            cards, _ = MTGIntegration.get_canonical_cards_and_artists(default_path, oracle_path)
+            cards, _ = MTGIntegration.get_canonical_cards_and_artists(default_path, oracle_path, hash_thumbnails=True)
 
         assert get.call_count == 2
         assert cards[0].artist is cards[1].artist
@@ -281,10 +282,11 @@ class TestMTGIntegration:
             ("forest", 0, True),
         ]
 
-    def test_import_scryfall_jsonl(self, db, settings, tmp_path):
+    @pytest.mark.parametrize("args", [[], ["--hash-thumbnails"]])
+    def test_import_scryfall_jsonl(self, db, settings, tmp_path, args):
         settings.BASE_DIR = tmp_path
-        CanonicalExpansionFactory(code="lea")
-        swamp = json.dumps({**self._SWAMP_RECORD, "image_uris": None})
+        settings.GAME = Game.MTG.value
+        swamp = json.dumps(self._SWAMP_WITH_IMAGE_URL_RECORD)
         forest = json.dumps({**self._FOREST_RECORD, "image_uris": None})
         default_url = "https://data.scryfall.io/default.jsonl.gz"
         oracle_url = "https://data.scryfall.io/oracle.jsonl.gz"
@@ -301,9 +303,43 @@ class TestMTGIntegration:
             )
             mock.get(default_url, content=gzip.compress(f"{swamp}\n{forest}\n".encode()))
             mock.get(oracle_url, content=gzip.compress(f"{forest}\n".encode()))
-            MTGIntegration.import_canonical_cards_and_artists()
+            mock.get(
+                "https://api.scryfall.com/sets",
+                json={"data": [{"id": str(uuid.uuid4()), "code": "lea", "name": "Alpha"}]},
+            )
+            thumbnail = mock.get(_TEST_IMAGE_URL, content=_TEST_IMAGE_BYTES)
+            call_command("import_canonical_card_data", *args)
+
+            assert thumbnail.call_count == (1 if args else 0)
+            card = CanonicalCard.objects.get(name="swamp")
+            assert card.small_thumbnail_url == _TEST_IMAGE_URL
+            assert card.image_hash == (_TEST_IMAGE_HASH if args else 0)
+
+            call_command("import_canonical_card_data", "--hash-thumbnails")
+            card.refresh_from_db()
+            assert card.image_hash == _TEST_IMAGE_HASH
+            assert thumbnail.call_count == 1
 
         assert dict(CanonicalCard.objects.values_list("name", "is_default")) == {"swamp": False, "forest": True}
+
+    def test_retry_failed_thumbnail_hash(self, db, tmp_path):
+        card = CanonicalCardFactory(small_thumbnail_url=_TEST_IMAGE_URL)
+        empty = tmp_path / "empty.jsonl"
+        empty.touch()
+
+        with requests_mock.Mocker() as mock:
+            thumbnail = mock.get(_TEST_IMAGE_URL, [{"status_code": 503}, {"content": _TEST_IMAGE_BYTES}])
+            MTGIntegration.import_canonical_cards_and_artists(empty, empty)
+            assert thumbnail.call_count == 0
+
+            MTGIntegration.import_canonical_cards_and_artists(empty, empty, hash_thumbnails=True)
+            card.refresh_from_db()
+            assert card.image_hash == 0
+
+            MTGIntegration.import_canonical_cards_and_artists(empty, empty, hash_thumbnails=True)
+            card.refresh_from_db()
+            assert card.image_hash == _TEST_IMAGE_HASH
+            assert thumbnail.call_count == 2
 
     def get_scryfall_data_file(self, records: list[dict[str, Any]]) -> str:
         return "[\n" + "\n".join(json.dumps(record) + "," for record in records) + "\n]"
@@ -492,6 +528,7 @@ class TestMTGIntegration:
             MTGIntegration.import_canonical_cards_and_artists(
                 default_cards_path=default_path,
                 oracle_cards_path=oracle_path,
+                hash_thumbnails=True,
             )
 
         # assert

@@ -391,11 +391,21 @@ class MTGIntegration(GameIntegration):
             TappedOut,
         ]
 
+    @staticmethod
+    def compute_image_hash(card: CanonicalCard) -> None:
+        try:
+            response = requests.get(card.small_thumbnail_url, stream=True, headers=Scryfall.get_headers())
+            with Image.open(response.raw) as image:
+                card.image_hash = twos_complement(str(imagehash.phash(image)), 64)
+        except Exception as e:
+            print(f"encountered exception while computing image hash: {e}")
+
     @classmethod
     def get_canonical_cards_and_artists(
         cls,
         default_cards_path: Path | None = None,
         oracle_cards_path: Path | None = None,
+        hash_thumbnails: bool = False,
     ) -> tuple[list[CanonicalCard], list[CanonicalArtist]]:
         artists_by_name: dict[str, CanonicalArtist] = {artist.name: artist for artist in CanonicalArtist.objects.all()}
         expansions_by_code: dict[str, CanonicalExpansion] = {
@@ -485,14 +495,6 @@ class MTGIntegration(GameIntegration):
                 print(f"encountered exception in CanonicalCard transformation: {e}")
                 return None
 
-        def compute_image_hash(card: CanonicalCard) -> None:
-            try:
-                response = requests.get(card.small_thumbnail_url, stream=True, headers=Scryfall.get_headers())
-                with Image.open(response.raw) as image:
-                    card.image_hash = twos_complement(str(imagehash.phash(image)), 64)
-            except Exception as e:
-                print(f"encountered exception while computing image hash: {e}")
-
         def process_row(
             row: CardRow, pool: concurrent.futures.ThreadPoolExecutor, mark_existing_as_default: bool
         ) -> concurrent.futures.Future[None] | None:
@@ -502,8 +504,8 @@ class MTGIntegration(GameIntegration):
                 card = row_to_canonical_card(row)
                 if card:
                     new_cards_by_identifier[row.id] = card
-                    if card.small_thumbnail_url:
-                        return pool.submit(compute_image_hash, card)
+                    if card.small_thumbnail_url and hash_thumbnails:
+                        return pool.submit(cls.compute_image_hash, card)
             return None
 
         def process_file(path: Path, counter: enlighten.Counter, mark_existing_as_default: bool) -> None:

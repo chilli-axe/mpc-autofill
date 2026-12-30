@@ -1,5 +1,7 @@
 import time
 from abc import ABC, abstractmethod
+from concurrent.futures import ThreadPoolExecutor
+from itertools import batched
 from pathlib import Path
 from typing import Any, Callable, Optional, Type
 from urllib.parse import urljoin, urlparse
@@ -96,12 +98,17 @@ class GameIntegration(ABC):
     @abstractmethod
     def get_import_sites(cls) -> list[Type[ImportSite]]: ...
 
+    @staticmethod
+    @abstractmethod
+    def compute_image_hash(card: CanonicalCard) -> None: ...
+
     @classmethod
     @abstractmethod
     def get_canonical_cards_and_artists(
         cls,
         default_cards_path: Path | None = None,
         oracle_cards_path: Path | None = None,
+        hash_thumbnails: bool = False,
     ) -> tuple[list[CanonicalCard], list[CanonicalArtist]]: ...
 
     @classmethod
@@ -130,12 +137,14 @@ class GameIntegration(ABC):
         cls,
         default_cards_path: Path | None = None,
         oracle_cards_path: Path | None = None,
+        hash_thumbnails: bool = False,
     ) -> None:
         @section_timer("retrieve_all_cards_and_identifiers")
         def retrieve_all_cards_and_identifiers() -> tuple[list[CanonicalCard], list[CanonicalArtist]]:
             return cls.get_canonical_cards_and_artists(
                 default_cards_path=default_cards_path,
                 oracle_cards_path=oracle_cards_path,
+                hash_thumbnails=hash_thumbnails,
             )
 
         @section_timer("bulk_sync_canonical_artists")
@@ -143,12 +152,25 @@ class GameIntegration(ABC):
             print(f"Bulk syncing {len(artists_)} canonical artists...")
             bulk_sync(new_models=artists_, key_fields=["name"], db_class=CanonicalArtist, filters=None)
 
+        @section_timer("backfill_thumbnail_hashes")
+        def backfill_thumbnail_hashes() -> None:
+            missing = CanonicalCard.objects.filter(image_hash=0, expansion__game=cls.get_game()).exclude(
+                small_thumbnail_url=""
+            )
+            cards = missing.only("image_hash", "small_thumbnail_url").order_by("pk")
+            with ThreadPoolExecutor(max_workers=10) as pool:
+                for batch in batched(cards.iterator(), 100):
+                    list(pool.map(cls.compute_image_hash, batch))
+                    missing.bulk_update([card for card in batch if card.image_hash], ["image_hash"])
+
         @section_timer("add_canonical_cards")
         def add_cards(cards_: list[CanonicalCard]) -> None:
             print(f"Adding {len(cards_)} canonical cards...")
             CanonicalCard.objects.bulk_create(objs=cards_)
 
         cards, artists = retrieve_all_cards_and_identifiers()
+        if hash_thumbnails:
+            backfill_thumbnail_hashes()
         bulk_sync_artists(artists_=artists)
         add_cards(cards_=cards)
 
