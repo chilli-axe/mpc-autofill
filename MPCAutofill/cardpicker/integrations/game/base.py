@@ -10,9 +10,12 @@ import requests
 import sentry_sdk
 from bulk_sync import bulk_sync
 
+from django.db import transaction
+
 from cardpicker.models import (
     CanonicalArtist,
     CanonicalCard,
+    CanonicalCardFace,
     CanonicalExpansion,
     DFCPair,
 )
@@ -100,7 +103,7 @@ class GameIntegration(ABC):
 
     @staticmethod
     @abstractmethod
-    def compute_image_hash(card: CanonicalCard) -> None: ...
+    def compute_image_hash(card_face: CanonicalCardFace) -> None: ...
 
     @classmethod
     @abstractmethod
@@ -109,7 +112,7 @@ class GameIntegration(ABC):
         default_cards_path: Path | None = None,
         oracle_cards_path: Path | None = None,
         hash_thumbnails: bool = False,
-    ) -> tuple[list[CanonicalCard], list[CanonicalArtist]]: ...
+    ) -> tuple[list[CanonicalCard], list[CanonicalCardFace], list[CanonicalArtist]]: ...
 
     @classmethod
     @abstractmethod
@@ -140,7 +143,9 @@ class GameIntegration(ABC):
         hash_thumbnails: bool = False,
     ) -> None:
         @section_timer("retrieve_all_cards_and_identifiers")
-        def retrieve_all_cards_and_identifiers() -> tuple[list[CanonicalCard], list[CanonicalArtist]]:
+        def retrieve_all_cards_and_identifiers() -> (
+            tuple[list[CanonicalCard], list[CanonicalCardFace], list[CanonicalArtist]]
+        ):
             return cls.get_canonical_cards_and_artists(
                 default_cards_path=default_cards_path,
                 oracle_cards_path=oracle_cards_path,
@@ -154,25 +159,37 @@ class GameIntegration(ABC):
 
         @section_timer("backfill_thumbnail_hashes")
         def backfill_thumbnail_hashes() -> None:
-            missing = CanonicalCard.objects.filter(image_hash=0, expansion__game=cls.get_game()).exclude(
-                small_thumbnail_url=""
-            )
-            cards = missing.only("image_hash", "small_thumbnail_url").order_by("pk")
+            missing = CanonicalCardFace.objects.filter(
+                image_hash=0, canonical_card__expansion__game=cls.get_game()
+            ).exclude(small_thumbnail_url="")
+            card_faces = missing.only("image_hash", "small_thumbnail_url").order_by("pk")
             with ThreadPoolExecutor(max_workers=10) as pool:
-                for batch in batched(cards.iterator(), 100):
+                for batch in batched(card_faces.iterator(), 100):
                     list(pool.map(cls.compute_image_hash, batch))
-                    missing.bulk_update([card for card in batch if card.image_hash], ["image_hash"])
+                    missing.bulk_update([card_face for card_face in batch if card_face.image_hash], ["image_hash"])
 
         @section_timer("add_canonical_cards")
         def add_cards(cards_: list[CanonicalCard]) -> None:
             print(f"Adding {len(cards_)} canonical cards...")
             CanonicalCard.objects.bulk_create(objs=cards_)
 
-        cards, artists = retrieve_all_cards_and_identifiers()
+        @section_timer("add_canonical_card_faces")
+        def add_card_faces(card_faces_: list[CanonicalCardFace]) -> None:
+            print(f"Syncing {len(card_faces_)} canonical card faces...")
+            CanonicalCardFace.objects.bulk_create(
+                card_faces_,
+                update_conflicts=True,
+                unique_fields=["canonical_card", "position"],
+                update_fields=["name", "small_thumbnail_url", "medium_thumbnail_url", "image_hash"],
+            )
+
+        cards, card_faces, artists = retrieve_all_cards_and_identifiers()
         if hash_thumbnails:
             backfill_thumbnail_hashes()
-        bulk_sync_artists(artists_=artists)
-        add_cards(cards_=cards)
+        with transaction.atomic():
+            bulk_sync_artists(artists_=artists)
+            add_cards(cards_=cards)
+            add_card_faces(card_faces_=card_faces)
 
     @classmethod
     def import_canonical_expansions(cls) -> None:
