@@ -209,13 +209,6 @@ DEFAULT_CARDBACK_IMAGE_NAME = env("DEFAULT_CARDBACK_IMAGE_NAME", default="Black 
 # Game integration - see integrations.py for valid options
 GAME = env("GAME", default="")
 
-# PATREON
-PATREON_ACCESS = env("PATREON_ACCESS", default="")
-PATREON_REFRESH = env("PATREON_REFRESH", default="")
-PATREON_CLIENT = env("PATREON_CLIENT", default="")
-PATREON_SECRET = env("PATREON_SECRET", default="")
-PATREON_URL = env("PATREON_URL", default="")
-
 # Sentry
 if len(sys.argv) >= 2 and sys.argv[1] != "runserver" and env("DJANGO_DEBUG", default=False) is False:
     sentry_sdk.init(
