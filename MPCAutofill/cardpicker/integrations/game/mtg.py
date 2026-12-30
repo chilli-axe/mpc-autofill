@@ -1,10 +1,13 @@
 import concurrent.futures
+import gzip
 import logging
 import re
+import shutil
 import time
 import uuid
 from html import unescape
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, Type
 from urllib.parse import parse_qs, urlparse
 
@@ -251,16 +254,8 @@ class TappedOut(ImportSite):
 
 
 class BulkDataRow(BaseModel):
-    object: str
-    id: uuid.UUID
     type: str
-    uri: str
-    name: str
-    description: str
-    size: int
-    download_uri: str
-    content_type: str
-    content_encoding: str
+    jsonl_download_uri: str
 
 
 class BulkDataResponse(BaseModel):
@@ -430,33 +425,35 @@ class MTGIntegration(GameIntegration):
             assert default_cards is not None
             assert oracle_cards is not None
             return BulkDataURLs(
-                default_cards=default_cards.download_uri,
-                oracle_cards=oracle_cards.download_uri,
+                default_cards=default_cards.jsonl_download_uri,
+                oracle_cards=oracle_cards.jsonl_download_uri,
             )
+
+        def download_cards(url: str, path: Path) -> None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with TemporaryDirectory(dir=path.parent) as directory:
+                download = Path(directory) / path.name
+                with requests.get(url, stream=True, headers=MTG_HEADERS) as response:
+                    response.raise_for_status()
+                    with gzip.GzipFile(fileobj=response.raw, mode="rb") as source, download.open("wb") as target:
+                        shutil.copyfileobj(source, target)
+                download.replace(path)
 
         @section_timer(name="cache default cards")
         def cache_default_cards(url: str) -> None:
             if not is_stale(default_cards_path):
                 print(f"Using cached default cards at {default_cards_path}")
                 return
-            cache_dir.mkdir(parents=True, exist_ok=True)
             print(f"Downloading default cards from {url}")
-            with requests.get(url, stream=True, headers=Scryfall.get_headers()) as r:
-                with open(default_cards_path, "wb") as f:
-                    for chunk in r.iter_content(chunk_size=8192):
-                        f.write(chunk)
+            download_cards(url, default_cards_path)
 
         @section_timer(name="cache oracle cards")
         def cache_oracle_cards(url: str) -> None:
             if not is_stale(oracle_cards_path):
                 print(f"Using cached oracle cards at {oracle_cards_path}")
                 return
-            cache_dir.mkdir(parents=True, exist_ok=True)
             print(f"Downloading oracle cards from {url}")
-            with requests.get(url, stream=True, headers=Scryfall.get_headers()) as r:
-                with open(oracle_cards_path, "wb") as f:
-                    for chunk in r.iter_content(chunk_size=8192):
-                        f.write(chunk)
+            download_cards(url, oracle_cards_path)
 
         def row_to_canonical_card(row: CardRow) -> CanonicalCard | None:
             try:

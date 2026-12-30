@@ -1,3 +1,4 @@
+import gzip
 import io
 import json
 import logging
@@ -248,6 +249,30 @@ class TestMTGIntegration:
     }
     _FOREST_WITH_NEW_ARTIST_RECORD = {**_FOREST_RECORD, "artist": "new artist not in db"}
     _SWAMP_MISSING_EXPANSION_RECORD = {**_SWAMP_RECORD, "set": "xyz"}
+
+    def test_import_scryfall_jsonl(self, db, settings, tmp_path):
+        settings.BASE_DIR = tmp_path
+        CanonicalExpansionFactory(code="lea")
+        swamp = json.dumps({**self._SWAMP_RECORD, "image_uris": None})
+        forest = json.dumps({**self._FOREST_RECORD, "image_uris": None})
+        default_url = "https://data.scryfall.io/default.jsonl.gz"
+        oracle_url = "https://data.scryfall.io/oracle.jsonl.gz"
+
+        with requests_mock.Mocker() as mock:
+            mock.get(
+                "https://api.scryfall.com/bulk-data",
+                json={
+                    "data": [
+                        {"type": "oracle_cards", "jsonl_download_uri": oracle_url},
+                        {"type": "default_cards", "jsonl_download_uri": default_url},
+                    ]
+                },
+            )
+            mock.get(default_url, content=gzip.compress(f"{swamp}\n{forest}\n".encode()))
+            mock.get(oracle_url, content=gzip.compress(f"{forest}\n".encode()))
+            MTGIntegration.import_canonical_cards_and_artists()
+
+        assert dict(CanonicalCard.objects.values_list("name", "is_default")) == {"swamp": False, "forest": True}
 
     def get_scryfall_data_file(self, records: list[dict[str, Any]]) -> str:
         return "[\n" + "\n".join(json.dumps(record) + "," for record in records) + "\n]"
