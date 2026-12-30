@@ -3,12 +3,14 @@ import uuid
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, ClassVar, Optional, Self, cast
 
+from django_stubs_ext.db.models.manager import RelatedManager
+
 from django.contrib.auth.models import User
 from django.contrib.postgres.fields import ArrayField
 from django.contrib.postgres.indexes import GinIndex, OpClass
 from django.contrib.postgres.search import SearchVector
 from django.db import models, transaction
-from django.db.models.functions import Coalesce, Collate
+from django.db.models.functions import Coalesce, Collate, JSONObject
 from django.utils import dateformat, timezone
 from django.utils.translation import gettext_lazy
 
@@ -73,26 +75,25 @@ class FoldCardName(models.Func):
 
 
 class CanonicalCard(models.Model):
+    if TYPE_CHECKING:
+        faces: RelatedManager["CanonicalCardFace"]
+
     identifier = models.UUIDField(unique=True)
     canonical_id = models.UUIDField()
-    name = models.TextField(db_index=True)
     artist = models.ForeignKey(to=CanonicalArtist, on_delete=models.CASCADE)
     expansion = models.ForeignKey(to=CanonicalExpansion, on_delete=models.CASCADE)
     collector_number = models.CharField(max_length=16)
     is_default = models.BooleanField(default=False)
-    image_hash = models.BigIntegerField()
-    small_thumbnail_url = models.CharField()
-    medium_thumbnail_url = models.CharField()
+
+    @property
+    def name(self) -> str:
+        return " // ".join(face.name for face in self.faces.all())
 
     def __str__(self) -> str:
         return f"{self.name} [{self.expansion.code.upper()} {self.collector_number}]"
 
     class Meta:
-        indexes = [
-            models.Index(fields=["canonical_id"], name="canonical_oracle_id"),
-            models.Index(FoldCardName("name"), name="canonical_name_exact"),
-            GinIndex(OpClass(FoldCardName("name"), name="gin_trgm_ops"), name="canonical_name_trigram"),
-        ]
+        indexes = [models.Index(fields=["canonical_id"], name="canonical_oracle_id")]
         constraints = [
             models.UniqueConstraint(
                 fields=["expansion", "collector_number"],
@@ -105,16 +106,40 @@ class CanonicalCard(models.Model):
             ),
         ]
 
-    def serialise(self) -> SerialisedCanonicalCard:
+    def serialise(self, thumbnails: dict[str, str] | None = None) -> SerialisedCanonicalCard:
+        if thumbnails is None:
+            thumbnails = self.faces.values("small_thumbnail_url", "medium_thumbnail_url").get(position=0)
         return SerialisedCanonicalCard(
             canonicalId=str(self.canonical_id),
             collectorNumber=self.collector_number,
             expansionCode=self.expansion.code,
             expansionName=self.expansion.name,
             identifier=str(self.identifier),
-            smallThumbnailUrl=self.small_thumbnail_url,
-            mediumThumbnailUrl=self.medium_thumbnail_url,
+            smallThumbnailUrl=thumbnails["small_thumbnail_url"],
+            mediumThumbnailUrl=thumbnails["medium_thumbnail_url"],
         )
+
+
+class CanonicalCardFace(models.Model):
+    canonical_card = models.ForeignKey(CanonicalCard, related_name="faces", on_delete=models.CASCADE)
+    position = models.PositiveSmallIntegerField()
+    name = models.TextField(db_index=True)
+    image_hash = models.BigIntegerField(default=0)
+    small_thumbnail_url = models.CharField(blank=True)
+    medium_thumbnail_url = models.CharField(blank=True)
+
+    def __str__(self) -> str:
+        return self.name
+
+    class Meta:
+        ordering = ["position"]
+        indexes = [
+            models.Index(FoldCardName("name"), name="canonical_face_name_exact"),
+            GinIndex(OpClass(FoldCardName("name"), name="gin_trgm_ops"), name="canonical_face_name_trigram"),
+        ]
+        constraints = [
+            models.UniqueConstraint(fields=["canonical_card", "position"], name="canonical_face_unique_position"),
+        ]
 
 
 class Source(models.Model):
@@ -235,12 +260,22 @@ DEFAULT_BROWSE_FILTERS = (
 
 class CardQuerySet(models.QuerySet["Card"]):
     def for_serialisation(self) -> Self:
-        return self.with_download_counts().select_related(
-            "source",
-            "canonical_card__expansion",
-            "canonical_card__artist",
-            "inferred_canonical_card__expansion",
-            "canonical_artist",
+        front = CanonicalCardFace.objects.filter(canonical_card=models.OuterRef("printing"), position=0).annotate(
+            thumbnails=JSONObject(
+                small_thumbnail_url="small_thumbnail_url", medium_thumbnail_url="medium_thumbnail_url"
+            )
+        )
+        return (
+            self.with_download_counts()
+            .alias(printing=EFFECTIVE_PRINTING)
+            .annotate(canonical_thumbnails=models.Subquery(front.values("thumbnails")))
+            .select_related(
+                "source",
+                "canonical_card__expansion",
+                "canonical_card__artist",
+                "inferred_canonical_card__expansion",
+                "canonical_artist",
+            )
         )
 
     def with_download_counts(self) -> Self:
@@ -315,6 +350,7 @@ class Card(models.Model):
         )
 
     def serialise(self) -> SerialisedCard:
+        printing = self.canonical_card or self.inferred_canonical_card
         return SerialisedCard(
             identifier=self.identifier,
             cardType=CardType(self.card_type),
@@ -343,11 +379,7 @@ class Card(models.Model):
                 thisMonth=self.get_downloads_this_month(),
                 total=self.get_total_downloads(),
             ),
-            canonicalCard=(
-                self.canonical_card.serialise()
-                if self.canonical_card
-                else (self.inferred_canonical_card.serialise() if self.inferred_canonical_card else None)
-            ),
+            canonicalCard=printing.serialise(getattr(self, "canonical_thumbnails", None)) if printing else None,
             canonicalArtist=(
                 self.canonical_artist.serialise()
                 if self.canonical_artist
@@ -586,6 +618,7 @@ __all__ = [
     "CanonicalArtist",
     "CanonicalExpansion",
     "CanonicalCard",
+    "CanonicalCardFace",
     "Source",
     "summarise_contributions",
     "Card",
