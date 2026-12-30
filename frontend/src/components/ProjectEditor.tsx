@@ -11,10 +11,12 @@ import Col from "react-bootstrap/Col";
 import Row from "react-bootstrap/Row";
 
 import { ContentMaxWidth } from "@/common/constants";
+import { Info } from "@/common/schema_types";
 import { useAppSelector } from "@/common/types";
 import { Ribbon } from "@/components/Ribbon";
 import { useChooseLocalFolder } from "@/features/backend/LocalFolderBackendConfig";
 import { BrowseImages } from "@/features/browse/BrowseImages";
+import { BrowsePrintings } from "@/features/browse/BrowsePrintings";
 import { SelectedImagesRibbon } from "@/features/bulkManagement/SelectedImagesRibbon";
 import { CardGrid } from "@/features/card/CardGrid";
 import { CommonCardback } from "@/features/card/CommonCardback";
@@ -27,6 +29,7 @@ import { SidebarAction } from "@/features/project/SidebarAction";
 import { SearchSettings } from "@/features/searchSettings/SearchSettings";
 import { Status } from "@/features/status/Status";
 import { ContentContainer, MaxWidthContainer } from "@/features/ui/Layout";
+import { useGetBackendInfoQuery } from "@/store/api";
 import { selectIsProjectEmpty } from "@/store/slices/projectSlice";
 
 import { Icon, RightPaddedIcon } from "./icon";
@@ -72,24 +75,33 @@ const ProjectColumn = styled(Col)`
   }
 `;
 
+type Browser = "images" | "printings" | undefined;
+
 interface ProjectToolsProps {
+  gameIntegration: Info["gameIntegration"];
   onPrint: () => void;
-  browsing: boolean;
-  setBrowsing: (browsing: boolean) => void;
+  browsing: Browser;
+  setBrowsing: (browsing: Browser) => void;
 }
 
-function ProjectTools({ onPrint, browsing, setBrowsing }: ProjectToolsProps) {
+function ProjectTools({
+  gameIntegration,
+  onPrint,
+  browsing,
+  setBrowsing,
+}: ProjectToolsProps) {
   const isProjectEmpty = useAppSelector(selectIsProjectEmpty);
   const { chooseDirectory, choosing } = useChooseLocalFolder();
   const [folderVersion, setFolderVersion] = useState(0);
+  const [visitedPrintings, setVisitedPrintings] = useState(false);
   const browseButton = useRef<HTMLButtonElement>(null);
   const closeBrowser = () => {
-    setBrowsing(false);
+    setBrowsing(undefined);
     requestAnimationFrame(() => browseButton.current?.focus());
   };
   return (
     <>
-      <div hidden={browsing}>
+      <div hidden={!!browsing}>
         <h5 className="pt-2">Add Cards</h5>
         <ImportSidebarAction />
         <SidebarAction
@@ -98,9 +110,21 @@ function ProjectTools({ onPrint, browsing, setBrowsing }: ProjectToolsProps) {
           description="Google Drive, local files and more"
           onClick={(event) => {
             browseButton.current = event.currentTarget;
-            setBrowsing(true);
+            setBrowsing("images");
           }}
         />
+        {gameIntegration && (
+          <SidebarAction
+            icon={<Icon bootstrapIconName="collection" />}
+            label={`Browse ${gameIntegration.name} printings`}
+            description={`Powered by ${gameIntegration.canonicalCardSource}`}
+            onClick={(event) => {
+              browseButton.current = event.currentTarget;
+              setVisitedPrintings(true);
+              setBrowsing("printings");
+            }}
+          />
+        )}
         <SidebarAction
           icon={<Icon bootstrapIconName="folder2-open" />}
           label="Open a local folder"
@@ -111,7 +135,7 @@ function ProjectTools({ onPrint, browsing, setBrowsing }: ProjectToolsProps) {
             if (await chooseDirectory()) {
               browseButton.current = button;
               setFolderVersion((version) => version + 1);
-              setBrowsing(true);
+              setBrowsing("images");
             }
           }}
         />
@@ -140,13 +164,18 @@ function ProjectTools({ onPrint, browsing, setBrowsing }: ProjectToolsProps) {
           </Row>
         )}
       </div>
-      <Activity mode={browsing ? "visible" : "hidden"}>
+      <Activity mode={browsing === "images" ? "visible" : "hidden"}>
         <BrowseImages
           key={folderVersion}
           initialSource={folderVersion ? "local" : undefined}
           onBack={closeBrowser}
         />
       </Activity>
+      {gameIntegration && visitedPrintings && (
+        <Activity mode={browsing === "printings" ? "visible" : "hidden"}>
+          <BrowsePrintings onBack={closeBrowser} />
+        </Activity>
+      )}
     </>
   );
 }
@@ -156,7 +185,13 @@ function ProjectEditor() {
 
   const isProjectEmpty = useAppSelector(selectIsProjectEmpty);
   const [printing, setPrinting] = useState(false);
-  const [browsing, setBrowsing] = useState(false);
+  const [browsing, setBrowsing] = useState<Browser>();
+  const backendInfo = useGetBackendInfoQuery();
+  const gameIntegration =
+    backendInfo.isSuccess && !backendInfo.isFetching
+      ? backendInfo.currentData?.gameIntegration
+      : undefined;
+  if (browsing === "printings" && !gameIntegration) setBrowsing(undefined);
   const showBrowser = browsing && !printing;
 
   /**
@@ -217,6 +252,7 @@ function ProjectEditor() {
           className="tools-panel px-2"
         >
           <ProjectTools
+            gameIntegration={gameIntegration}
             onPrint={() => setPrinting(true)}
             browsing={browsing}
             setBrowsing={setBrowsing}

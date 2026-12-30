@@ -1,4 +1,3 @@
-import styled from "@emotion/styled";
 import {
   useCallback,
   useEffect,
@@ -10,19 +9,13 @@ import {
 import Button from "react-bootstrap/Button";
 import Card from "react-bootstrap/Card";
 import Collapse from "react-bootstrap/Collapse";
-import { useDebounce } from "use-debounce";
 
-import { NavbarHeight } from "@/common/constants";
-import { useAppSelector } from "@/common/types";
 import { Icon } from "@/components/icon";
 import { useClientSearchContext } from "@/features/clientSearch/clientSearchContext";
-import { api } from "@/store/api";
-import { selectRemoteBackendURL } from "@/store/slices/backendSlice";
-import { selectFavoriteIdentifiersSet } from "@/store/slices/favoritesSlice";
-import { selectSearchSettings } from "@/store/slices/searchSettingsSlice";
 
-import { ActiveFilters, FilterEditor, hasFilters } from "./BrowseFilters";
+import { FilterEditor, hasFilters } from "./BrowseFilters";
 import { BrowseHeading } from "./BrowseHeading";
+import { Browser, SearchControls, useBrowseSearch } from "./BrowsePanel";
 import {
   BrowseFilters,
   BrowseLocation,
@@ -40,46 +33,6 @@ import {
   useImageSources,
 } from "./ImageSources";
 
-const Browser = styled.section`
-  display: flex;
-  flex-direction: column;
-  container-type: inline-size;
-  height: 100%;
-  scrollbar-width: thin;
-  overflow: auto;
-  overscroll-behavior: contain;
-  .browse-content:not([hidden]) {
-    display: contents;
-  }
-  header,
-  nav,
-  .input-group,
-  .search-controls {
-    flex-shrink: 0;
-  }
-  @media (max-width: 767px) {
-    height: calc(100dvh - ${NavbarHeight}px);
-  }
-  @container (max-width:250px) {
-    h2 {
-      font-size: 1rem;
-    }
-    .input-group > * {
-      font-size: 0.875rem;
-      padding-inline: 6px;
-    }
-    header {
-      flex-wrap: wrap;
-    }
-    footer {
-      flex-wrap: wrap;
-    }
-    footer .btn {
-      padding-inline: 6px;
-    }
-  }
-`;
-
 interface Props {
   onBack: () => void;
   initialSource?: ImageSource;
@@ -94,7 +47,7 @@ export function BrowseImages({ onBack, initialSource }: Props) {
   const location = inFavorites ? undefined : selected;
   const [query, setQuery] = useState("");
   const [menu, setMenu] = useState<ImageSource | "filters">();
-  const [selection, setSelection] = useState(defaults);
+  const [selection, setSelection] = useState<BrowseFilters>(defaults);
   const treeId = useId();
   const searchInput = useRef<HTMLInputElement>(null);
   const filterButton = useRef<HTMLButtonElement>(null);
@@ -103,27 +56,9 @@ export function BrowseImages({ onBack, initialSource }: Props) {
   const disconnected = !!location && roots[location.source].connected === false;
   const names = locationNames(roots, selected);
   const name = names[names.length - 1];
-  const global = useAppSelector(selectSearchSettings);
-  const url = useAppSelector(selectRemoteBackendURL);
-  const filters = useMemo(
-    () => browseRefinements(selection, global),
-    [selection, global]
-  );
-  const { currentData: tags } = api.endpoints.getTags.useQuery(undefined, {
-    skip:
-      !url ||
-      !filters.includesTags.length ||
-      !global.filterSettings.includesTags.length,
-  });
-  const favorites = useAppSelector((state) =>
-    inFavorites || filters.favorites
-      ? selectFavoriteIdentifiersSet(state)
-      : undefined
-  );
+  const { global, url, filters, tags, favorites, term, debouncing } =
+    useBrowseSearch(query, selection, inFavorites);
   const { forceUpdateValue } = useClientSearchContext();
-  const value = query.trim();
-  const [debounced] = useDebounce(value, 300);
-  const term = value ? debounced : "";
   const searchLabel = selected ? "Search " + name : "Search all sources";
   const filtered = hasFilters(filters);
   const request = useMemo(
@@ -259,35 +194,22 @@ export function BrowseImages({ onBack, initialSource }: Props) {
           </p>
         ) : (
           <>
-            <div className="mb-2 search-controls">
-              <div className="input-group">
-                <input
-                  ref={searchInput}
-                  type="search"
-                  className="form-control"
-                  aria-label={searchLabel}
-                  placeholder={searchLabel}
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-                <Button
-                  ref={filterButton}
-                  variant={filtered ? "primary" : "secondary"}
-                  title="Filters"
-                  aria-label="Filters"
-                  onClick={() => setMenu("filters")}
-                >
-                  <Icon bootstrapIconName="sliders" />
-                </Button>
-              </div>
-              {filtered && <ActiveFilters filters={filters} apply={apply} />}
-            </div>
+            <SearchControls
+              searchLabel={searchLabel}
+              query={query}
+              setQuery={setQuery}
+              searchInput={searchInput}
+              filterButton={filterButton}
+              openFilters={() => setMenu("filters")}
+              filters={filters}
+              apply={apply}
+            />
             {request.cardIdentifiers?.length === 0 ? (
               empty
             ) : (
               <ImageResults
                 key={JSON.stringify([url, forceUpdateValue])}
-                debouncing={term !== value}
+                debouncing={debouncing}
                 location={location}
                 request={request}
                 sort={filters.sort}

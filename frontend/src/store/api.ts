@@ -14,6 +14,8 @@ import {
   processQuery,
 } from "@/common/processing";
 import {
+  CanonicalCardSearchRequest,
+  CanonicalCardSearchResponse,
   Card,
   CardbacksResponse,
   CardsRequest,
@@ -162,6 +164,18 @@ export const api = createApi({
           currentArg[1] !== previousArg[1]
         );
       },
+    }),
+    postCanonicalCardSearch: builder.query<
+      CanonicalCardSearchResponse,
+      CanonicalCardSearchRequest
+    >({
+      query: (body) => ({
+        url: "2/canonicalCardSearch/",
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+      providesTags: [QueryTags.BackendSpecific],
+      keepUnusedDataFor: 30,
     }),
     postExploreSearch: builder.query<
       ExploreSearchResponse,

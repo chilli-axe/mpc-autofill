@@ -6,6 +6,7 @@ import {
   convertLinesIntoSlotProjectMembers,
   processLine,
 } from "@/common/processing";
+import { CanonicalCardPrinting } from "@/common/schema_types";
 import { CardDocument, useAppDispatch, useAppSelector } from "@/common/types";
 import { useGetDFCPairsQuery } from "@/store/api";
 import { addMembers } from "@/store/slices/projectSlice";
@@ -16,9 +17,16 @@ export function useAddCardToProject() {
   const dfcPairsQuery = useGetDFCPairsQuery();
   const fuzzySearch = useAppSelector(selectFuzzySearch);
 
-  return (cardDocument: CardDocument, quantity = 1) => {
+  return (
+    cardDocument: CardDocument,
+    quantity = 1,
+    printing?: CanonicalCardPrinting
+  ) => {
     const prefix = ReversedCardTypePrefixes[cardDocument.cardType];
-    const lineString = `${quantity} ${prefix}${cardDocument.searchq}${SelectedImageSeparator}${cardDocument.identifier}`;
+    const set = printing
+      ? ` (${printing.expansionCode}) ${printing.collectorNumber}`
+      : "";
+    const lineString = `${quantity} ${prefix}${cardDocument.searchq}${set}${SelectedImageSeparator}${cardDocument.identifier}`;
     const line = processLine(lineString, dfcPairsQuery.data ?? {}, fuzzySearch);
 
     dispatch(

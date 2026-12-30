@@ -20,7 +20,12 @@ import { selectSourceDocuments } from "@/store/slices/sourceDocumentsSlice";
 import { Toggle } from "@/vendor/react-bootstrap-toggle";
 
 import { BrowseHeading } from "./BrowseHeading";
-import { BrowseFilters, defaults, withinLimits } from "./browseSearch";
+import {
+  BrowseFilters,
+  defaults,
+  printingDefaults,
+  withinLimits,
+} from "./browseSearch";
 
 const Sections = styled.div`
   flex: 1;
@@ -85,6 +90,7 @@ function Section({
 interface FilterProps {
   filters: BrowseFilters;
   apply: (next: BrowseFilters) => void;
+  printings?: boolean;
 }
 
 export function FilterEditor({
@@ -93,6 +99,7 @@ export function FilterEditor({
   onBack,
   showSources,
   showFavorites,
+  printings,
 }: FilterProps & {
   onBack: () => void;
   showSources: boolean;
@@ -112,7 +119,11 @@ export function FilterEditor({
   const values = withinLimits(draft, limits);
   return (
     <>
-      <BrowseHeading title="Filters" onBack={onBack} />
+      <BrowseHeading
+        title="Filters"
+        onBack={onBack}
+        backLabel={printings ? "Back to Browse Printings" : undefined}
+      />
       <Sections className="px-1">
         <Section title="Search" zIndex={3}>
           <>
@@ -145,10 +156,17 @@ export function FilterEditor({
           </>
         </Section>
         <Section title="Sort" zIndex={2}>
-          <SortByFilter
-            sortBy={draft.sort}
-            setSortBy={(sort) => update({ sort })}
-          />
+          {printings ? (
+            <NullableSortByFilter
+              sortBy={draft.sort}
+              setSortBy={(sort) => update({ sort })}
+            />
+          ) : (
+            <SortByFilter
+              sortBy={draft.sort ?? defaults.sort}
+              setSortBy={(sort) => update({ sort })}
+            />
+          )}
         </Section>
         <Section title="Filter" zIndex={1} expanded>
           <>
@@ -181,7 +199,10 @@ export function FilterEditor({
         </Section>
       </Sections>
       <footer className="d-flex gap-2 py-3">
-        <Button variant="secondary" onClick={() => setDraft(defaults)}>
+        <Button
+          variant="secondary"
+          onClick={() => setDraft(printings ? printingDefaults : defaults)}
+        >
           Reset
         </Button>
         <Button className="flex-fill" onClick={() => apply(draft)}>
@@ -192,15 +213,19 @@ export function FilterEditor({
   );
 }
 
-export function hasFilters(filters: BrowseFilters) {
+export function hasFilters(
+  filters: BrowseFilters,
+  initial: BrowseFilters = defaults
+) {
   return Object.entries(filters).some(([key, value]) =>
     Array.isArray(value)
       ? value.length > 0
-      : value !== defaults[key as keyof BrowseFilters]
+      : value !== initial[key as keyof BrowseFilters]
   );
 }
 
-export function ActiveFilters({ filters, apply }: FilterProps) {
+export function ActiveFilters({ filters, apply, printings }: FilterProps) {
+  const initial = printings ? printingDefaults : defaults;
   const { data: languages } = useGetLanguagesQuery();
   const sources = useAppSelector(selectSourceDocuments);
   const chips: { label: string; change: Partial<BrowseFilters> }[] = [];
@@ -208,10 +233,10 @@ export function ActiveFilters({ filters, apply }: FilterProps) {
     chips.push({ label: "Precise Search", change: { precise: false } });
   if (filters.favorites)
     chips.push({ label: "Favorites", change: { favorites: false } });
-  if (filters.sort)
+  if (filters.sort && filters.sort !== initial.sort)
     chips.push({
       label: SortByOptions[filters.sort],
-      change: { sort: undefined },
+      change: { sort: initial.sort },
     });
   if (filters.minimumDPI !== defaults.minimumDPI)
     chips.push({
@@ -269,7 +294,7 @@ export function ActiveFilters({ filters, apply }: FilterProps) {
         </Button>
       ))}
       {chips.length > 1 && (
-        <Button size="sm" variant="link" onClick={() => apply(defaults)}>
+        <Button size="sm" variant="link" onClick={() => apply(initial)}>
           Clear all
         </Button>
       )}

@@ -20,11 +20,11 @@ export type BrowseLocation = Location | "favorites";
 export type BrowseFilters = FilterSettings & {
   favorites: boolean;
   precise: boolean;
-  sort: SortBy;
+  sort?: SortBy;
   disabledSources: number[];
 };
 
-export const defaults: BrowseFilters = {
+export const defaults: BrowseFilters & { sort: SortBy } = {
   minimumDPI: MinimumDPI,
   maximumDPI: MaximumDPI,
   maximumSize: MaximumSize,
@@ -36,6 +36,8 @@ export const defaults: BrowseFilters = {
   disabledSources: [],
   sort: SortBy.DateCreatedDescending,
 };
+
+export const printingDefaults: BrowseFilters = { ...defaults, sort: undefined };
 
 export function withinLimits(
   filters: BrowseFilters,
@@ -96,6 +98,25 @@ export function browseRequest(
   tags: Tag[] = []
 ): ExploreSearchRequest {
   const query = term ? processSearchQuery(term) : null;
+  return {
+    ...browseCriteria(filters, global, location, favorites, tags),
+    query: query?.query ?? null,
+    cardTypes: query ? [query.cardType] : [],
+    collectorNumber: query?.collectorNumber,
+    expansionCode: query?.expansionCode,
+    pageStart: 0,
+    pageSize,
+    sortBy: filters.sort ?? defaults.sort,
+  };
+}
+
+export function browseCriteria(
+  filters: BrowseFilters,
+  global: SearchSettings,
+  location: Location | undefined,
+  favorites: Set<string> | undefined,
+  tags: Tag[] = []
+) {
   const limits = global.filterSettings;
   const languages = restrict(filters.languages, limits.languages);
   const allowedTags =
@@ -120,14 +141,7 @@ export function browseRequest(
     (filters.languages.length > 0 && !languages.length) ||
     (filters.includesTags.length > 0 && !includesTags.length);
   return {
-    query: query?.query ?? null,
-    cardTypes: query ? [query.cardType] : [],
-    collectorNumber: query?.collectorNumber,
-    expansionCode: query?.expansionCode,
     cardIdentifiers: noMatches ? [] : favorites && Array.from(favorites),
-    pageStart: 0,
-    pageSize,
-    sortBy: filters.sort ?? SortBy.NameAscending,
     searchSettings: {
       searchTypeSettings: {
         fuzzySearch: global.searchTypeSettings.fuzzySearch && !filters.precise,

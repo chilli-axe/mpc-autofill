@@ -4,24 +4,19 @@ import Button from "react-bootstrap/Button";
 import { usePreviousDistinct } from "react-use";
 
 import { ExploreSearchRequest, SortBy } from "@/common/schema_types";
-import {
-  CardDocument,
-  ClientImageSource,
-  ImagePage,
-  useAppDispatch,
-} from "@/common/types";
-import { Blurrable } from "@/components/Blurrable";
-import { Icon } from "@/components/icon";
+import { ClientImageSource, ImagePage, useAppDispatch } from "@/common/types";
 import { Spinner, useLoadingIndicator } from "@/components/Spinner";
-import { MemoizedCard } from "@/features/card/Card";
-import { useAddCardToProject } from "@/features/card/useAddCardToProject";
 import { useClientSearchContext } from "@/features/clientSearch/clientSearchContext";
 import { api } from "@/store/api";
 import { useRemoteBackendConfigured } from "@/store/slices/backendSlice";
-import { addCardDocuments } from "@/store/slices/cardDocumentsSlice";
 import { setNotification } from "@/store/slices/toastsSlice";
-import { switchToFront } from "@/store/slices/viewSettingsSlice";
 
+import {
+  BrowseCards,
+  BrowseGrid,
+  ResultPages,
+  useAddBrowseCard,
+} from "./BrowseResults";
 import { initialOffsets, Location, mergePages, pageSize } from "./browseSearch";
 
 const Results = styled.div`
@@ -31,84 +26,16 @@ const Results = styled.div`
   overflow: hidden;
 `;
 
-const Grid = styled(Blurrable)`
+const Grid = styled(BrowseGrid)`
   position: absolute;
   inset: 0;
-  &[inert] {
-    overflow-y: hidden;
-  }
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: max-content;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  .mpccard {
-    content-visibility: visible;
-  }
-  .mpccard:hover {
-    z-index: auto;
-    box-shadow: none;
-  }
-  @container (max-width: 279px) {
-    grid-template-columns: minmax(0, 1fr);
-    .card-body {
-      padding-inline: 6px;
-    }
-    .mpccard-name {
-      font-size: 0.9rem;
-    }
+  &[inert] {
+    overflow-y: hidden;
   }
 `;
-
-const AddImage = styled.button`
-  z-index: 3;
-  border: 0;
-  background: rgb(0 0 0 / 38%);
-  color: white;
-  display: grid;
-  place-items: center;
-  font-size: 4.5rem;
-  text-shadow: 0 2px 6px #0009;
-  opacity: 0;
-  &:focus-visible,
-  &:active {
-    opacity: 1;
-  }
-  @media (hover: hover) {
-    &:hover {
-      opacity: 1;
-    }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    transition: opacity 150ms ease-out;
-  }
-`;
-
-export function BrowseCard({
-  card,
-  onAdd,
-}: {
-  card: CardDocument;
-  onAdd: () => void;
-}) {
-  return (
-    <MemoizedCard
-      maybeCardDocument={card}
-      noResultsFound={false}
-      imageAction={
-        <AddImage
-          type="button"
-          className="rounded-lg"
-          aria-label={`Add ${card.name} from ${card.sourceName}`}
-          onClick={onAdd}
-        >
-          <Icon bootstrapIconName="plus" />
-        </AddImage>
-      }
-    />
-  );
-}
 
 const empty: ImagePage = { cards: [], count: 0 };
 
@@ -174,14 +101,7 @@ export function ImageResults({
   sort,
   children,
 }: ResultsProps) {
-  const dispatch = useAppDispatch();
-  const addCardToProject = useAddCardToProject();
-  const add = (card: CardDocument) => {
-    dispatch(switchToFront());
-    dispatch(addCardDocuments({ [card.identifier]: card }));
-    addCardToProject(card);
-  };
-
+  const add = useAddBrowseCard();
   const [pagination, setPagination] = useState({
     request,
     history: [initialOffsets],
@@ -238,55 +158,25 @@ export function ImageResults({
       )}
       {!busy && !page.cards.length && !remoteQuery.isError && children}
       {displayed && displayed.count > pageSize && (
-        <nav
-          className="d-flex align-items-center mb-2 small"
-          aria-label="Image pages"
-        >
-          <span className="me-auto" aria-live="polite">
-            {!showSpinner && (
-              <>
-                <b>{(displayed.start + 1).toLocaleString()}</b>–
-                <b>
-                  {(displayed.start + displayed.cards.length).toLocaleString()}
-                </b>{" "}
-                of <b>{displayed.count.toLocaleString()}</b> results
-              </>
-            )}
-          </span>
-          <Button
-            variant="link"
-            size="sm"
-            aria-label="Previous images"
-            disabled={busy || !start}
-            onClick={() =>
-              setPagination({ request, history: history.slice(0, -1) })
-            }
-          >
-            <Icon bootstrapIconName="chevron-left" />
-          </Button>
-          <Button
-            variant="link"
-            size="sm"
-            aria-label="Next images"
-            disabled={busy || start + page.cards.length >= page.count}
-            onClick={() =>
-              setPagination({ request, history: [...history, displayed.next] })
-            }
-          >
-            <Icon bootstrapIconName="chevron-right" />
-          </Button>
-        </nav>
+        <ResultPages
+          label="images"
+          start={start}
+          count={displayed.count}
+          size={pageSize}
+          busy={busy}
+          showSpinner={showSpinner}
+          previous={() =>
+            setPagination({ request, history: history.slice(0, -1) })
+          }
+          next={() =>
+            setPagination({ request, history: [...history, displayed.next] })
+          }
+        />
       )}
       <Results aria-busy={busy}>
         {showSpinner && <Spinner size={6} zIndex={3} positionAbsolute />}
         <Grid ref={grid} disabled={showSpinner} inert={busy}>
-          {displayed?.cards.map((card) => (
-            <BrowseCard
-              key={card.sourceId + ":" + card.identifier}
-              card={card}
-              onAdd={() => add(card)}
-            />
-          ))}
+          {displayed && <BrowseCards cards={displayed.cards} add={add} />}
         </Grid>
       </Results>
     </>
