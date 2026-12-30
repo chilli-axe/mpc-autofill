@@ -192,6 +192,61 @@ test("Favorites searches saved versions across sources and keeps local IDs off t
   ).toHaveValue("Island");
 });
 
+test("tag folders respect global limits and search across all image sources", async () => {
+  const requests: ExploreSearchRequest[] = [];
+  server.use(
+    http.get(`${localBackendURL}/2/contributions/`, () =>
+      HttpResponse.json({ sources: [] })
+    ),
+    http.get(`${localBackendURL}/2/tags/`, () =>
+      HttpResponse.json({
+        tags: [
+          { name: "Borderless", parent: null, children: [] },
+          {
+            name: "Finish",
+            parent: null,
+            children: [
+              { name: "Foil", parent: "Finish", children: [] },
+              { name: "Matte", parent: "Finish", children: [] },
+            ],
+          },
+        ],
+      })
+    ),
+    http.post(`${localBackendURL}/2/exploreSearch/`, async ({ request }) => {
+      requests.push((await request.json()) as ExploreSearchRequest);
+      return HttpResponse.json({ count: 0, cards: [] });
+    }),
+    ...defaultHandlers
+  );
+  const search = jest
+    .spyOn(clientSearchService, "browseImages")
+    .mockResolvedValue({ count: 0, cards: [] });
+  renderBrowser({
+    ...defaultSettings,
+    filterSettings: {
+      ...defaultSettings.filterSettings,
+      includesTags: ["Finish"],
+      excludesTags: ["Matte"],
+    },
+  });
+  const tags = await screen.findByRole("button", { name: "Tags" });
+  expect(search).toHaveBeenCalledTimes(2);
+  fireEvent.click(tags);
+  fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+  expect(screen.queryByText("Borderless")).not.toBeInTheDocument();
+  expect(screen.queryByText("Matte")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Foil" }));
+  await waitFor(() =>
+    expect(requests.at(-1)?.searchSettings.filterSettings).toMatchObject({
+      includesTags: ["Foil"],
+      excludesTags: ["Matte"],
+    })
+  );
+  expect(search).toHaveBeenCalledWith("local", requests.at(-1), undefined);
+  expect(search).toHaveBeenCalledWith("drive", requests.at(-1), undefined);
+});
+
 test("filters and paged searches remain scoped to the contributor and leave global filters unchanged", async () => {
   const requests: ExploreSearchRequest[] = [];
   server.use(

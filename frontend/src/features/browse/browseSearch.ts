@@ -16,7 +16,8 @@ import { flattenTags, restrictTags } from "@/features/clientSearch/tags";
 
 export type ImageSource = ClientImageSource | "remote";
 export type Location = { source: ImageSource; path: string[] };
-export type BrowseLocation = Location | "favorites";
+export type FolderLocation = Location | { source: "tags"; path: string[] };
+export type BrowseLocation = FolderLocation | "favorites";
 export type BrowseFilters = FilterSettings & {
   favorites: boolean;
   precise: boolean;

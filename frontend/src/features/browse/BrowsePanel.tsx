@@ -62,7 +62,7 @@ export const Browser = styled.section`
 export function useBrowseSearch(
   query: string,
   selection: BrowseFilters,
-  inFavorites = false
+  { inFavorites = false, showTagTree = false } = {}
 ) {
   const global = useAppSelector(selectSearchSettings);
   const url = useAppSelector(selectRemoteBackendURL);
@@ -73,8 +73,9 @@ export function useBrowseSearch(
   const { currentData: tags } = api.endpoints.getTags.useQuery(undefined, {
     skip:
       !url ||
-      !filters.includesTags.length ||
-      !global.filterSettings.includesTags.length,
+      (!showTagTree &&
+        (!filters.includesTags.length ||
+          !global.filterSettings.includesTags.length)),
   });
   const favorites = useAppSelector((state) =>
     inFavorites || filters.favorites

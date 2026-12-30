@@ -2,6 +2,7 @@ import styled from "@emotion/styled";
 import { memo, useEffect, useMemo, useState } from "react";
 import Button from "react-bootstrap/Button";
 
+import { Tag } from "@/common/schema_types";
 import { useAppSelector } from "@/common/types";
 import { getSourceRowsFromSourceSettings } from "@/common/utils";
 import { Icon } from "@/components/icon";
@@ -11,6 +12,7 @@ import { RemoteBackendConfig } from "@/features/backend/RemoteBackendConfig";
 import { getEnvURL } from "@/features/backend/useBackendSetter";
 import { useClientSearchContext } from "@/features/clientSearch/clientSearchContext";
 import { ClientSearchService } from "@/features/clientSearch/clientSearchService";
+import { restrictTags } from "@/features/clientSearch/tags";
 import { useGetContributionsQuery } from "@/store/api";
 import { useRemoteBackendConfigured } from "@/store/slices/backendSlice";
 import { selectFavoriteIdentifiersSet } from "@/store/slices/favoritesSlice";
@@ -18,7 +20,12 @@ import { selectSearchSettings } from "@/store/slices/searchSettingsSlice";
 import { selectSourceDocuments } from "@/store/slices/sourceDocumentsSlice";
 
 import { BrowseHeading } from "./BrowseHeading";
-import { BrowseLocation, ImageSource, Location } from "./browseSearch";
+import {
+  BrowseFilters,
+  BrowseLocation,
+  FolderLocation,
+  ImageSource,
+} from "./browseSearch";
 import { ConnectionIcon } from "./ConnectionIcon";
 
 const settings = {
@@ -45,9 +52,20 @@ interface Folder {
   count?: number;
   children: Map<string, Folder>;
 }
-type Roots = Record<ImageSource, Folder & { connected?: boolean }>;
+type Roots = Record<ImageSource, Folder & { connected?: boolean }> & {
+  tags: Folder;
+};
 
-export function useImageSources() {
+function tagFolders(tags: Tag[]): Map<string, Folder> {
+  return new Map(
+    tags.map(({ name, children }) => [
+      name,
+      { name, children: tagFolders(children) },
+    ])
+  );
+}
+
+export function useImageSources(filters: BrowseFilters, tags?: Tag[]) {
   const { clientSearchService, forceUpdateValue } = useClientSearchContext();
   const [indexes, setIndexes] =
     useState<Awaited<ReturnType<ClientSearchService["getImageFolders"]>>>();
@@ -61,7 +79,21 @@ export function useImageSources() {
     };
   }, [clientSearchService, forceUpdateValue]);
   const documents = useAppSelector(selectSourceDocuments);
-  const sources = useAppSelector(selectSearchSettings).sourceSettings;
+  const { sourceSettings: sources, filterSettings: limits } =
+    useAppSelector(selectSearchSettings);
+  const tagRoot = useMemo(() => {
+    const allowed = restrictTags(
+      tags ?? [],
+      limits.includesTags,
+      limits.excludesTags
+    );
+    const visible = restrictTags(
+      allowed,
+      filters.includesTags,
+      filters.excludesTags
+    );
+    return { name: "Tags", children: tagFolders(visible) };
+  }, [tags, limits, filters.includesTags, filters.excludesTags]);
   const { data } = useGetContributionsQuery();
   const connected = useRemoteBackendConfigured();
   return useMemo(() => {
@@ -88,6 +120,7 @@ export function useImageSources() {
       });
     }
     const roots: Roots = {
+      tags: tagRoot,
       local: {
         name: settings.local.name,
         count: 0,
@@ -108,7 +141,7 @@ export function useImageSources() {
       },
     };
     return roots;
-  }, [indexes, documents, sources, data, connected]);
+  }, [indexes, documents, sources, data, connected, tagRoot]);
 }
 
 export function locationNames(roots: Roots, location?: BrowseLocation) {
@@ -190,9 +223,14 @@ function FolderRow({
   choose,
   connect,
   connected,
-}: TreeProps & { node: Folder; location: Location; connected?: boolean }) {
+}: TreeProps & {
+  node: Folder;
+  location: FolderLocation;
+  connected?: boolean;
+}) {
   const { source, path } = location;
   const root = !path.length;
+  const icon = source === "tags" ? "tags" : settings[source].icon;
   const onSelectedPath =
     selected !== "favorites" &&
     selected?.source === source &&
@@ -216,7 +254,7 @@ function FolderRow({
             choose(location, !hasChildren && connected !== false);
           }}
         >
-          <Icon bootstrapIconName={root ? settings[source].icon : "folder2"} />
+          <Icon bootstrapIconName={root ? icon : "folder2"} />
           {node.name}
           {hasChildren && (
             <Icon
@@ -225,7 +263,7 @@ function FolderRow({
           )}
           <small>{node.count?.toLocaleString()}</small>
         </button>
-        {connected !== undefined && canConnect(source) && (
+        {source !== "tags" && connected !== undefined && canConnect(source) && (
           <button
             className="connect"
             title={connected ? "Connected — Manage source" : "Connect"}
@@ -292,6 +330,15 @@ export const ImageSources = memo(function ImageSources({
           </button>
         </div>
       ))}
+      {roots.tags.children.size > 0 && (
+        <div role="group" aria-label={roots.tags.name}>
+          <FolderRow
+            {...props}
+            node={roots.tags}
+            location={{ source: "tags", path: [] }}
+          />
+        </div>
+      )}
       {sources.map((source) => (
         <div key={source} role="group" aria-label={roots[source].name}>
           <FolderRow

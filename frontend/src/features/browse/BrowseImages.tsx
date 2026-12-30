@@ -44,7 +44,9 @@ export function BrowseImages({ onBack, initialSource }: Props) {
     () => initialSource && { source: initialSource, path: [] }
   );
   const inFavorites = selected === "favorites";
-  const location = inFavorites ? undefined : selected;
+  const folder = inFavorites ? undefined : selected;
+  const tagPath = folder?.source === "tags" ? folder.path : undefined;
+  const location = folder?.source === "tags" ? undefined : folder;
   const [query, setQuery] = useState("");
   const [menu, setMenu] = useState<ImageSource | "filters">();
   const [selection, setSelection] = useState<BrowseFilters>(defaults);
@@ -52,18 +54,43 @@ export function BrowseImages({ onBack, initialSource }: Props) {
   const searchInput = useRef<HTMLInputElement>(null);
   const filterButton = useRef<HTMLButtonElement>(null);
   const sourceButton = useRef<HTMLButtonElement>(null);
-  const roots = useImageSources();
+  const { global, url, filters, tags, favorites, term, debouncing } =
+    useBrowseSearch(query, selection, { inFavorites, showTagTree: true });
+  const roots = useImageSources(filters, tags);
   const disconnected = !!location && roots[location.source].connected === false;
   const names = locationNames(roots, selected);
   const name = names[names.length - 1];
-  const { global, url, filters, tags, favorites, term, debouncing } =
-    useBrowseSearch(query, selection, inFavorites);
+  if (
+    tagPath &&
+    (!roots.tags.children.size || names.length <= tagPath.length)
+  ) {
+    setSelected(undefined);
+  }
   const { forceUpdateValue } = useClientSearchContext();
   const searchLabel = selected ? "Search " + name : "Search all sources";
   const filtered = hasFilters(filters);
+  const scopedFilters = useMemo(() => {
+    if (!tagPath) return filters;
+    const tag = tagPath.at(-1);
+    const includesTags = tag ? [tag] : Array.from(roots.tags.children.keys());
+    return { ...filters, includesTags };
+  }, [filters, tagPath, roots.tags]);
+  const searchTags =
+    scopedFilters.includesTags.length &&
+    global.filterSettings.includesTags.length
+      ? tags
+      : undefined;
   const request = useMemo(
-    () => browseRequest(term, filters, global, location, favorites, tags),
-    [term, filters, global, location, favorites, tags]
+    () =>
+      browseRequest(
+        term,
+        scopedFilters,
+        global,
+        location,
+        favorites,
+        searchTags
+      ),
+    [term, scopedFilters, global, location, favorites, searchTags]
   );
 
   useEffect(() => {
@@ -73,6 +100,8 @@ export function BrowseImages({ onBack, initialSource }: Props) {
   const choose = useCallback((next?: BrowseLocation, focusSearch = true) => {
     setSelected(next);
     setSelection((current) => {
+      if (next && next !== "favorites" && next.source === "tags")
+        return current;
       const favorites = !!next && next !== "favorites" && current.favorites;
       if (!current.disabledSources.length && favorites === current.favorites)
         return current;

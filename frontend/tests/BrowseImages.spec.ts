@@ -36,6 +36,76 @@ const contributions = http.get(`${localBackendURL}/2/contributions/`, () =>
   })
 );
 
+test("tag folders show inherited matches and keep searches scoped to the selected tag", async ({
+  page,
+  network,
+}) => {
+  const requests: ExploreSearchRequest[] = [];
+  const images = [
+    { ...cardDocument1, name: "Island", tags: ["Finish"] },
+    { ...cardDocument2, name: "Foil Island", tags: ["Finish", "Foil"] },
+    { ...cardDocument1, identifier: "plain", name: "Plain Island", tags: [] },
+  ];
+  network.use(
+    sourceDocumentsTwoResults,
+    contributions,
+    http.get(`${localBackendURL}/2/tags/`, () =>
+      HttpResponse.json({
+        tags: [
+          { name: "Borderless", parent: null, children: [] },
+          {
+            name: "Finish",
+            parent: null,
+            children: [{ name: "Foil", parent: "Finish", children: [] }],
+          },
+        ],
+      })
+    ),
+    http.post(`${localBackendURL}/2/exploreSearch/`, async ({ request }) => {
+      const body = (await request.json()) as ExploreSearchRequest;
+      requests.push(body);
+      const { includesTags } = body.searchSettings.filterSettings;
+      const cards = images.filter(
+        (image) =>
+          !includesTags.length ||
+          includesTags.some((tag) => image.tags.includes(tag))
+      );
+      return HttpResponse.json({ cards, count: cards.length });
+    }),
+    ...defaultHandlers
+  );
+  const panel = await openBrowser(page);
+  const button = (name: string) =>
+    panel.getByRole("button", { name, exact: true });
+  const included = () =>
+    requests.at(-1)?.searchSettings.filterSettings.includesTags;
+  await expect(panel.getByText("Plain Island")).toBeVisible();
+  await button("Tags").click();
+  await expect.poll(included).toEqual(["Borderless", "Finish"]);
+  await expect(panel.getByText("Plain Island")).toHaveCount(0);
+  await button("Finish").click();
+  await expect.poll(included).toEqual(["Finish"]);
+  await expect(panel.getByText("Island", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Foil Island")).toBeVisible();
+  await button("Foil").click();
+  await expect(panel.getByText("Island", { exact: true })).toHaveCount(0);
+  await panel.getByRole("searchbox", { name: "Search Foil" }).fill("Island");
+  await expect
+    .poll(() => requests.at(-1))
+    .toMatchObject({
+      query: "island",
+      searchSettings: { filterSettings: { includesTags: ["Foil"] } },
+    });
+  await expect(button("Foil")).toHaveAttribute("aria-current", "true");
+  await expect(button("Sources")).toHaveAttribute(
+    "title",
+    "Tags / Finish / Foil"
+  );
+  await button("All cards").click();
+  await expect.poll(included).toEqual([]);
+  await expect(panel.getByText("Plain Island")).toBeVisible();
+});
+
 test("browsing a contributor keeps searches scoped, pages results and adds independent versions", async ({
   page,
   network,
