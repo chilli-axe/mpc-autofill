@@ -48,7 +48,7 @@
     "react-redux": "^9.1.2",
     "react-use": "^17.5.0",
     "typescript": "^5.9.3",
-    "ua-parser-js": "^1.0.35",
+    "ua-parser-js": "^1.0.42",
     "use-debounce": "^10.0.4",
     "xml-formatter": "^3.3.2"
   },
