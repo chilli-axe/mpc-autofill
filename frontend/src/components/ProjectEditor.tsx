@@ -216,15 +216,9 @@ function ProjectEditor() {
         className={showBrowser ? "g-0 d-none d-sm-block" : "g-0"}
       >
         <ProjectHeader printing={printing} setPrinting={setPrinting} />
-        {!isProjectEmpty && (
-          <Ribbon
-            position="top"
-            className="g-0 flex-shrink-0"
-            hidden={printing}
-          >
-            <SelectedImagesRibbon />
-          </Ribbon>
-        )}
+        <Ribbon position="top" className="g-0 flex-shrink-0" hidden={printing}>
+          <SelectedImagesRibbon />
+        </Ribbon>
       </MaxWidthContainer>
       <Panels className="g-0" hidden={printing}>
         <ProjectColumn
