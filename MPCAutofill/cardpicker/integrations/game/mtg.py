@@ -5,6 +5,7 @@ import re
 import shutil
 import time
 import uuid
+from collections import deque
 from html import unescape
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -468,17 +469,6 @@ class MTGIntegration(GameIntegration):
                 if artist_name not in artists_by_name.keys():
                     artists_by_name[artist_name] = CanonicalArtist(name=artist_name)
 
-                image_hash_int: int | None = None
-                if row.image_uris is not None:
-                    try:
-                        im = Image.open(
-                            requests.get(row.image_uris.small, stream=True, headers=Scryfall.get_headers()).raw
-                        )
-                        image_hash = str(imagehash.phash(im))
-                        image_hash_int = twos_complement(image_hash, 64)
-                    except Exception as e:
-                        print(f"encountered exception while computing image hash: {e}")
-
                 return CanonicalCard(
                     identifier=row.id,
                     canonical_id=row.oracle_id,
@@ -487,27 +477,37 @@ class MTGIntegration(GameIntegration):
                     artist=artists_by_name[artist_name],
                     collector_number=row.collector_number,
                     is_default=False,
-                    image_hash=image_hash_int if image_hash_int is not None else 0,
+                    image_hash=0,
                     small_thumbnail_url=row.image_uris.small if row.image_uris else "",
                     medium_thumbnail_url=row.image_uris.normal if row.image_uris else "",
                 )
             except Exception as e:
-                # overly safe exception handling to prevent threads from silently dying
-                print(f"encountered exception in CanonicalCard transformation thread: {e}")
+                print(f"encountered exception in CanonicalCard transformation: {e}")
                 return None
+
+        def compute_image_hash(card: CanonicalCard) -> None:
+            try:
+                response = requests.get(card.small_thumbnail_url, stream=True, headers=Scryfall.get_headers())
+                with Image.open(response.raw) as image:
+                    card.image_hash = twos_complement(str(imagehash.phash(image)), 64)
+            except Exception as e:
+                print(f"encountered exception while computing image hash: {e}")
 
         def process_row(
             row: CardRow, pool: concurrent.futures.ThreadPoolExecutor, mark_existing_as_default: bool
-        ) -> None:
+        ) -> concurrent.futures.Future[None] | None:
             if mark_existing_as_default and row.id in new_cards_by_identifier.keys():
                 new_cards_by_identifier[row.id].is_default = True
             elif row.id not in existing_card_identifiers:
-                future = pool.submit(row_to_canonical_card, row)
-                card = future.result()
+                card = row_to_canonical_card(row)
                 if card:
                     new_cards_by_identifier[row.id] = card
+                    if card.small_thumbnail_url:
+                        return pool.submit(compute_image_hash, card)
+            return None
 
         def process_file(path: Path, counter: enlighten.Counter, mark_existing_as_default: bool) -> None:
+            pending: deque[concurrent.futures.Future[None]] = deque()
             with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
                 with open(path, "rb") as f:
                     for line in f:
@@ -517,10 +517,16 @@ class MTGIntegration(GameIntegration):
                         decoded_line = line.decode("utf-8").rstrip(",")
                         try:
                             row = CardRow.model_validate_json(decoded_line)
-                            process_row(row, pool, mark_existing_as_default=mark_existing_as_default)
+                            future = process_row(row, pool, mark_existing_as_default=mark_existing_as_default)
+                            if future is not None:
+                                pending.append(future)
+                                if len(pending) == 20:
+                                    pending.popleft().result()
                             counter.update()
                         except ValidationError:
                             print(f"failed to validate line: {decoded_line}")
+                for future in pending:
+                    future.result()
 
         @section_timer(name="process default cards")
         def process_default_cards() -> None:

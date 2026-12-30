@@ -10,6 +10,8 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+from threading import Barrier
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
@@ -249,6 +251,35 @@ class TestMTGIntegration:
     }
     _FOREST_WITH_NEW_ARTIST_RECORD = {**_FOREST_RECORD, "artist": "new artist not in db"}
     _SWAMP_MISSING_EXPANSION_RECORD = {**_SWAMP_RECORD, "set": "xyz"}
+
+    def test_concurrent_image_hashes(self, db, tmp_path):
+        CanonicalExpansionFactory(code="lea")
+        forest = {
+            **self._FOREST_RECORD,
+            "artist": self._SWAMP_RECORD["artist"],
+            "image_uris": {**self._IMAGE_URIS_EMPTY, "small": "http://test.example.com/forest.jpg"},
+        }
+        default_path = tmp_path / "default.jsonl"
+        oracle_path = tmp_path / "oracle.jsonl"
+        default_path.write_text(json.dumps(self._SWAMP_WITH_IMAGE_URL_RECORD) + "\n" + json.dumps(forest))
+        oracle_path.write_text(json.dumps(forest))
+        downloads = Barrier(2, timeout=5)
+
+        def download(url, **kwargs):
+            downloads.wait()
+            if url != _TEST_IMAGE_URL:
+                raise ConnectionError
+            return SimpleNamespace(raw=io.BytesIO(_TEST_IMAGE_BYTES))
+
+        with patch("cardpicker.integrations.game.mtg.requests.get", side_effect=download) as get:
+            cards, _ = MTGIntegration.get_canonical_cards_and_artists(default_path, oracle_path)
+
+        assert get.call_count == 2
+        assert cards[0].artist is cards[1].artist
+        assert [(card.name, card.image_hash, card.is_default) for card in cards] == [
+            ("swamp", _TEST_IMAGE_HASH, False),
+            ("forest", 0, True),
+        ]
 
     def test_import_scryfall_jsonl(self, db, settings, tmp_path):
         settings.BASE_DIR = tmp_path
