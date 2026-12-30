@@ -7,10 +7,7 @@ import { useAppSelector } from "@/common/types";
 import { getSourceRowsFromSourceSettings } from "@/common/utils";
 import { AutofillCollapse } from "@/components/AutofillCollapse";
 import { Icon } from "@/components/icon";
-import {
-  NullableSortByFilter,
-  SortByFilter,
-} from "@/features/filters/SortByFilter";
+import { SortByFilter } from "@/features/filters/SortByFilter";
 import { FilterSettings } from "@/features/searchSettings/FilterSettings";
 import { SearchTypeSettings } from "@/features/searchSettings/SearchTypeSettings";
 import { SourceSettings } from "@/features/searchSettings/SourceSettings";
@@ -157,7 +154,7 @@ export function FilterEditor({
         </Section>
         <Section title="Sort" zIndex={2}>
           {printings ? (
-            <NullableSortByFilter
+            <SortByFilter
               sortBy={draft.sort}
               setSortBy={(sort) => update({ sort })}
             />

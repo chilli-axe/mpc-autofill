@@ -21,7 +21,7 @@ export type BrowseLocation = FolderLocation | "favorites";
 export type BrowseFilters = FilterSettings & {
   favorites: boolean;
   precise: boolean;
-  sort?: SortBy;
+  sort: SortBy;
   disabledSources: number[];
 };
 
@@ -38,7 +38,10 @@ export const defaults: BrowseFilters & { sort: SortBy } = {
   sort: SortBy.DateCreatedDescending,
 };
 
-export const printingDefaults: BrowseFilters = { ...defaults, sort: undefined };
+export const printingDefaults: BrowseFilters = {
+  ...defaults,
+  sort: SortBy.DateCreatedDescending,
+};
 
 export function withinLimits(
   filters: BrowseFilters,
