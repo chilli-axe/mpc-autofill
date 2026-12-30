@@ -4,20 +4,11 @@ import Col from "react-bootstrap/Col";
 import Form from "react-bootstrap/Form";
 import Row from "react-bootstrap/Row";
 
-import {
-  ReversedCardTypePrefixes,
-  SelectedImageSeparator,
-} from "@/common/constants";
-import {
-  convertLinesIntoSlotProjectMembers,
-  processLine,
-} from "@/common/processing";
-import { CardDocument, useAppDispatch, useAppSelector } from "@/common/types";
+import { CardDocument, useAppDispatch } from "@/common/types";
 import { RightPaddedIcon } from "@/components/icon";
-import { useGetDFCPairsQuery } from "@/store/api";
-import { addMembers } from "@/store/slices/projectSlice";
-import { selectFuzzySearch } from "@/store/slices/searchSettingsSlice";
 import { setNotification } from "@/store/slices/toastsSlice";
+
+import { useAddCardToProject } from "./useAddCardToProject";
 
 export function AddCardToProjectForm({
   cardDocument,
@@ -25,22 +16,11 @@ export function AddCardToProjectForm({
   cardDocument: CardDocument;
 }) {
   const dispatch = useAppDispatch();
-  const dfcPairsQuery = useGetDFCPairsQuery();
-  const fuzzySearch = useAppSelector(selectFuzzySearch);
-
+  const addCardToProject = useAddCardToProject();
   const [quantity, setQuantity] = useState<number>(1);
   const handleAddToProject = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); // to prevent reloading the page
-
-    const prefix = ReversedCardTypePrefixes[cardDocument.cardType];
-    const lineString = `${quantity} ${prefix}${cardDocument.searchq}${SelectedImageSeparator}${cardDocument.identifier}`;
-    const line = processLine(lineString, dfcPairsQuery.data ?? {}, fuzzySearch);
-
-    dispatch(
-      addMembers({
-        members: convertLinesIntoSlotProjectMembers([line]),
-      })
-    );
+    event.preventDefault();
+    addCardToProject(cardDocument, quantity);
     dispatch(
       setNotification([
         Math.random().toString(),

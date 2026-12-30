@@ -1,5 +1,31 @@
 import styled from "@emotion/styled";
-import React from "react";
+import React, { useEffect, useState } from "react";
+
+const showDelayMS = 500;
+const minimumVisibleMS = 500;
+
+export function useLoadingIndicator(
+  loading: boolean,
+  { immediate = false } = {}
+) {
+  const [visibleSince, setVisibleSince] = useState<number | null>(null);
+  const showDelay = immediate ? 0 : showDelayMS;
+
+  useEffect(() => {
+    if (loading === (visibleSince !== null)) return;
+    const delay =
+      visibleSince === null
+        ? showDelay
+        : Math.max(0, visibleSince + minimumVisibleMS - performance.now());
+    const timer = setTimeout(
+      () => setVisibleSince(loading ? performance.now() : null),
+      delay
+    );
+    return () => clearTimeout(timer);
+  }, [loading, visibleSince, showDelay]);
+
+  return visibleSince !== null || (loading && immediate);
+}
 
 interface SpinnerProps {
   size?: number;

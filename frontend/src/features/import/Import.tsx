@@ -56,7 +56,7 @@ function ImportTabs({
           onTextChange={onTextChange}
         />
       </Tab>
-      <Tab eventKey="url" title={tabTitle("link-45deg", "URL")}>
+      <Tab eventKey="url" title={tabTitle("link", "URL")}>
         <ImportURL autoFocus onImportComplete={onImportComplete} />
       </Tab>
       <Tab eventKey="csv" title={tabTitle("file-earmark-spreadsheet", "CSV")}>

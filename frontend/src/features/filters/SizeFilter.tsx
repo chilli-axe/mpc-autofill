@@ -23,7 +23,7 @@ export const SizeFilter = ({
         Up to <b>{filterSettings.maximumSize} MB</b>
       </Form.Label>
       <Form.Range
-        defaultValue={filterSettings.maximumSize}
+        value={filterSettings.maximumSize}
         min={0}
         max={effectiveMaxSize}
         step={SizeStep}

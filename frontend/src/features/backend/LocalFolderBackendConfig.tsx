@@ -19,14 +19,16 @@ import {
   useLocalFilesDirectoryHandle,
   useLocalFilesDirectoryIndexSize,
 } from "@/features/clientSearch/clientSearchHooks";
-import { useGetTagsQuery } from "@/store/api";
+import { api, useGetTagsQuery } from "@/store/api";
+import { useRemoteBackendConfigured } from "@/store/slices/backendSlice";
 import { setNotification } from "@/store/slices/toastsSlice";
 
-export const LocalFolderBackendConfig = () => {
+export function useChooseLocalFolder() {
   const { clientSearchService, forceUpdate } = useClientSearchContext();
-  const directoryHandle = useLocalFilesDirectoryHandle();
-  const directoryIndexSize = useLocalFilesDirectoryIndexSize();
-  const getTagsQuery = useGetTagsQuery();
+  const dispatch = useAppDispatch();
+  const store = useAppStore();
+  const remote = useRemoteBackendConfigured();
+  const prefetchTags = api.usePrefetch("getTags");
 
   const [validationStatus, setValidationStatus] = useState<
     Array<ValidationState>
@@ -35,6 +37,7 @@ export const LocalFolderBackendConfig = () => {
     {
       label: "Choosing directory",
       callable: async () => {
+        if (remote) prefetchTags(undefined);
         try {
           const handle: FileSystemDirectoryHandle =
             // @ts-ignore
@@ -60,23 +63,52 @@ export const LocalFolderBackendConfig = () => {
     },
     {
       label: "Indexing files",
-      callable: async (handle: FileSystemDirectoryHandle) =>
-        clientSearchService
-          .setDirectoryHandle(
-            handle,
-            store.getState(),
-            dispatch,
-            forceUpdate,
-            getTagsQuery.data
-          )
-          .then(() => ({ success: true })),
+      callable: async (handle: FileSystemDirectoryHandle) => {
+        const state = store.getState();
+        await clientSearchService.setDirectoryHandle(
+          handle,
+          state,
+          dispatch,
+          forceUpdate,
+          remote ? api.endpoints.getTags.select()(state).data : undefined
+        );
+        return { success: true };
+      },
     },
   ];
 
+  const chooseDirectory = () =>
+    evaluateSteps(steps, setValidationStatus, (error) =>
+      dispatch(
+        setNotification([
+          Math.random().toString(),
+          {
+            name: "Local folder error",
+            message: error.message,
+            level: "error",
+          },
+        ])
+      )
+    );
+
+  return {
+    chooseDirectory,
+    choosing: validationStatus.includes(ValidationState.IN_PROGRESS),
+    steps,
+    validationStatus,
+    reset: () => setValidationStatus([]),
+  };
+}
+
+export const LocalFolderBackendConfig = () => {
+  const { clientSearchService, forceUpdate } = useClientSearchContext();
+  const directoryHandle = useLocalFilesDirectoryHandle();
+  const directoryIndexSize = useLocalFilesDirectoryIndexSize();
+  const getTagsQuery = useGetTagsQuery();
   const dispatch = useAppDispatch();
   const store = useAppStore();
-
-  const chooseDirectory = async () => evaluateSteps(steps, setValidationStatus);
+  const { chooseDirectory, choosing, steps, validationStatus, reset } =
+    useChooseLocalFolder();
 
   const clearDirectoryChoice = async () => {
     await clientSearchService.clearLocalFilesIndex(store.getState(), dispatch);
@@ -93,7 +125,7 @@ export const LocalFolderBackendConfig = () => {
         ])
       );
     }
-    setValidationStatus([]);
+    reset();
   };
   return (
     <>
@@ -153,7 +185,7 @@ export const LocalFolderBackendConfig = () => {
         <Button
           variant="outline-primary"
           onClick={chooseDirectory}
-          disabled={directoryHandle !== undefined}
+          disabled={choosing || directoryHandle !== undefined}
         >
           <RightPaddedIcon bootstrapIconName="plus-circle" />
           Choose Folder

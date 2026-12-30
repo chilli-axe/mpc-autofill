@@ -113,8 +113,8 @@ export const GoogleDriveBackendConfig = () => {
       <h4>Google Drive</h4>
       {hasGoogleDriveIndex && (
         <Alert variant="success">
-          You have <b>{googleDriveIndexSize ?? 0}</b> Google Drive images
-          indexed.
+          You have <b>{(googleDriveIndexSize ?? 0).toLocaleString()}</b> Google
+          Drive images indexed.
           <br />
           <br />
           <div className="d-grid gap-0">

@@ -3,17 +3,10 @@
  * with some minor tweaks to reduce flickering.
  */
 
-import React, { useCallback, useEffect } from "react";
-import {
-  useMeasure,
-  useMount,
-  usePrevious,
-  useShallowCompareEffect,
-  useUpdateEffect,
-} from "react-use";
+import React, { useLayoutEffect, useRef, useState } from "react";
+import { useMeasure } from "react-use";
 
 type CollapseDirection = "start" | "end";
-type OverflowDirection = "none" | "grow" | "shrink";
 
 export interface OverflowListProps<T> {
   items: T[];
@@ -27,14 +20,6 @@ export interface OverflowListProps<T> {
   alwaysRenderOverflow?: boolean;
 }
 
-interface OverflowListState<T> {
-  visible: T[];
-  overflow: T[];
-  lastOverflowCount: number;
-  overflowDirection: OverflowDirection;
-  opacity: 1 | 0;
-}
-
 export function OverflowList<T>(props: OverflowListProps<T>) {
   const {
     items,
@@ -46,116 +31,47 @@ export function OverflowList<T>(props: OverflowListProps<T>) {
     overflowRenderer,
     itemRenderer,
   } = props;
-  const [state, setState] = React.useState<OverflowListState<T>>({
-    visible: items,
-    overflow: [],
-    lastOverflowCount: 0,
-    overflowDirection: "none",
-    opacity: 0,
-  });
+  const [ref, { width }] = useMeasure<HTMLElement>();
+  const spacer = useRef<HTMLDivElement>(null);
+  const [layout, setLayout] = useState<{
+    items: T[];
+    width: number;
+    visibleCount: number;
+  }>();
 
-  const spacer = React.useRef<HTMLDivElement>(null);
+  // Start with all actions when the list or available space changes, then fit them before paint.
+  const visibleCount =
+    layout?.items === items && layout.width === width
+      ? layout.visibleCount
+      : items.length;
+  useLayoutEffect(() => {
+    if (visibleCount <= minVisibleItems || !spacer.current) return;
+    if (spacer.current.getBoundingClientRect().width < 0.9) {
+      setLayout({ items, width, visibleCount: visibleCount - 1 });
+    }
+  }, [items, width, visibleCount, minVisibleItems]);
 
-  const repartition = useCallback(
-    (growing: boolean) => {
-      if (!spacer.current) {
-        return;
-      }
-
-      if (growing) {
-        setState((state) => ({
-          overflowDirection: "grow",
-          lastOverflowCount:
-            state.overflowDirection === "none"
-              ? state.overflow.length
-              : state.lastOverflowCount,
-          overflow: [],
-          visible: items,
-          opacity: 0,
-        }));
-      } else if (spacer.current.getBoundingClientRect().width < 0.9) {
-        setState((state) => {
-          if (state.visible.length <= minVisibleItems!) {
-            return state;
-          }
-          const collapseFromStart = collapseFrom === "start";
-          const visible = state.visible.slice();
-          const next = collapseFromStart ? visible.shift() : visible.pop();
-          if (!next) {
-            return state;
-          }
-          const overflow = collapseFromStart
-            ? [...state.overflow, next]
-            : [next, ...state.overflow];
-          return {
-            ...state,
-            direction:
-              state.overflowDirection === "none"
-                ? "shrink"
-                : state.overflowDirection,
-            overflow,
-            visible,
-            opacity: 0,
-          };
-        });
-      } else {
-        setState((prevState) => {
-          return { ...prevState, overflowDirection: "none", opacity: 1 };
-        });
-      }
-    },
-    [collapseFrom, minVisibleItems, items]
-  );
-
-  useShallowCompareEffect(() => {
-    repartition(false);
-  }, [state]);
-
-  useMount(() => {
-    repartition(false);
-  });
-
-  useUpdateEffect(() => {
-    setState(() => ({
-      overflowDirection: "none",
-      lastOverflowCount: 0,
-      overflow: [],
-      visible: items,
-      opacity: 0,
-    }));
-  }, [items]);
-
-  const WrapperComponent = tagName as React.ElementType;
-
+  const fromStart = collapseFrom === "start";
+  const split = fromStart ? items.length - visibleCount : visibleCount;
+  const visible = fromStart ? items.slice(split) : items.slice(0, split);
+  const overflow = fromStart ? items.slice(0, split) : items.slice(split);
   const maybeOverflow =
-    state.overflow.length === 0 && !alwaysRenderOverflow
-      ? null
-      : overflowRenderer(state.overflow);
-
-  const [ref, { width }] = useMeasure<any>();
-  const previousWidth = usePrevious(width);
-
-  useEffect(() => {
-    if (!previousWidth) return;
-
-    repartition(width > previousWidth);
-  }, [width, previousWidth]);
+    overflow.length || alwaysRenderOverflow ? overflowRenderer(overflow) : null;
+  const WrapperComponent = tagName as React.ElementType;
 
   return (
     <WrapperComponent
-      // @ts-ignore
       ref={ref}
       className={className}
       style={{
         display: "flex",
         flexWrap: "nowrap",
         minWidth: 0,
-        opacity: state.opacity,
       }}
     >
-      {collapseFrom === "start" ? maybeOverflow : null}
-      {state.visible.map(itemRenderer)}
-      {collapseFrom === "end" ? maybeOverflow : null}
+      {fromStart ? maybeOverflow : null}
+      {visible.map(itemRenderer)}
+      {!fromStart ? maybeOverflow : null}
       <div style={{ flexShrink: 1, width: 1 }} ref={spacer} />
     </WrapperComponent>
   );

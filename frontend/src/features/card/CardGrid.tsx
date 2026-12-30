@@ -2,12 +2,11 @@ import { DragDropProvider, PointerSensor } from "@dnd-kit/react";
 import { isSortable } from "@dnd-kit/react/sortable";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import React, { useEffect, useRef, useState } from "react";
-import Modal from "react-bootstrap/Modal";
 import Row from "react-bootstrap/Row";
 import { shallowEqual } from "react-redux";
 
 import { useAppDispatch, useAppSelector } from "@/common/types";
-import { Spinner } from "@/components/Spinner";
+import { CardLoadingModal } from "@/features/card/CardLoadingModal";
 import { MemoizedCardSlot } from "@/features/card/CardSlot";
 import { useGridColumns } from "@/features/card/useGridColumns";
 import { moveSlot, selectProjectMemberIds } from "@/store/slices/projectSlice";
@@ -50,9 +49,6 @@ function previewTranslation(
 
 export function CardGrid() {
   const dispatch = useAppDispatch();
-  const fetchingCardData = useAppSelector(
-    (state) => state.searchResults.status === "loading"
-  );
   const activeFace = useAppSelector(selectActiveFace);
   const ids = useAppSelector(selectProjectMemberIds, shallowEqual);
   const { columns, measurementRef } = useGridColumns(rowColumns.xs);
@@ -169,19 +165,7 @@ export function CardGrid() {
           </Row>
         </div>
       </DragDropProvider>
-      <Modal scrollable show={fetchingCardData} centered>
-        <Modal.Header>
-          <Modal.Title
-            style={{ textAlign: "center", userSelect: "none" }}
-            className="w-100"
-          >
-            Loading your cards...
-          </Modal.Title>
-        </Modal.Header>
-        <Modal.Body>
-          <Spinner />
-        </Modal.Body>
-      </Modal>
+      <CardLoadingModal />
     </>
   );
 }

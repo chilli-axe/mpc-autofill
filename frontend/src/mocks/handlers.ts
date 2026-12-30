@@ -611,6 +611,7 @@ export const backendInfo = http.get(buildRoute("2/info"), () =>
     {
       info: {
         name: "Test Site",
+        gameIntegration: { name: "MTG", canonicalCardSource: "Scryfall" },
         description: "Test runner site",
         email: "test@test.com",
         reddit: "reddit.com",

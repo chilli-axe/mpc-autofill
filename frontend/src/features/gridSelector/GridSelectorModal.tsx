@@ -26,7 +26,7 @@ import {
 } from "@/common/types";
 import { Blurrable } from "@/components/Blurrable";
 import { OverflowCol } from "@/components/OverflowCol";
-import { Spinner } from "@/components/Spinner";
+import { Spinner, useLoadingIndicator } from "@/components/Spinner";
 import { CardResultSet } from "@/features/card/CardResultSet";
 import { useGridSelectorIndex } from "@/features/clientSearch/clientSearchHooks";
 import { GridSelectorFilters } from "@/features/gridSelector/GridSelectorFilters";
@@ -217,8 +217,9 @@ export function GridSelectorModal({
     return map;
   }, [imageIdentifiers]);
 
-  const displaySpinner =
-    index === undefined || debouncedFilterState.isPending() || isFiltering;
+  const loading = index === undefined || isFiltering;
+  const displaySpinner = useLoadingIndicator(show && entered && loading);
+  const busy = loading || debouncedFilterState.isPending() || displaySpinner;
 
   // Constraints derived from the project-level search settings (only applied when applySearchSettings is true)
   const projectFilter = applySearchSettings
@@ -228,8 +229,7 @@ export function GridSelectorModal({
     filteredIdentifiers.length !== 1 ? "s" : ""
   }`;
 
-  const noSearchResults =
-    sortedFilteredIdentifiers.length === 0 && !displaySpinner;
+  const noSearchResults = sortedFilteredIdentifiers.length === 0 && !busy;
 
   //# endregion
 
@@ -299,13 +299,10 @@ export function GridSelectorModal({
             className="p-0"
             heightDelta={HeightDelta}
           >
-            {entered && displaySpinner && (
+            {displaySpinner && (
               <Spinner size={6} zIndex={3} positionAbsolute={true} />
             )}
-            <Blurrable
-              disabled={entered && displaySpinner}
-              className={displaySpinner ? "pe-none" : undefined}
-            >
+            <Blurrable disabled={displaySpinner} inert={busy}>
               <CardResultSet
                 overscan={entered ? 2 : 0}
                 scrollElement={resultsElement}

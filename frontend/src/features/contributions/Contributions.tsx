@@ -4,7 +4,7 @@ import React from "react";
 import { Card, Cardback, ProjectName, Token } from "@/common/constants";
 import { SourceContribution } from "@/common/types";
 import { AutofillTable } from "@/components/AutofillTable";
-import { Spinner } from "@/components/Spinner";
+import { Spinner, useLoadingIndicator } from "@/components/Spinner";
 import { useGetContributionsQuery } from "@/store/api";
 import { useProjectName } from "@/store/slices/backendSlice";
 
@@ -13,6 +13,7 @@ export function ContributionsSummary() {
 
   const contributionsQuery = useGetContributionsQuery();
   const projectName = useProjectName();
+  const showSpinner = useLoadingIndicator(contributionsQuery.isLoading);
 
   //# endregion
 
@@ -44,9 +45,8 @@ export function ContributionsSummary() {
   return (
     <>
       <h1>{projectName} Contributions</h1>
-      {contributionsQuery.data?.sources == null ? (
-        <Spinner />
-      ) : (
+      {showSpinner && <Spinner />}
+      {!showSpinner && contributionsQuery.data?.sources != null && (
         <>
           <p>
             The {projectName} database tracks{" "}
@@ -97,13 +97,13 @@ export function ContributionsPerSource() {
   //# region queries and hooks
 
   const contributionsQuery = useGetContributionsQuery();
+  const showSpinner = useLoadingIndicator(contributionsQuery.isFetching);
 
   //# endregion
 
-  return contributionsQuery.isFetching ||
-    contributionsQuery.data?.sources == null ? (
-    <Spinner />
-  ) : (
+  if (showSpinner) return <Spinner />;
+  if (!contributionsQuery.data?.sources) return null;
+  return (
     <AutofillTable
       headers={["Name", "Type", "Contribution"]}
       data={contributionsQuery.data.sources.map((contribution) => [
