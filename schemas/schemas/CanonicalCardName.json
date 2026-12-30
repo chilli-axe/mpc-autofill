@@ -1,0 +1,20 @@
+{
+  "title": "Canonical Card Name",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "canonicalId": {
+      "description": "The Oracle ID shared by the card's printings.",
+      "type": "string",
+      "minLength": 1
+    },
+    "name": { "type": "string" },
+    "printingCount": {
+      "description": "Number of distinct printings with at least one matching image.",
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "required": ["canonicalId", "name", "printingCount"],
+  "additionalProperties": false
+}

@@ -521,6 +521,16 @@ class TestMTGIntegration:
                 id="art series card skipped",
             ),
             pytest.param(
+                [],
+                [],
+                [{**_SWAMP_RECORD, "oracle_id": None}],
+                [],
+                [],
+                None,
+                [],
+                id="printing without an Oracle ID is skipped",
+            ),
+            pytest.param(
                 # existing DB state
                 [TestArtist(name="john avon")],
                 [],

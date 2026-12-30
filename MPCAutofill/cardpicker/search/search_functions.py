@@ -18,8 +18,15 @@ from cardpicker.models import (
     FoldCardName,
     Source,
 )
-from cardpicker.schema_types import CardType, SearchSettings
+from cardpicker.schema_types import CardType, SearchSettings, SortBy
 from cardpicker.search.sanitisation import to_searchable
+
+POPULARITY_SORT_FIELDS = {
+    SortBy.popularityTodayDescending: "-downloads_today",
+    SortBy.popularityWeekDescending: "-downloads_this_week",
+    SortBy.popularityMonthDescending: "-downloads_this_month",
+    SortBy.popularityAllTimeDescending: "-total_downloads",
+}
 
 
 def get_source_order(search_settings: SearchSettings) -> dict[int, int]:
@@ -158,6 +165,7 @@ def get_new_cards_paginator(source: Source) -> Paginator[Card]:
 
 
 __all__ = [
+    "POPULARITY_SORT_FIELDS",
     "get_search",
     "retrieve_card_identifiers",
     "retrieve_cardback_identifiers",

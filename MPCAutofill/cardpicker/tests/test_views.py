@@ -12,6 +12,7 @@ from django.urls import reverse
 
 from cardpicker import views
 from cardpicker.models import CanonicalArtist, Card, DownloadCount, Tag
+from cardpicker.schema_types import SortBy
 from cardpicker.tests.constants import Cards, DummyImportSite, Sources
 from cardpicker.tests.factories import CanonicalCardFactory, CardFactory, SourceFactory
 
@@ -1772,3 +1773,216 @@ class TestPostDownloadCounts:
         assert response.status_code == 200
         assert response.json() == {"status": "ok"}
         assert DownloadCount.objects.count() == 0
+
+
+@pytest.mark.usefixtures("django_settings")
+class TestCanonicalCardSearch:
+    @pytest.fixture
+    def search(self, client):
+        def post(**params):
+            return client.post(
+                reverse(views.post_canonical_card_search),
+                {
+                    "searchSettings": BASE_SEARCH_SETTINGS,
+                    "cardTypes": ["CARD"],
+                    "pageStart": 0,
+                    "pageSize": 6,
+                    **params,
+                },
+                content_type="application/json",
+            )
+
+        return post
+
+    def test_names(self, search, example_drive_1, django_assert_num_queries):
+        original = CanonicalCardFactory(front__name="Æther Gust", is_default=True)
+        other = CanonicalCardFactory(front__name="Æther Gust", canonical_id=original.canonical_id)
+        unused = CanonicalCardFactory(front__name="Æther Gust", canonical_id=original.canonical_id)
+        CardFactory(source=example_drive_1, canonical_card=original, inferred_canonical_card=unused)
+        CardFactory(source=example_drive_1, canonical_card=original)
+        CardFactory(source=example_drive_1, inferred_canonical_card=other)
+        CardFactory(source=example_drive_1, name="Æther Gust")
+        with django_assert_num_queries(1):
+            response = search(query="aether gust")
+        assert response.json() == {
+            "count": 1,
+            "names": [{"canonicalId": str(original.canonical_id), "name": original.name, "printingCount": 2}],
+        }
+        assert search(query="gust").json() == {"count": 0, "names": []}
+        assert search(query=None, pageStart=1).json() == {"count": 1, "names": []}
+
+    def test_double_faced_printing(self, search, example_drive_1, django_assert_num_queries):
+        front, back = "Huntmaster of the Fells", "Ravager of the Fells"
+        printing = CanonicalCardFactory(front__name=front, front__small_thumbnail_url="front.jpg")
+        printing.faces.create(position=1, name=back, small_thumbnail_url="back.jpg")
+        CardFactory(source=example_drive_1, name=front, canonical_card=printing)
+        CardFactory(source=example_drive_1, name=back, inferred_canonical_card=printing)
+        combined = f"{front} // {back}"
+        oracle_id = str(printing.canonical_id)
+
+        for term in (front, back, combined):
+            with django_assert_num_queries(1):
+                result = search(query=term).json()
+            assert result == {
+                "count": 1,
+                "names": [{"canonicalId": oracle_id, "name": combined, "printingCount": 1}],
+            }
+
+        with django_assert_num_queries(2):
+            page = search(canonicalId=oracle_id).json()
+        assert page["count"] == 1
+        [result] = page["printings"]
+        assert result["smallThumbnailUrls"] == ["front.jpg", "back.jpg"]
+        assert {card["name"] for card in result["cards"]} == {front, back}
+
+    def test_group_by_oracle_id(self, search, example_drive_1):
+        first = CanonicalCardFactory(front__name="Island", is_default=True)
+        alias = CanonicalCardFactory(front__name="Alternate", canonical_id=first.canonical_id)
+        separate = CanonicalCardFactory(front__name="Island")
+        for printing in (first, alias, separate):
+            CardFactory(source=example_drive_1, canonical_card=printing)
+        names = search(query="Island").json()["names"]
+        assert {row["canonicalId"]: row["printingCount"] for row in names} == {
+            str(first.canonical_id): 2,
+            str(separate.canonical_id): 1,
+        }
+        assert search(query="Alternate").json()["names"] == [
+            {"canonicalId": str(first.canonical_id), "name": "Island", "printingCount": 2}
+        ]
+
+    def test_fuzzy_name_ranking_and_pagination(self, search, example_drive_1):
+        settings = deepcopy(BASE_SEARCH_SETTINGS)
+        settings["searchTypeSettings"]["fuzzySearch"] = True
+        for name in ["A Bolt", "Bolt Storm", "Bolt", "Bolster"]:
+            CardFactory(source=example_drive_1, canonical_card=CanonicalCardFactory(front__name=name))
+        params = {"query": "boLT", "searchSettings": settings, "pageSize": 2}
+        first = search(**params).json()
+        assert first["count"] == 3
+        assert [row["name"] for row in first["names"]] == ["Bolt", "Bolt Storm"]
+        assert search(**params, pageStart=2).json()["names"][0]["name"] == "A Bolt"
+
+    def test_printings(self, search, example_drive_1, django_assert_num_queries):
+        first = CanonicalCardFactory(front__name="Island", is_default=True, front__small_thumbnail_url="island.jpg")
+        second = CanonicalCardFactory(front__name="Island", canonical_id=first.canonical_id)
+        explicit = CardFactory(
+            source=example_drive_1, canonical_card=first, inferred_canonical_card=second, priority=10
+        )
+        inferred = CardFactory(source=example_drive_1, inferred_canonical_card=first, priority=1)
+        last = CardFactory(source=example_drive_1, canonical_card=second)
+        params = {"canonicalId": str(first.canonical_id)}
+        with django_assert_num_queries(2):
+            response = search(**params)
+        assert response.status_code == 200, response.content
+        data = response.json()
+        assert set(data) == {"count", "printings"}
+        assert data["count"] == 2
+        assert data["printings"][0]["smallThumbnailUrls"] == ["island.jpg"]
+        assert data["printings"][0]["expansionCode"] == first.expansion.code
+        assert data["printings"][0]["collectorNumber"] == first.collector_number
+        assert [p["identifier"] for p in data["printings"]] == [str(first.identifier), str(second.identifier)]
+        assert [[c["identifier"] for c in p["cards"]] for p in data["printings"]] == [
+            [explicit.identifier, inferred.identifier],
+            [last.identifier],
+        ]
+        assert search(**params, pageSize=1, pageStart=1).json() == {"count": 2, "printings": data["printings"][1:]}
+        assert search(**params, pageStart=2).json() == {"count": 2, "printings": []}
+
+    def test_filter_before_counting(self, search, example_drive_1, example_drive_2):
+        first = CanonicalCardFactory(front__name="Island")
+        other = CanonicalCardFactory(front__name="Island", canonical_id=first.canonical_id)
+        match = CardFactory(source=example_drive_1, canonical_card=first)
+        favorite = CardFactory(source=example_drive_1, canonical_card=first)
+        CardFactory(source=example_drive_2, canonical_card=other)
+        CardFactory(source=example_drive_1, canonical_card=other, card_type="TOKEN")
+        CardFactory(source=example_drive_1, canonical_card=other, tags=["NSFW"])
+        settings = deepcopy(BASE_SEARCH_SETTINGS)
+        settings["sourceSettings"]["sources"][1][1] = False
+        settings["filterSettings"]["excludesTags"] = ["NSFW"]
+        assert search(query=None, searchSettings=settings).json()["names"][0]["printingCount"] == 1
+        assert search(query=None, cardIdentifiers=[]).json() == {"count": 0, "names": []}
+        assert search(query=None, cardIdentifiers=[match.identifier]).json()["names"][0]["printingCount"] == 1
+        params = {"canonicalId": str(first.canonical_id), "searchSettings": settings}
+        assert search(**params, cardIdentifiers=[]).json() == {"count": 0, "printings": []}
+        data = search(**params, cardIdentifiers=[favorite.identifier]).json()
+        assert data["count"] == 1
+        assert [card["identifier"] for card in data["printings"][0]["cards"]] == [favorite.identifier]
+
+    @pytest.mark.parametrize("sort_by", list(SortBy))
+    def test_sorting(self, search, example_drive_1, sort_by):
+        a = CanonicalCardFactory(front__name="Alpha")
+        b = CanonicalCardFactory(front__name="Beta")
+        CardFactory(source=example_drive_1, canonical_card=a)
+        CardFactory(source=example_drive_1, canonical_card=b)
+        latest = CardFactory(source=example_drive_1, canonical_card=b, date_created=dt.datetime(2024, 1, 1))
+        DownloadCount.objects.create(card=latest, date=dt.date.today(), count=2)
+        result = search(query=None, sortBy=sort_by).json()
+        expected = ["Alpha", "Beta"] if sort_by.value.endswith("Ascending") else ["Beta", "Alpha"]
+        assert [row["name"] for row in result["names"]] == expected
+        cards = search(canonicalId=str(b.canonical_id), sortBy=sort_by).json()["printings"][0]["cards"]
+        if sort_by.value.startswith("popularity"):
+            assert cards[0]["identifier"] == latest.identifier
+            assert cards[0]["downloads"]["today"] == 2
+
+    @pytest.mark.parametrize(
+        "params",
+        [
+            {},
+            {"query": "a", "canonicalId": "36cd2364-d113-47d1-b2c4-b088d9eb88dd"},
+            {"canonicalId": "bad"},
+            {"canonicalId": None},
+            {"query": None, "pageStart": -1},
+            {"query": None, "pageSize": 0},
+            {"query": None, "pageSize": 101},
+            {"query": None, "extra": True},
+            {"query": None, "cardIdentifiers": [42]},
+        ],
+    )
+    def test_invalid_request(self, search, params):
+        assert search(**params).status_code == 400
+
+    def test_malformed_json(self, client):
+        response = client.post(reverse(views.post_canonical_card_search), "{", content_type="application/json")
+        assert response.status_code == 400
+
+    def test_method(self, client):
+        assert client.get(reverse(views.post_canonical_card_search)).status_code == 400
+
+    def test_filter_by_inferred_printing(self, client, example_drive_1, brainstorm_canonical_card):
+        card = CardFactory(source=example_drive_1, name="Island", inferred_canonical_card=brainstorm_canonical_card)
+        CardFactory(
+            source=example_drive_1,
+            name="Island",
+            canonical_card=CanonicalCardFactory(),
+            inferred_canonical_card=brainstorm_canonical_card,
+        )
+        response = client.post(
+            reverse(views.post_editor_search),
+            {
+                "searchSettings": BASE_SEARCH_SETTINGS,
+                "queries": {
+                    "key": {"query": "Island", "cardType": "CARD", "expansionCode": "ice", "collectorNumber": "61"}
+                },
+            },
+            content_type="application/json",
+        )
+        assert response.json()["results"]["key"] == [card.identifier]
+
+    @pytest.mark.parametrize("sort_by", ["nameAscending", "popularityAllTimeDescending"])
+    @pytest.mark.parametrize("empty", [True, False])
+    def test_explore_favorites(self, client, island, island_classical, sort_by, empty):
+        favorites = [] if empty else [island.identifier]
+        response = client.post(
+            reverse(views.post_explore_search),
+            {
+                "searchSettings": BASE_SEARCH_SETTINGS,
+                "query": "island",
+                "cardTypes": ["CARD"],
+                "sortBy": sort_by,
+                "cardIdentifiers": favorites,
+                "pageSize": 10,
+                "pageStart": 0,
+            },
+            content_type="application/json",
+        )
+        assert response.json()["count"] == len(favorites)
+        assert [row["identifier"] for row in response.json()["cards"]] == favorites
