@@ -5,6 +5,7 @@ from django.http import HttpRequest
 from .models import (
     CanonicalArtist,
     CanonicalCard,
+    CanonicalCardFace,
     CanonicalExpansion,
     Card,
     DFCPair,
@@ -75,10 +76,20 @@ class AdminCanonicalExpansion(admin.ModelAdmin[CanonicalExpansion]):
     search_fields = ("code", "name")
 
 
+class CanonicalCardFaceInline(admin.TabularInline):
+    model = CanonicalCardFace
+    extra = 0
+    min_num = 1
+
+
 @admin.register(CanonicalCard)
 class AdminCanonicalCard(admin.ModelAdmin[CanonicalCard]):
     list_display = ("identifier", "name", "expansion", "collector_number", "is_default")
-    search_fields = ("name",)
+    search_fields = ("faces__name",)
+    inlines = [CanonicalCardFaceInline]
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[CanonicalCard]:
+        return super().get_queryset(request).prefetch_related("faces")
 
 
 @admin.register(DownloadCount)

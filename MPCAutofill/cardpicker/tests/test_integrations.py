@@ -11,9 +11,8 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from threading import Barrier
-from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import imagehash
 import pytest
@@ -25,7 +24,7 @@ from django.core.management import call_command
 
 from cardpicker.integrations.game.mtg import Moxfield, MTGIntegration
 from cardpicker.integrations.integrations import get_configured_game_integration
-from cardpicker.models import CanonicalCard
+from cardpicker.models import CanonicalCard, CanonicalCardFace
 from cardpicker.schema_types import Game
 from cardpicker.tests.factories import (
     CanonicalArtistFactory,
@@ -270,14 +269,16 @@ class TestMTGIntegration:
             downloads.wait()
             if url != _TEST_IMAGE_URL:
                 raise ConnectionError
-            return SimpleNamespace(raw=io.BytesIO(_TEST_IMAGE_BYTES))
+            return Mock(content=_TEST_IMAGE_BYTES)
 
         with patch("cardpicker.integrations.game.mtg.requests.get", side_effect=download) as get:
-            cards, _ = MTGIntegration.get_canonical_cards_and_artists(default_path, oracle_path, hash_thumbnails=True)
+            cards, faces, _ = MTGIntegration.get_canonical_cards_and_artists(
+                default_path, oracle_path, hash_thumbnails=True
+            )
 
         assert get.call_count == 2
         assert cards[0].artist is cards[1].artist
-        assert [(card.name, card.image_hash, card.is_default) for card in cards] == [
+        assert [(face.name, face.image_hash, face.canonical_card.is_default) for face in faces] == [
             ("swamp", _TEST_IMAGE_HASH, False),
             ("forest", 0, True),
         ]
@@ -287,7 +288,7 @@ class TestMTGIntegration:
         settings.BASE_DIR = tmp_path
         settings.GAME = Game.MTG.value
         swamp = json.dumps(self._SWAMP_WITH_IMAGE_URL_RECORD)
-        forest = json.dumps({**self._FOREST_RECORD, "image_uris": None})
+        forest = json.dumps(self._FOREST_RECORD)
         default_url = "https://data.scryfall.io/default.jsonl.gz"
         oracle_url = "https://data.scryfall.io/oracle.jsonl.gz"
 
@@ -311,19 +312,84 @@ class TestMTGIntegration:
             call_command("import_canonical_card_data", *args)
 
             assert thumbnail.call_count == (1 if args else 0)
-            card = CanonicalCard.objects.get(name="swamp")
-            assert card.small_thumbnail_url == _TEST_IMAGE_URL
-            assert card.image_hash == (_TEST_IMAGE_HASH if args else 0)
+            face = CanonicalCardFace.objects.get(name="swamp")
+            assert face.small_thumbnail_url == _TEST_IMAGE_URL
+            assert face.image_hash == (_TEST_IMAGE_HASH if args else 0)
 
             call_command("import_canonical_card_data", "--hash-thumbnails")
-            card.refresh_from_db()
-            assert card.image_hash == _TEST_IMAGE_HASH
+            face.refresh_from_db()
+            assert face.image_hash == _TEST_IMAGE_HASH
             assert thumbnail.call_count == 1
 
-        assert dict(CanonicalCard.objects.values_list("name", "is_default")) == {"swamp": False, "forest": True}
+        assert dict(CanonicalCardFace.objects.values_list("name", "canonical_card__is_default")) == {
+            "swamp": False,
+            "forest": True,
+        }
+
+    def test_double_faced_import_and_repair(self, db, tmp_path):
+        CanonicalExpansionFactory(code="dka")
+        names = ["Huntmaster of the Fells", "Ravager of the Fells"]
+        urls = ["https://example.com/front.jpg", "https://example.com/back.jpg"]
+        record = {
+            "id": "aae6fb12-b252-453b-bca7-1ea2a0d6c8dc",
+            "oracle_id": "582328cd-660d-47a4-bb23-e91e80b9a907",
+            "artist": "Chris Rahn",
+            "layout": "transform",
+            "name": " // ".join(names),
+            "set": "dka",
+            "collector_number": "140",
+            "image_uris": None,
+            "card_faces": [
+                {
+                    "object": "card_face",
+                    "name": name,
+                    "image_uris": {**self._IMAGE_URIS_EMPTY, "small": url, "normal": url},
+                }
+                for name, url in zip(names, urls)
+            ],
+        }
+        path = tmp_path / "cards.jsonl"
+        path.write_text(json.dumps(record))
+
+        with requests_mock.Mocker() as mock:
+            for url in urls:
+                mock.get(url, content=_TEST_IMAGE_BYTES)
+            MTGIntegration.import_canonical_cards_and_artists(path, path, hash_thumbnails=True)
+            printing = CanonicalCard.objects.get()
+            assert printing.is_default
+            assert list(printing.faces.values_list("name", "small_thumbnail_url", "image_hash")) == [
+                (name, url, _TEST_IMAGE_HASH) for name, url in zip(names, urls)
+            ]
+            printing.faces.all().delete()
+            MTGIntegration.import_canonical_cards_and_artists(path, path)
+            assert list(printing.faces.values_list("name", flat=True)) == names
+
+            front, back = printing.faces.all()
+            printing.faces.filter(pk=front.pk).update(image_hash=123)
+            printing.faces.filter(pk=back.pk).update(small_thumbnail_url="", medium_thumbnail_url="")
+            MTGIntegration.import_canonical_cards_and_artists(path, path, hash_thumbnails=True)
+            assert list(printing.faces.values_list("pk", "medium_thumbnail_url", "image_hash")) == [
+                (front.pk, urls[0], 123),
+                (back.pk, urls[1], _TEST_IMAGE_HASH),
+            ]
+            assert mock.call_count == 3
+
+    def test_shared_image_and_invalid_faces(self, db, tmp_path, caplog):
+        CanonicalExpansionFactory(code="lea")
+        faces = [{"object": "card_face", "name": name} for name in ("Fire", "Ice")]
+        split = {**self._SWAMP_WITH_IMAGE_URL_RECORD, "name": "Fire // Ice", "layout": "split", "card_faces": faces}
+        invalid = {**self._FOREST_RECORD, "card_faces": faces, "image_uris": None}
+        path = tmp_path / "cards.jsonl"
+        path.write_text(json.dumps(invalid) + "\n" + json.dumps(split))
+
+        MTGIntegration.import_canonical_cards_and_artists(path, path)
+        assert str(invalid["id"]) in caplog.text
+        [face] = CanonicalCard.objects.get().faces.all()
+        assert face.name == split["name"]
+        assert face.small_thumbnail_url == _TEST_IMAGE_URL
 
     def test_retry_failed_thumbnail_hash(self, db, tmp_path):
-        card = CanonicalCardFactory(small_thumbnail_url=_TEST_IMAGE_URL)
+        face = CanonicalCardFactory(front__small_thumbnail_url=_TEST_IMAGE_URL).faces.get()
         empty = tmp_path / "empty.jsonl"
         empty.touch()
 
@@ -333,12 +399,12 @@ class TestMTGIntegration:
             assert thumbnail.call_count == 0
 
             MTGIntegration.import_canonical_cards_and_artists(empty, empty, hash_thumbnails=True)
-            card.refresh_from_db()
-            assert card.image_hash == 0
+            face.refresh_from_db()
+            assert face.image_hash == 0
 
             MTGIntegration.import_canonical_cards_and_artists(empty, empty, hash_thumbnails=True)
-            card.refresh_from_db()
-            assert card.image_hash == _TEST_IMAGE_HASH
+            face.refresh_from_db()
+            assert face.image_hash == _TEST_IMAGE_HASH
             assert thumbnail.call_count == 2
 
     def get_scryfall_data_file(self, records: list[dict[str, Any]]) -> str:
@@ -505,7 +571,7 @@ class TestMTGIntegration:
         for card in existing_cards:
             CanonicalCardFactory(
                 identifier=card.identifier,
-                name=card.name,
+                front__name=card.name,
                 is_default=card.is_default,
                 artist=artists_in_db[card.artist],
                 expansion=expansion,
@@ -519,7 +585,7 @@ class TestMTGIntegration:
         image_mock_ctx = (
             patch(
                 "cardpicker.integrations.game.mtg.requests.get",
-                side_effect=lambda url, **kwargs: type("_R", (), {"raw": io.BytesIO(_TEST_IMAGE_BYTES)})(),
+                return_value=Mock(content=_TEST_IMAGE_BYTES),
             )
             if mock_image_url is not None
             else nullcontext()
@@ -539,7 +605,7 @@ class TestMTGIntegration:
             assert db_card.is_default == expected_card.is_default
             assert db_card.artist.name == expected_card.artist
             if expected_card.image_hash is not None:
-                assert db_card.image_hash == expected_card.image_hash
+                assert db_card.faces.get().image_hash == expected_card.image_hash
         for msg in expected_log_messages:
             assert msg in caplog.text
 

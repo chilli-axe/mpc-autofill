@@ -552,12 +552,9 @@ class TestUpdateDatabase:
     ):
         for name, expansion, collector_number in canonical_cards:
             CanonicalCardFactory.create(
-                name=name,
+                front__name=name,
                 expansion=CanonicalExpansionFactory(code=expansion),
                 collector_number=collector_number,
-                image_hash=0,
-                small_thumbnail_url="",
-                medium_thumbnail_url="",
             )
         _, _, _, _, match, _ = Image(
             id="",
@@ -653,12 +650,9 @@ class TestUpdateDatabase:
     ):
         for name, expansion, collector_number in canonical_cards:
             CanonicalCardFactory.create(
-                name=name,
+                front__name=name,
                 expansion=CanonicalExpansionFactory(code=expansion),
                 collector_number=collector_number,
-                image_hash=0,
-                small_thumbnail_url="",
-                medium_thumbnail_url="",
             )
         for artist_name in canonical_artists:
             CanonicalArtistFactory.create(name=artist_name)

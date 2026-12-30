@@ -77,17 +77,22 @@ class CanonicalExpansionFactory(factory.django.DjangoModelFactory):
     game = Games.MTG
 
 
+class CanonicalCardFaceFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = models.CanonicalCardFace
+
+    position = 0
+    name = factory.Sequence(lambda n: f"Canonical Card {n}")
+
+
 class CanonicalCardFactory(factory.django.DjangoModelFactory):
     class Meta:
         model = models.CanonicalCard
 
     identifier = factory.LazyFunction(uuid.uuid4)
     canonical_id = factory.LazyFunction(uuid.uuid4)
-    name = factory.Sequence(lambda n: f"Canonical Card {n}")
+    front = factory.RelatedFactory(CanonicalCardFaceFactory, factory_related_name="canonical_card")
     artist = factory.SubFactory(CanonicalArtistFactory)
     expansion = factory.SubFactory(CanonicalExpansionFactory)
     collector_number = factory.Sequence(lambda n: f"{n:03}")
     is_default = False
-    image_hash = 0
-    small_thumbnail_url = ""
-    medium_thumbnail_url = ""

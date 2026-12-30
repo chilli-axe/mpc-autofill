@@ -7,6 +7,7 @@ import time
 import uuid
 from collections import deque
 from html import unescape
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, Type
@@ -25,6 +26,7 @@ from cardpicker.integrations.game.base import GameIntegration, ImportSite
 from cardpicker.models import (
     CanonicalArtist,
     CanonicalCard,
+    CanonicalCardFace,
     CanonicalExpansion,
     DFCPair,
 )
@@ -272,6 +274,12 @@ class ImageURIs(BaseModel):
     border_crop: str
 
 
+class CardFace(BaseModel):
+    object: str
+    name: str
+    image_uris: ImageURIs | None = None
+
+
 class CardRow(BaseModel):
     id: uuid.UUID
     oracle_id: uuid.UUID | None = None
@@ -281,6 +289,19 @@ class CardRow(BaseModel):
     artist: str
     image_uris: ImageURIs | None = None
     layout: str
+    card_faces: list[CardFace] | None = None
+
+    def face_images(self) -> list[tuple[str, ImageURIs]]:
+        # Split and Adventure cards share a single image across their logical faces.
+        if self.image_uris:
+            return [(self.name, self.image_uris)]
+
+        images = []
+        for face in self.card_faces or []:
+            if face.object != "card_face" or face.image_uris is None:
+                return []
+            images.append((face.name, face.image_uris))
+        return images
 
 
 class ExpansionRow(BaseModel):
@@ -392,13 +413,14 @@ class MTGIntegration(GameIntegration):
         ]
 
     @staticmethod
-    def compute_image_hash(card: CanonicalCard) -> None:
+    def compute_image_hash(card_face: CanonicalCardFace) -> None:
         try:
-            response = requests.get(card.small_thumbnail_url, stream=True, headers=Scryfall.get_headers())
-            with Image.open(response.raw) as image:
-                card.image_hash = twos_complement(str(imagehash.phash(image)), 64)
-        except Exception as e:
-            print(f"encountered exception while computing image hash: {e}")
+            response = requests.get(card_face.small_thumbnail_url, headers=Scryfall.get_headers(), timeout=30)
+            response.raise_for_status()
+            with Image.open(BytesIO(response.content)) as image:
+                card_face.image_hash = twos_complement(str(imagehash.phash(image)), 64)
+        except (requests.RequestException, OSError) as exc:
+            logger.warning("Failed to hash thumbnail %s: %s", card_face.small_thumbnail_url, exc)
 
     @classmethod
     def get_canonical_cards_and_artists(
@@ -406,13 +428,17 @@ class MTGIntegration(GameIntegration):
         default_cards_path: Path | None = None,
         oracle_cards_path: Path | None = None,
         hash_thumbnails: bool = False,
-    ) -> tuple[list[CanonicalCard], list[CanonicalArtist]]:
+    ) -> tuple[list[CanonicalCard], list[CanonicalCardFace], list[CanonicalArtist]]:
         artists_by_name: dict[str, CanonicalArtist] = {artist.name: artist for artist in CanonicalArtist.objects.all()}
         expansions_by_code: dict[str, CanonicalExpansion] = {
             expansion.code: expansion for expansion in CanonicalExpansion.objects.all()
         }
         new_cards_by_identifier: dict[uuid.UUID, CanonicalCard] = {}
-        existing_card_identifiers = set(CanonicalCard.objects.values_list("identifier", flat=True))
+        new_faces: list[CanonicalCardFace] = []
+        existing_cards = dict(CanonicalCard.objects.values_list("identifier", "pk"))
+        existing_faces = set(
+            CanonicalCardFace.objects.exclude(small_thumbnail_url="").values_list("canonical_card_id", "position")
+        )
 
         manager = enlighten.get_manager()
         default_cards_counter = manager.counter(desc="Default Cards", unit="ticks")
@@ -429,15 +455,10 @@ class MTGIntegration(GameIntegration):
         @section_timer(name="get bulk data URLs")
         def get_bulk_data_urls() -> BulkDataURLs:
             response = requests.get("https://api.scryfall.com/bulk-data", headers=Scryfall.get_headers())
-            assert response.status_code == 200
+            response.raise_for_status()
             validated_response = BulkDataResponse.model_validate_json(response.text)
-            default_cards = [entry for entry in validated_response.data if entry.type == "default_cards"].pop()
-            oracle_cards = [entry for entry in validated_response.data if entry.type == "oracle_cards"].pop()
-            assert default_cards is not None
-            assert oracle_cards is not None
-            return BulkDataURLs(
-                default_cards=default_cards.jsonl_download_uri,
-                oracle_cards=oracle_cards.jsonl_download_uri,
+            return BulkDataURLs.model_validate(
+                {entry.type: entry.jsonl_download_uri for entry in validated_response.data}
             )
 
         def download_cards(url: str, path: Path) -> None:
@@ -466,67 +487,71 @@ class MTGIntegration(GameIntegration):
             print(f"Downloading oracle cards from {url}")
             download_cards(url, oracle_cards_path)
 
-        def row_to_canonical_card(row: CardRow) -> CanonicalCard | None:
-            try:
-                if row.layout == "art_series" or row.oracle_id is None:
-                    return None
+        def process_row(row: CardRow, mark_existing_as_default: bool) -> list[CanonicalCardFace]:
+            if row.layout == "art_series" or row.oracle_id is None:
+                return []
+            if row.id in new_cards_by_identifier:
+                if mark_existing_as_default:
+                    new_cards_by_identifier[row.id].is_default = True
+                return []
 
+            images = row.face_images()
+            if not images:
+                logger.warning("Skipping %s (%s): missing face image data", row.name, row.id)
+                return []
+
+            card_pk = existing_cards.get(row.id)
+            if card_pk is None:
                 if row.set not in expansions_by_code:
                     logger.warning("Skipping card %r: no expansion found with set code %r", row.name, row.set)
-                    return None
-
-                artist_name = row.artist
-                if artist_name not in artists_by_name.keys():
-                    artists_by_name[artist_name] = CanonicalArtist(name=artist_name)
-
-                return CanonicalCard(
+                    return []
+                if row.artist not in artists_by_name:
+                    artists_by_name[row.artist] = CanonicalArtist(name=row.artist)
+                new_cards_by_identifier[row.id] = CanonicalCard(
                     identifier=row.id,
                     canonical_id=row.oracle_id,
-                    name=row.name,
                     expansion=expansions_by_code[row.set],
-                    artist=artists_by_name[artist_name],
+                    artist=artists_by_name[row.artist],
                     collector_number=row.collector_number,
-                    is_default=False,
-                    image_hash=0,
-                    small_thumbnail_url=row.image_uris.small if row.image_uris else "",
-                    medium_thumbnail_url=row.image_uris.normal if row.image_uris else "",
                 )
-            except Exception as e:
-                print(f"encountered exception in CanonicalCard transformation: {e}")
-                return None
 
-        def process_row(
-            row: CardRow, pool: concurrent.futures.ThreadPoolExecutor, mark_existing_as_default: bool
-        ) -> concurrent.futures.Future[None] | None:
-            if mark_existing_as_default and row.id in new_cards_by_identifier.keys():
-                new_cards_by_identifier[row.id].is_default = True
-            elif row.id not in existing_card_identifiers:
-                card = row_to_canonical_card(row)
-                if card:
-                    new_cards_by_identifier[row.id] = card
-                    if card.small_thumbnail_url and hash_thumbnails:
-                        return pool.submit(cls.compute_image_hash, card)
-            return None
+            faces = []
+            for position, (name, uris) in enumerate(images):
+                if card_pk is not None:
+                    if (card_pk, position) in existing_faces:
+                        continue
+                    existing_faces.add((card_pk, position))
+                face = CanonicalCardFace(
+                    canonical_card_id=card_pk,
+                    name=name,
+                    position=position,
+                    small_thumbnail_url=uris.small,
+                    medium_thumbnail_url=uris.normal,
+                )
+                if card_pk is None:
+                    face.canonical_card = new_cards_by_identifier[row.id]
+                faces.append(face)
+            return faces
 
         def process_file(path: Path, counter: enlighten.Counter, mark_existing_as_default: bool) -> None:
             pending: deque[concurrent.futures.Future[None]] = deque()
-            with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
-                with open(path, "rb") as f:
-                    for line in f:
-                        line = line.rstrip(b"\n")
-                        if line in [b"[", b"]"]:
-                            continue
-                        decoded_line = line.decode("utf-8").rstrip(",")
-                        try:
-                            row = CardRow.model_validate_json(decoded_line)
-                            future = process_row(row, pool, mark_existing_as_default=mark_existing_as_default)
-                            if future is not None:
-                                pending.append(future)
-                                if len(pending) == 20:
-                                    pending.popleft().result()
-                            counter.update()
-                        except ValidationError:
-                            print(f"failed to validate line: {decoded_line}")
+            with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool, path.open("rb") as f:
+                for line_number, line in enumerate(f, start=1):
+                    line = line.strip().removesuffix(b",")
+                    if line in (b"", b"[", b"]"):
+                        continue
+                    try:
+                        row = CardRow.model_validate_json(line)
+                    except ValidationError as exc:
+                        logger.warning("Invalid Scryfall record at %s:%d: %s", path, line_number, exc)
+                        continue
+                    for face in process_row(row, mark_existing_as_default):
+                        new_faces.append(face)
+                        if hash_thumbnails and face.small_thumbnail_url:
+                            pending.append(pool.submit(cls.compute_image_hash, face))
+                            if len(pending) == 20:
+                                pending.popleft().result()
+                    counter.update()
                 for future in pending:
                     future.result()
 
@@ -545,12 +570,12 @@ class MTGIntegration(GameIntegration):
         process_default_cards()
         process_oracle_cards()
 
-        return list(new_cards_by_identifier.values()), list(artists_by_name.values())
+        return list(new_cards_by_identifier.values()), new_faces, list(artists_by_name.values())
 
     @classmethod
     def get_canonical_expansions(cls) -> list[CanonicalExpansion]:
         response = requests.get("https://api.scryfall.com/sets", headers=Scryfall.get_headers())
-        assert response.status_code == 200
+        response.raise_for_status()
         parsed_response = ExpansionResponse.model_validate_json(response.text)
         expansions: list[CanonicalExpansion] = [
             CanonicalExpansion(
