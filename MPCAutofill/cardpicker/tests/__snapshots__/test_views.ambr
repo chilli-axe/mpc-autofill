@@ -193,7 +193,7 @@
     'CARD': dict({
       'Brainstorm': dict({
         'canonicalArtist': dict({
-          'name': 'Artist 110',
+          'name': 'Brainstorm Artist',
         }),
         'canonicalCard': dict({
           'artist': None,
@@ -449,7 +449,7 @@
           'cards': list([
             dict({
               'canonicalArtist': dict({
-                'name': 'Artist 115',
+                'name': 'Brainstorm Artist',
               }),
               'canonicalCard': dict({
                 'artist': None,
@@ -783,7 +783,7 @@
       'cards': list([
         dict({
           'canonicalArtist': dict({
-            'name': 'Artist 117',
+            'name': 'Brainstorm Artist',
           }),
           'canonicalCard': dict({
             'artist': None,
@@ -2695,7 +2695,7 @@
       'cards': list([
         dict({
           'canonicalArtist': dict({
-            'name': 'Artist 67',
+            'name': 'Brainstorm Artist',
           }),
           'canonicalCard': dict({
             'artist': None,
@@ -3029,7 +3029,7 @@
       'cards': list([
         dict({
           'canonicalArtist': dict({
-            'name': 'Artist 66',
+            'name': 'Brainstorm Artist',
           }),
           'canonicalCard': dict({
             'artist': None,
@@ -3459,7 +3459,7 @@
       'cards': list([
         dict({
           'canonicalArtist': dict({
-            'name': 'Artist 68',
+            'name': 'Brainstorm Artist',
           }),
           'canonicalCard': dict({
             'artist': None,
@@ -3744,7 +3744,7 @@
       'cards': list([
         dict({
           'canonicalArtist': dict({
-            'name': 'Artist 77',
+            'name': 'Brainstorm Artist',
           }),
           'canonicalCard': dict({
             'artist': None,
@@ -3796,7 +3796,7 @@
       'cards': list([
         dict({
           'canonicalArtist': dict({
-            'name': 'Artist 76',
+            'name': 'Brainstorm Artist',
           }),
           'canonicalCard': dict({
             'artist': None,
@@ -3848,7 +3848,7 @@
       'cards': list([
         dict({
           'canonicalArtist': dict({
-            'name': 'Artist 75',
+            'name': 'Brainstorm Artist',
           }),
           'canonicalCard': dict({
             'artist': None,
@@ -3900,7 +3900,7 @@
       'cards': list([
         dict({
           'canonicalArtist': dict({
-            'name': 'Artist 74',
+            'name': 'Brainstorm Artist',
           }),
           'canonicalCard': dict({
             'artist': None,

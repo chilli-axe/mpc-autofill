@@ -115,6 +115,7 @@ def brainstorm_canonical_card(ice_expansion):
         canonical_id=uuid.UUID("36cd2364-d113-47d1-b2c4-b088d9eb88dd"),
         expansion=ice_expansion,
         collector_number="61",
+        artist__name="Brainstorm Artist",
     )
 
 
