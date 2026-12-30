@@ -17,30 +17,20 @@ def fix_whitespace(input_str: str) -> str:
     return re.sub(r"\s+", " ", input_str).strip()
 
 
-def to_searchable(input_str: str) -> str:
+_REMOVE_PUNCTUATION = str.maketrans("", "", string.punctuation + "’")
+_REMOVE_DIGITS = str.maketrans("", "", string.digits)
+
+
+def canonical_card_face_name_to_searchable(name: str) -> str:
+    return fix_whitespace(name.lower().replace("-", " ").translate(_REMOVE_PUNCTUATION))
+
+
+def card_name_to_searchable(input_str: str) -> str:
     if not input_str:
         return ""
 
-    # Convert a card name to a search-friendly string
-    # First, convert to lowercase
-    input_str = input_str.lower()
-
-    # Remove text inside brackets
-    input_str = re.sub(r"[\(\[].*?[\)\]]", "", input_str)
-
-    # Remove hyphens and substitute right apostrophes (’) for single quotes (')
-    input_str = input_str.replace("-", " ").replace("’", "'")
-
-    # Remove punctuation
-    input_str = input_str.translate(str.maketrans("", "", string.punctuation))
-
-    # Remove all digits
-    input_str = input_str.translate(str.maketrans("", "", string.digits))
-
-    # Fix whitespace
-    input_str = fix_whitespace(input_str)
-
-    return input_str
+    name = re.sub(r"[\(\[].*?[\)\]]", "", input_str)
+    return canonical_card_face_name_to_searchable(name.translate(_REMOVE_DIGITS))
 
 
-__all__ = ["text_to_list", "fix_whitespace", "to_searchable"]
+__all__ = ["text_to_list", "fix_whitespace", "canonical_card_face_name_to_searchable", "card_name_to_searchable"]

@@ -1,6 +1,6 @@
 import pytest
 
-from cardpicker.search.sanitisation import to_searchable
+from cardpicker.search.sanitisation import card_name_to_searchable
 
 
 class TestUtils:
@@ -35,6 +35,6 @@ class TestUtils:
         ],
     )
     def test_to_searchable(self, input_string, output) -> None:
-        assert to_searchable(input_string) == output
+        assert card_name_to_searchable(input_string) == output
 
     # endregion

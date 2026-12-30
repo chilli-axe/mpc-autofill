@@ -19,7 +19,7 @@ from cardpicker.models import (
     Source,
 )
 from cardpicker.schema_types import CardType, SearchSettings, SortBy
-from cardpicker.search.sanitisation import to_searchable
+from cardpicker.search.sanitisation import card_name_to_searchable
 
 POPULARITY_SORT_FIELDS = {
     SortBy.popularityTodayDescending: "-downloads_today",
@@ -64,7 +64,7 @@ def get_search(
         size__lte=get_scaled_maximum_size(search_settings),
     )
     if query:
-        name = FoldCardName(Value(to_searchable(query)))
+        name = FoldCardName(Value(card_name_to_searchable(query)))
         if search_settings.searchTypeSettings.fuzzySearch:
             words = SearchVector(FoldCardName("searchq"), config="simple")
             cards = cards.alias(words=words).filter(words=SearchQuery(name, config="simple"))

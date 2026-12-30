@@ -21,6 +21,7 @@ from cardpicker.schema_types import Card as SerialisedCard
 from cardpicker.schema_types import CardType, ChildElement, DownloadCounts, Game, SourceContribution, SourceType
 from cardpicker.schema_types import Source as SerialisedSource
 from cardpicker.schema_types import Tag as SerialisedTag
+from cardpicker.search.sanitisation import canonical_card_face_name_to_searchable
 from cardpicker.sources.source_types import SourceTypeChoices
 
 
@@ -124,6 +125,7 @@ class CanonicalCardFace(models.Model):
     canonical_card = models.ForeignKey(CanonicalCard, related_name="faces", on_delete=models.CASCADE)
     position = models.PositiveSmallIntegerField()
     name = models.TextField(db_index=True)
+    searchq = models.TextField(editable=False)
     image_hash = models.BigIntegerField(default=0)
     small_thumbnail_url = models.CharField(blank=True)
     medium_thumbnail_url = models.CharField(blank=True)
@@ -131,11 +133,19 @@ class CanonicalCardFace(models.Model):
     def __str__(self) -> str:
         return self.name
 
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        update_fields = kwargs.get("update_fields")
+        if update_fields is None or "name" in update_fields:
+            self.searchq = canonical_card_face_name_to_searchable(self.name)
+            if update_fields is not None:
+                kwargs["update_fields"] = {*update_fields, "searchq"}
+        super().save(*args, **kwargs)
+
     class Meta:
         ordering = ["position"]
         indexes = [
-            models.Index(FoldCardName("name"), name="canonical_face_name_exact"),
-            GinIndex(OpClass(FoldCardName("name"), name="gin_trgm_ops"), name="canonical_face_name_trigram"),
+            models.Index(FoldCardName("searchq"), name="canonical_face_name_exact"),
+            GinIndex(OpClass(FoldCardName("searchq"), name="gin_trgm_ops"), name="canonical_face_name_trigram"),
         ]
         constraints = [
             models.UniqueConstraint(fields=["canonical_card", "position"], name="canonical_face_unique_position"),

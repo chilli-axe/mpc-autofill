@@ -357,6 +357,7 @@ class TestMTGIntegration:
             MTGIntegration.import_canonical_cards_and_artists(path, path, hash_thumbnails=True)
             printing = CanonicalCard.objects.get()
             assert printing.is_default
+            assert list(printing.faces.values_list("searchq", flat=True)) == [name.lower() for name in names]
             assert list(printing.faces.values_list("name", "small_thumbnail_url", "image_hash")) == [
                 (name, url, _TEST_IMAGE_HASH) for name, url in zip(names, urls)
             ]

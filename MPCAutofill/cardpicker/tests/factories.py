@@ -5,7 +5,7 @@ import factory
 
 from cardpicker import models
 from cardpicker.models import Games
-from cardpicker.search.sanitisation import to_searchable
+from cardpicker.search.sanitisation import card_name_to_searchable
 
 
 class DFCPairFactory(factory.django.DjangoModelFactory):
@@ -44,7 +44,7 @@ class CardFactory(factory.django.DjangoModelFactory):
     source_verbose = factory.LazyAttribute(lambda o: f"{o.source.name} but verbose")
     folder_location = factory.LazyFunction(lambda: "path")
     dpi = factory.LazyFunction(lambda: 800)
-    searchq = factory.LazyAttribute(lambda o: to_searchable(o.name))
+    searchq = factory.LazyAttribute(lambda o: card_name_to_searchable(o.name))
     extension = factory.LazyFunction(lambda: "png")
     size = factory.LazyFunction(lambda: 100)
     language = factory.LazyAttribute(lambda o: "en")

@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from cardpicker.constants import DEFAULT_LANGUAGE, MAX_SIZE_MB
 from cardpicker.models import Card, CardTypes, Source
-from cardpicker.search.sanitisation import to_searchable
+from cardpicker.search.sanitisation import card_name_to_searchable
 from cardpicker.sources.api import Folder, Image
 from cardpicker.sources.source_types import SourceType, SourceTypeChoices
 from cardpicker.tags import Tags
@@ -59,7 +59,7 @@ def transform_image_into_object(source: Source, image: Image, tags: Tags) -> Car
     # this can also raise AssertionError
     language, name, extracted_tags, extension, canonical_card_pk, canonical_artist_pk = image.unpack_name(tags=tags)
 
-    searchable_name = to_searchable(name)
+    searchable_name = card_name_to_searchable(name)
     assert len(searchable_name) > 0, "Image is not searchable"
     dpi = 10 * round(int(image.height) * DPI_HEIGHT_RATIO / 10)
     source_verbose = source.name

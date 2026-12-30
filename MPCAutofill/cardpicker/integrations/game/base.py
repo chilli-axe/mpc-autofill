@@ -20,6 +20,7 @@ from cardpicker.models import (
     DFCPair,
 )
 from cardpicker.schema_types import Game
+from cardpicker.search.sanitisation import canonical_card_face_name_to_searchable
 from cardpicker.utils import section_timer
 
 
@@ -176,11 +177,13 @@ class GameIntegration(ABC):
         @section_timer("add_canonical_card_faces")
         def add_card_faces(card_faces_: list[CanonicalCardFace]) -> None:
             print(f"Syncing {len(card_faces_)} canonical card faces...")
+            for face in card_faces_:
+                face.searchq = canonical_card_face_name_to_searchable(face.name)
             CanonicalCardFace.objects.bulk_create(
                 card_faces_,
                 update_conflicts=True,
                 unique_fields=["canonical_card", "position"],
-                update_fields=["name", "small_thumbnail_url", "medium_thumbnail_url", "image_hash"],
+                update_fields=["name", "searchq", "small_thumbnail_url", "medium_thumbnail_url", "image_hash"],
             )
 
         cards, card_faces, artists = retrieve_all_cards_and_identifiers()

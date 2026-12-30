@@ -1811,6 +1811,21 @@ class TestCanonicalCardSearch:
         assert search(query="gust").json() == {"count": 0, "names": []}
         assert search(query=None, pageStart=1).json() == {"count": 1, "names": []}
 
+    def test_searchable_face_names(self, search, example_drive_1):
+        printing = CanonicalCardFactory(front__name="Urza’s Saga (2)")
+        CardFactory(source=example_drive_1, canonical_card=printing)
+        assert search(query="Urzas  Saga 2").json()["count"] == 1
+        assert search(query="Urzas // Saga 2").json()["count"] == 1
+        assert search(query="Urzas Saga").json()["count"] == 0
+
+        face = printing.faces.get()
+        face.name = "Kiki-Jiki, Mirror Breaker"
+        face.save(update_fields=["name"])
+        printing.faces.create(position=1, name="Urza's Saga")
+        assert search(query="Kiki Jiki Mirror Breaker//Urza’s Saga").json()["count"] == 0
+        result = search(query="Kiki Jiki Mirror Breaker").json()
+        assert result["names"][0]["name"] == "Kiki-Jiki, Mirror Breaker // Urza's Saga"
+
     def test_double_faced_printing(self, search, example_drive_1, django_assert_num_queries):
         front, back = "Huntmaster of the Fells", "Ravager of the Fells"
         printing = CanonicalCardFactory(front__name=front, front__small_thumbnail_url="front.jpg")
@@ -1820,7 +1835,12 @@ class TestCanonicalCardSearch:
         combined = f"{front} // {back}"
         oracle_id = str(printing.canonical_id)
 
-        for term in (front, back, combined):
+        for fuzzy in (False, True):
+            settings = deepcopy(BASE_SEARCH_SETTINGS)
+            settings["searchTypeSettings"]["fuzzySearch"] = fuzzy
+            assert search(query=combined, searchSettings=settings).json() == {"count": 0, "names": []}
+
+        for term in (front, back):
             with django_assert_num_queries(1):
                 result = search(query=term).json()
             assert result == {

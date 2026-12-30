@@ -26,6 +26,7 @@ from cardpicker.schema_types import (
     CanonicalCardSearchResponse,
     SortBy,
 )
+from cardpicker.search.sanitisation import canonical_card_face_name_to_searchable
 from cardpicker.search.search_functions import POPULARITY_SORT_FIELDS, get_search
 
 IMAGE_SORT_FIELDS = {
@@ -58,23 +59,28 @@ def _name_page(
     request: CanonicalCardSearchRequest, printings: QuerySet[CanonicalCard], image_order: str | None
 ) -> CanonicalCardSearchResponse:
     term = (request.query or "").strip()
-    query = FoldCardName(Value(term))
-    face_names = (
-        CanonicalCardFace.objects.filter(canonical_card=OuterRef("pk"))
-        .order_by()
-        .values("canonical_card")
-        .annotate(full_name=StringAgg("name", delimiter=" // ", ordering="position"))
-        .values("full_name")
-    )
-    printings = printings.alias(full_name=Subquery(face_names))
+    searchable = canonical_card_face_name_to_searchable(term)
+    if term and not searchable:
+        return CanonicalCardSearchResponse(count=0, names=[])
+    query = FoldCardName(Value(searchable))
+
+    def face_names(field: str) -> Subquery:
+        return Subquery(
+            CanonicalCardFace.objects.filter(canonical_card=OuterRef("pk"))
+            .order_by()
+            .values("canonical_card")
+            .annotate(full_name=StringAgg(field, delimiter=" // ", ordering="position"))
+            .values("full_name")
+        )
+
+    printings = printings.alias(full_name=face_names("name"), full_searchq=face_names("searchq"))
     if term:
-        name_field = "full_name" if "//" in term else "faces__name"
-        names = CanonicalCard.objects.alias(full_name=Subquery(face_names), folded=FoldCardName(name_field))
+        names = CanonicalCardFace.objects.alias(folded=FoldCardName("searchq"))
         if request.searchSettings.searchTypeSettings.fuzzySearch:
             names = names.filter(folded__contains=query)
         else:
             names = names.filter(folded=query)
-        printings = printings.filter(canonical_id__in=names.values("canonical_id"))
+        printings = printings.filter(canonical_id__in=names.values("canonical_card__canonical_id"))
 
     groups = printings.values("canonical_id").annotate(
         display_name=Coalesce(Min("full_name", filter=Q(is_default=True)), Min("full_name")),
@@ -86,9 +92,9 @@ def _name_page(
         groups = groups.alias(rank=Max("best_image") if descending else Min("best_image"))
         order.insert(0, "-rank" if descending else "rank")
     elif term and not request.sortBy:
-        groups = groups.alias(label=FoldCardName("display_name")).alias(
-            relevance=Case(When(label=query, then=0), When(label__startswith=query, then=1), default=2)
-        )
+        groups = groups.alias(
+            label=FoldCardName(Coalesce(Min("full_searchq", filter=Q(is_default=True)), Min("full_searchq")))
+        ).alias(relevance=Case(When(label=query, then=0), When(label__startswith=query, then=1), default=2))
         order.insert(0, "relevance")
 
     start = request.pageStart
