@@ -60,6 +60,7 @@ describe("worker image routing", () => {
     const response = await fetchWorker(`https://example.com/images/google_drive/${size}/image-id.jpg${query}`);
 
     // assert
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
     expect(await response.text()).toBe("image");
     expect(fetchMock).toHaveBeenCalledWith(`https://lh4.googleusercontent.com/d/image-id=${transform}`);
     const cached = await env.thumbnails.get(`image-id-${size}-google_drive`);
@@ -100,7 +101,9 @@ describe("worker image routing", () => {
 
   it("caches a large thumbnail at the requested quality and ignores valid DPI", async () => {
     // arrange
-    const fetchMock = vi.fn(async () => new Response("large", { headers: { "content-length": "5", "Access-Control-Allow-Origin": "*" } }));
+    const fetchMock = vi.fn(
+      async () => new Response("large", { headers: { "content-length": "5", "Access-Control-Allow-Origin": "https://upstream.example" } })
+    );
     vi.stubGlobal("fetch", fetchMock);
     const url = "https://example.com/images/google_drive/large/image-id.jpg";
     const headers = { Origin: "https://mpcfill.com" };
@@ -131,7 +134,7 @@ describe("worker image routing", () => {
 
     // assert
     expect(await readBody(hit)).toBe("large");
-    expect(hit.headers.get("Access-Control-Allow-Origin")).toBeNull();
+    expect(hit.headers.get("Access-Control-Allow-Origin")).toBe("*");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -143,6 +146,7 @@ describe("worker image routing", () => {
     const response = await fetchWorker(`https://example.com/images/google_drive/${size}/image-id.jpg`);
 
     // assert
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
     expect(response.status).toBe(503);
     expect(response.headers.get("Retry-After")).toBe("10");
     expect(await response.text()).toBe("unavailable");
@@ -160,6 +164,7 @@ describe("worker image routing", () => {
 
     // assert
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
     expect(await readBody(response)).toBe("cached-small");
     expect(response.headers.get("content-type")).toBe("image/jpg");
   });
@@ -185,6 +190,7 @@ describe("worker image routing", () => {
     const response = await fetchWorker("http://example.com/images/google_drive/full/image-id.jpg?dpi=600&jpgQuality=95");
 
     // assert
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
     expect(await response.text()).toBe("full-image");
     expect(fetchMock).toHaveBeenCalledWith("https://lh4.googleusercontent.com/d/image-id=h2220-rj-l95");
   });
@@ -267,6 +273,7 @@ describe("public Drive files", () => {
         redirect: "manual",
       },
     ]);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
     expect(await response.json()).toEqual({ name: "Simple Cube.png", sha256Checksum: "abc" });
   });
 
@@ -286,6 +293,7 @@ describe("public Drive files", () => {
     );
 
     // assert
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
     expect(response.status).toBe(429);
     expect(await response.text()).toBe("");
     expect(fetchMock).not.toHaveBeenCalled();
@@ -441,6 +449,7 @@ describe("public Drive files", () => {
     // assert
     expect(fetchMock.mock.calls[0][0]).toBe("https://drive.usercontent.google.com/download?export=download&id=image-id");
     expect(new Headers(fetchMock.mock.calls[0][1].headers).has("Authorization")).toBe(false);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(response.headers.get("Content-Type")).toBe("image/jpeg");
     expect(response.headers.get("Cache-Control")).toBe("no-transform");

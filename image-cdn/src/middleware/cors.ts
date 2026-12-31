@@ -3,7 +3,11 @@ import type { MiddlewareHandler } from "hono";
 const advertisedMethods = ["GET", "HEAD", "POST", "OPTIONS"];
 
 export const imageCors: MiddlewareHandler = async (c, next) => {
-  if (c.req.method !== "OPTIONS") return next();
+  if (c.req.method === "GET") {
+    await next();
+    c.header("Access-Control-Allow-Origin", "*");
+    return;
+  }
 
   const headers = c.req.raw.headers;
   const requestedHeaders = headers.get("Access-Control-Request-Headers");
