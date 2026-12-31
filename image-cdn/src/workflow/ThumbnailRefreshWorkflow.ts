@@ -1,21 +1,30 @@
 import type { WorkflowEvent } from "cloudflare:workers";
 import { WorkflowEntrypoint, WorkflowStep } from "cloudflare:workers";
+import { NonRetryableError } from "cloudflare:workflows";
 
-import { GoogleDriveService } from "../service/GoogleDriveService";
-import { R2Service } from "../service/R2Service";
-import { ImageSize } from "../types";
-import { getImageURL } from "../url";
+import { DriveBatchRateLimitError } from "../service/driveBatch";
+import { DriveConfigurationError, GoogleDriveClient } from "../service/GoogleDriveClient";
+import { ThumbnailService } from "../service/ThumbnailService";
+import { getThumbnailId, getThumbnailKey, thumbnailSizes } from "../thumbnail";
 
 const IMAGES_PER_R2_LIST_CALL = 1000;
 const R2_LIST_CALLS_PER_WORKFLOW_STEP = 10;
 
 export class ThumbnailRefreshWorkflow extends WorkflowEntrypoint<Env> {
   async run(event: WorkflowEvent<unknown>, step: WorkflowStep) {
-    let cursor: string | undefined = undefined;
-    let batchIndex: number = 0;
+    let cursor: string | undefined;
+    let batchIndex = 0;
 
     while (true) {
-      const { nextCursor, truncated } = await step.do(`process-batch-${batchIndex}`, async () => this.processBatch(batchIndex, cursor));
+      const { nextCursor, truncated } = await step.do(`process-batch-${batchIndex}`, async () => {
+        try {
+          return await this.processBatch(batchIndex, cursor);
+        } catch (error) {
+          if (error instanceof DriveConfigurationError) throw new NonRetryableError(error.message);
+          if (error instanceof DriveBatchRateLimitError) throw new NonRetryableError(error.message, error.part);
+          throw error;
+        }
+      });
       if (!truncated || nextCursor === undefined) {
         break;
       }
@@ -25,9 +34,9 @@ export class ThumbnailRefreshWorkflow extends WorkflowEntrypoint<Env> {
   }
 
   async processBatch(batchIndex: number, cursor: string | undefined): Promise<{ nextCursor: string | undefined; truncated: boolean }> {
-    const googleDriveService = new GoogleDriveService(this.env);
-    await googleDriveService.refreshAccessToken(this.env);
-    if (!googleDriveService.accessToken) {
+    const drive = new GoogleDriveClient(this.env);
+    await drive.refreshAccessToken();
+    if (!drive.accessToken) {
       throw new Error("Couldn't get access token");
     }
 
@@ -47,17 +56,10 @@ export class ThumbnailRefreshWorkflow extends WorkflowEntrypoint<Env> {
         } objects`
       );
 
-      const identifiers = [
-        ...new Set(
-          listed.objects.flatMap((obj) => {
-            const match = /^(.*)-(?:small|large)-google_drive$/.exec(obj.key);
-            return match ? [match[1]] : [];
-          })
-        ),
-      ];
-      const modifiedTimes = await googleDriveService.getBatchModifiedTimes(identifiers);
+      const identifiers = [...new Set(listed.objects.map((object) => getThumbnailId(object.key)).filter((id) => id !== undefined))];
+      const modifiedTimes = await drive.getBatchModifiedTimes(identifiers);
 
-      await Promise.all(listed.objects.map((obj) => this.checkAndPossiblyUpdateTheThumbnailsForAnObject(modifiedTimes, obj)));
+      await Promise.all(listed.objects.map((obj) => this.refreshIfStale(modifiedTimes, obj)));
 
       truncated = listed.truncated;
       nextCursor = listed.truncated ? listed.cursor : undefined;
@@ -69,23 +71,14 @@ export class ThumbnailRefreshWorkflow extends WorkflowEntrypoint<Env> {
     return { nextCursor, truncated };
   }
 
-  async checkAndPossiblyUpdateTheThumbnailsForAnObject(modifiedTimes: Map<string, Date | null>, object: R2Object): Promise<boolean> {
-    const re = /^(.*)-(?:small|large)-(google_drive)$/g;
-    const results = re.exec(object.key);
-    if (!results) {
-      console.log(`Couldn't extract identifier from ${object.key}`);
-      return false;
-    }
-    const identifier = results[1];
+  async refreshIfStale(modifiedTimes: Map<string, Date | null>, object: R2Object): Promise<boolean> {
+    const identifier = getThumbnailId(object.key);
+    if (identifier === undefined) return false;
     const googleDriveTime = modifiedTimes.get(identifier);
 
     if (googleDriveTime === null) {
       console.log(`Removing ${identifier} from system following 404...`);
-      await Promise.all(
-        (["small", "large"] as Array<ImageSize>).map((size) =>
-          this.env.thumbnails.delete(R2Service.getImageKey("google_drive", size, identifier))
-        )
-      );
+      await Promise.all(thumbnailSizes.map((size) => this.env.thumbnails.delete(getThumbnailKey({ id: identifier, size }))));
       return false;
     }
 
@@ -96,13 +89,8 @@ export class ThumbnailRefreshWorkflow extends WorkflowEntrypoint<Env> {
 
     if (googleDriveTime > object.uploaded) {
       console.log(`${identifier} is stale - refreshing thumbnails`);
-      await Promise.all(
-        (["small", "large"] as Array<ImageSize>).map((size) => {
-          const imageKey = R2Service.getImageKey("google_drive", size, identifier);
-          const imageURL = getImageURL("google_drive", size, undefined, 100, identifier);
-          return R2Service.putImage(this.env, imageURL, imageKey, true);
-        })
-      );
+      const thumbnails = new ThumbnailService(this.env.thumbnails);
+      await Promise.all(thumbnailSizes.map((size) => thumbnails.putImage({ id: identifier, size }, 100, true)));
       return true;
     }
 

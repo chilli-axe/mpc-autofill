@@ -34,7 +34,7 @@ describe("worker routing", () => {
     // assert
     expect(response.status).toBe(400);
     expect(await response.text()).toBe("Malformed URL.");
-    expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
   });
 
   it.each([...imageRoutes, "unknown"])("rejects POST before dispatching %s", async (path) => {

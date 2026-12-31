@@ -16,7 +16,7 @@ repos:
         args: [--unsafe]
       - id: end-of-file-fixer
       - id: trailing-whitespace
-        exclude: ".*/__snapshots__/.*" # trimming whitespace can break snapshot tests
+        exclude: (^|/)__snapshots__/|(^|/)worker-configuration\.d\.ts$ # trimming whitespace can break snapshot tests
   - repo: local
     hooks:
       - id: ty-backend

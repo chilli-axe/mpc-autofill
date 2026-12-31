@@ -22,5 +22,9 @@
       "esbuild",
       "workerd"
     ]
+  },
+  "dependencies": {
+    "hono": "^5.0.7",
+    "zod": "^4.6.7"
   }
 }
