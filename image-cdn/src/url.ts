@@ -1,28 +1,13 @@
-import { GoogleDriveService } from "./service/GoogleDriveService";
-import { ImageSize, ImageSizes, ImageType } from "./types";
-import { assertUnreachable } from "./utils";
-
-export const getImageURL = (
-  imageType: ImageType,
-  imageSize: ImageSize,
-  dpi: number | undefined,
-  jpgQuality: number,
-  imageIdentifier: string
-): string => {
-  switch (imageType) {
-    case "google_drive":
-      switch (imageSize) {
-        case "small":
-        case "large":
-          return GoogleDriveService.getImageURL(imageIdentifier, ImageSizes[imageSize], jpgQuality);
-        case "full": {
-          const height = dpi ? (dpi * 1110) / 300 : undefined;
-          return GoogleDriveService.getImageURL(imageIdentifier, height, jpgQuality);
-        }
-        default:
-          return assertUnreachable(imageSize);
-      }
-    default:
-      return assertUnreachable(imageType);
-  }
+// https://gist.github.com/Sauerstoffdioxid/2a0206da9f44dde1fdfce290f38d2703
+export const getLH4Params = (height: number | undefined, jpgQuality: number): string => {
+  const params = [];
+  if (height !== undefined) params.push(`h${height}`);
+  if (jpgQuality < 100) params.push("rj", `l${jpgQuality}`);
+  return params.length ? `=${params.join("-")}` : "";
 };
+
+export const getImageURL = (id: string, height: number | undefined, jpgQuality: number) =>
+  `https://lh4.googleusercontent.com/d/${id}${getLH4Params(height, jpgQuality)}`;
+
+export const getFullImageURL = (id: string, dpi: number | undefined, jpgQuality: number) =>
+  getImageURL(id, dpi ? (dpi * 1110) / 300 : undefined, jpgQuality);
