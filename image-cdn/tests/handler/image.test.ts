@@ -1,6 +1,6 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import worker from "../../src/";
 
@@ -17,6 +17,10 @@ const fetchWorker = async (url: string, init?: RequestInit<IncomingRequestCfProp
   await waitOnExecutionContext(ctx);
   return response;
 };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("worker image routing", () => {
   beforeEach(async () => {
@@ -39,6 +43,59 @@ describe("worker image routing", () => {
 
     const cached = await env.thumbnails.get(SMALL_IMAGE_KEY);
     expect(cached ? await readBody(cached) : undefined).toBe("fresh-small");
+    expect(cached?.httpMetadata?.contentType).toBe("image/jpg");
+  });
+
+  it.each([
+    ["small", "", "h400"],
+    ["small", "?jpgQuality=80", "h400-rj-l80"],
+    ["large", "", "h800"],
+    ["large", "?jpgQuality=85", "h800-rj-l85"],
+  ])("fetches and caches %s thumbnails with query %s", async (size, query, transform) => {
+    // arrange
+    const fetchMock = vi.fn(async () => new Response("image", { headers: { "content-length": "5" } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    // act
+    const response = await fetchWorker(`https://example.com/images/google_drive/${size}/image-id.jpg${query}`);
+
+    // assert
+    expect(await response.text()).toBe("image");
+    expect(fetchMock).toHaveBeenCalledWith(`https://lh4.googleusercontent.com/d/image-id=${transform}`);
+    const cached = await env.thumbnails.get(`image-id-${size}-google_drive`);
+    expect(cached && (await readBody(cached))).toBe("image");
+    expect(cached?.httpMetadata?.contentType).toBe("image/jpg");
+  });
+
+  it("does not overwrite a thumbnail cached by another request after a miss", async () => {
+    // arrange
+    vi.spyOn(env.thumbnails, "get").mockImplementationOnce(async () => {
+      await env.thumbnails.put(SMALL_IMAGE_KEY, "already cached");
+      return null;
+    });
+    const fetchMock = vi.fn(async () => new Response("proxy", { headers: { "content-length": "5" } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    // act
+    const response = await fetchWorker("https://example.com/images/google_drive/small/image-id.jpg");
+
+    // assert
+    expect(await response.text()).toBe("proxy");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const stored = await env.thumbnails.get(SMALL_IMAGE_KEY);
+    expect(stored && (await readBody(stored))).toBe("already cached");
+  });
+
+  it("serves a thumbnail without caching it when the source omits content length", async () => {
+    // arrange
+    vi.stubGlobal("fetch", async () => new Response("image"));
+
+    // act
+    const response = await fetchWorker("https://example.com/images/google_drive/small/image-id.jpg");
+
+    // assert
+    expect(await response.text()).toBe("image");
+    expect(await env.thumbnails.head(SMALL_IMAGE_KEY)).toBeNull();
   });
 
   it("caches a large thumbnail at the requested quality and ignores valid DPI", async () => {
@@ -107,16 +164,16 @@ describe("worker image routing", () => {
     expect(response.headers.get("content-type")).toBe("image/jpg");
   });
 
-  it("accepts nested paths as transformed image identifiers", async () => {
+  it.each(["path/id", "path%2Fid"])("preserves the raw transformed image identifier %s", async (id) => {
     // arrange
     const fetchMock = vi.fn(async () => new Response("image"));
     vi.stubGlobal("fetch", fetchMock);
 
     // act
-    await fetchWorker("https://example.com/images/google_drive/full/path/id.jpg");
+    await fetchWorker(`https://example.com/images/google_drive/full/${id}.jpg`);
 
     // assert
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith("https://lh4.googleusercontent.com/d/path/id");
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`https://lh4.googleusercontent.com/d/${id}`);
   });
 
   it("fetches full-size images directly with dpi and quality parameters", async () => {
@@ -135,6 +192,8 @@ describe("worker image routing", () => {
   it.each([
     ["", ""],
     ["?dpi=&jpgQuality=", ""],
+    ["?jpgQuality=100", ""],
+    ["?dpi=300", "=h1110"],
     ["?dpi=1&jpgQuality=1", "=h3.7-rj-l1"],
     ["?dpi=1500&jpgQuality=100", "=h5550"],
     ["?dpi=300px&jpgQuality=95.5", "=h1110-rj-l95"],
@@ -232,6 +291,90 @@ describe("public Drive files", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it.each(["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN"])(
+    "stops before authentication when %s is missing",
+    async (secret) => {
+      // arrange
+      const fetchMock = vi.fn().mockResolvedValueOnce(publicImage());
+      vi.stubGlobal("fetch", fetchMock);
+
+      // act
+      const result = fetchWorker(metadataURL, {}, { ...env, [secret]: "" });
+
+      // assert
+      await expect(result).rejects.toThrow(`${secret} not defined!`);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("retries token acquisition when Google rate limits the first request", async () => {
+    // arrange
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const delay = vi.spyOn(globalThis, "setTimeout");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(publicImage())
+      .mockResolvedValueOnce(new Response(null, { status: 429 }))
+      .mockResolvedValueOnce(Response.json({ access_token: "token" }))
+      .mockResolvedValueOnce(Response.json({ name: "image.png" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    // act
+    const response = await fetchWorker(metadataURL);
+
+    // assert
+    expect(delay).toHaveBeenCalledTimes(1);
+    expect(await response.json()).toEqual({ name: "image.png" });
+    expect(fetchMock.mock.calls.map(([url]) => url).slice(1, 3)).toEqual([
+      "https://www.googleapis.com/oauth2/v4/token",
+      "https://www.googleapis.com/oauth2/v4/token",
+    ]);
+  });
+
+  it("retries a locally throttled token request before contacting Google", async () => {
+    // arrange
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const delay = vi.spyOn(globalThis, "setTimeout");
+    const limit = vi
+      .fn()
+      .mockResolvedValueOnce({ success: true })
+      .mockResolvedValueOnce({ success: false })
+      .mockResolvedValue({ success: true });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(publicImage())
+      .mockResolvedValueOnce(Response.json({ access_token: "token" }))
+      .mockResolvedValueOnce(Response.json({ name: "image.png" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    // act
+    const response = await fetchWorker(metadataURL, {}, { ...env, GOOGLE_DRIVE_RATE_LIMITER: { limit } });
+
+    // assert
+    expect(delay).toHaveBeenCalledTimes(1);
+    expect(await response.json()).toEqual({ name: "image.png" });
+    expect(limit).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops after six locally throttled token attempts", async () => {
+    // arrange
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const delay = vi.spyOn(globalThis, "setTimeout");
+    const limit = vi.fn().mockResolvedValueOnce({ success: true }).mockResolvedValue({ success: false });
+    const fetchMock = vi.fn().mockResolvedValueOnce(publicImage());
+    vi.stubGlobal("fetch", fetchMock);
+
+    // act
+    const result = fetchWorker(metadataURL, {}, { ...env, GOOGLE_DRIVE_RATE_LIMITER: { limit } });
+
+    // assert
+    await expect(result).rejects.toThrow("Google Drive API error: 429 Too Many Requests");
+    expect(delay).toHaveBeenCalledTimes(6);
+    expect(limit).toHaveBeenCalledTimes(7);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("returns 502 when the token response has no access token", async () => {
     // arrange
     const fetchMock = vi.fn().mockResolvedValueOnce(publicImage()).mockResolvedValueOnce(Response.json({}));
@@ -304,13 +447,18 @@ describe("public Drive files", () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
   });
 
-  it.each(["metadata", "original"])("rejects invalid %s identifiers before fetching", async (route) => {
+  it.each([
+    ["metadata", "bad/id"],
+    ["original", "bad/id"],
+    ["metadata", "%61"],
+    ["original", "%61"],
+  ])("rejects the invalid %s identifier %s before fetching", async (route, id) => {
     // arrange
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
     // act
-    const response = await fetchWorker(`https://example.com/images/google_drive/${route}/bad/id`);
+    const response = await fetchWorker(`https://example.com/images/google_drive/${route}/${id}`);
 
     // assert
     expect(response.status).toBe(400);
