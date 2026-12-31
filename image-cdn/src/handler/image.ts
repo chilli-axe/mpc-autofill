@@ -1,8 +1,14 @@
+import { GoogleDriveService } from "../service/GoogleDriveService";
 import { R2Service } from "../service/R2Service";
 import { ImageSize, ImageType } from "../types";
 import { getImageURL } from "../url";
 
 export const handleImageRequest = async (url: URL, request: Request, env: Env, ctx: ExecutionContext): Promise<Response> => {
+  const driveFile = /^\/images\/google_drive\/(metadata|original)\/([a-zA-Z0-9_-]+)$/.exec(url.pathname);
+  if (driveFile) {
+    const drive = new GoogleDriveService(env);
+    return drive.getPublicImage(driveFile[2], driveFile[1] === "metadata");
+  }
   const pathRegex = new RegExp(/^\/images\/(google_drive)\/(small|large|full)\/(.+)\.jpg$/);
   const unpackedPath = pathRegex.exec(url.pathname);
   const rawDpi = url.searchParams.get("dpi");

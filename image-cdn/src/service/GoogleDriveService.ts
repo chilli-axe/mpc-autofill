@@ -1,14 +1,51 @@
 import { NonRetryableError } from "cloudflare:workflows";
 
 const IMAGES_PER_GOOGLE_DRIVE_BATCH_CALL = 100;
+let metadataToken: { value: string; expires: number } | undefined;
 
 export class GoogleDriveService {
   env: Env;
   accessToken: string | undefined;
+  private tokenExpiry = 0;
 
   constructor(env: Env) {
     this.env = env;
     this.accessToken = undefined;
+  }
+
+  async getPublicImage(id: string, metadata: boolean): Promise<Response> {
+    const { success } = await this.env.GOOGLE_DRIVE_RATE_LIMITER.limit({ key: "global-google-drive-rate-limit" });
+    if (!success) return new Response(null, { status: 429 });
+
+    // Prove anonymous download access before consulting the workflow account for metadata.
+    const url = `https://drive.usercontent.google.com/download?export=download&id=${id}`;
+    const image = await fetch(url, metadata ? { headers: { Range: "bytes=0-7" } } : {});
+    if (!image.ok) return new Response(null, { status: image.status });
+    const type = image.headers.get("Content-Type")?.split(";")[0];
+    if (type !== "image/png" && type !== "image/jpeg") return new Response(null, { status: 415 });
+    if (metadata) {
+      await image.body?.cancel();
+      return this.getImageMetadata(id);
+    }
+    return new Response(image.body, {
+      headers: { "Content-Type": type, "Cache-Control": "no-transform", "X-Content-Type-Options": "nosniff" },
+    });
+  }
+
+  private async getImageMetadata(id: string): Promise<Response> {
+    if (!metadataToken || Date.now() >= metadataToken.expires) {
+      await this.refreshAccessToken(this.env);
+      if (!this.accessToken) return new Response(null, { status: 502 });
+      metadataToken = { value: this.accessToken, expires: this.tokenExpiry };
+    }
+    const response = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?fields=name,sha256Checksum&supportsAllDrives=true`, {
+      headers: { Authorization: `Bearer ${metadataToken.value}` },
+      redirect: "manual",
+    });
+    if (response.status === 401) metadataToken = undefined;
+    if (!response.ok) return new Response(null, { status: response.status });
+    const { name, sha256Checksum } = await response.json<{ name: string; sha256Checksum?: string }>();
+    return Response.json({ name, sha256Checksum });
   }
 
   async delay(ms: number) {
@@ -81,12 +118,13 @@ export class GoogleDriveService {
       false
     );
 
-    const tokenData: { access_token?: string } = await tokenResponse.json();
+    const tokenData: { access_token?: string; expires_in?: number } = await tokenResponse.json();
     if (tokenData?.access_token == null) {
       console.warn("Failed to retrieve Google Drive access token", tokenData);
     }
 
     this.accessToken = tokenData?.access_token;
+    this.tokenExpiry = Date.now() + ((tokenData?.expires_in ?? 0) - 60) * 1000;
   }
 
   // Returns Date for found files, null for 404, absent entry for unexpected errors.
