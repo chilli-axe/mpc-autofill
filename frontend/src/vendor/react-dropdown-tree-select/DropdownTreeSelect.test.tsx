@@ -31,6 +31,49 @@ it("selects a nested tag found through inline search", async () => {
   ]);
 });
 
+it.each([".react-dropdown-tree-select", ".dropdown"])(
+  "closes when clicking empty space in %s",
+  async (selector) => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <DropdownTreeSelect
+        data={[{ label: "Foil", value: "foil" }]}
+        inlineSearchInput
+      />
+    );
+
+    const trigger = screen.getByRole("button");
+    await user.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await user.click(container.querySelector(selector)!);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+  }
+);
+
+it("closes when removing a tag from another dropdown", async () => {
+  const user = userEvent.setup();
+  render(
+    <>
+      <DropdownTreeSelect
+        data={[{ label: "Foil", value: "foil" }]}
+        inlineSearchInput
+        texts={{ label: "Finish" }}
+      />
+      <DropdownTreeSelect
+        data={[{ label: "Date", value: "date", checked: true }]}
+        inlineSearchInput
+      />
+    </>
+  );
+
+  const trigger = screen.getByRole("button", { name: "Finish" });
+  await user.click(trigger);
+  expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await user.click(screen.getByRole("button", { name: "Remove Date" }));
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText("Date")).not.toBeInTheDocument();
+});
+
 it("replaces the selection and closes the menu in radio mode", async () => {
   const user = userEvent.setup();
   const onChange = jest.fn();

@@ -108,7 +108,7 @@ class DropdownTreeSelect extends Component<
   };
 
   componentWillUnmount() {
-    document.removeEventListener("click", this.handleOutsideClick, false);
+    document.removeEventListener("click", this.handleOutsideClick, true);
   }
 
   handleClick = (callback?: () => void) => {
@@ -122,9 +122,9 @@ class DropdownTreeSelect extends Component<
       // register event listeners only if there is a state change
       if (showDropdown !== prevState.showDropdown) {
         if (showDropdown) {
-          document.addEventListener("click", this.handleOutsideClick, false);
+          document.addEventListener("click", this.handleOutsideClick, true);
         } else {
-          document.removeEventListener("click", this.handleOutsideClick, false);
+          document.removeEventListener("click", this.handleOutsideClick, true);
         }
       }
 
@@ -228,7 +228,7 @@ class DropdownTreeSelect extends Component<
     }
 
     if (isSingleSelect && !showDropdown) {
-      document.removeEventListener("click", this.handleOutsideClick, false);
+      document.removeEventListener("click", this.handleOutsideClick, true);
     }
 
     keyboardNavigation.adjustFocusedProps(currentFocusNode, node);
@@ -369,11 +369,11 @@ class DropdownTreeSelect extends Component<
         ]
           .filter(Boolean)
           .join(" ")}
-        ref={(node) => {
-          this.node = node;
-        }}
       >
         <div
+          ref={(node) => {
+            this.node = node;
+          }}
           className={[
             "dropdown",
             mode === "simpleSelect" && "simple-select",
