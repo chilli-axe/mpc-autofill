@@ -114,11 +114,11 @@ export const selectSortedFileDownloads = createSelector(
           ? // sort active downloads by name
             b.fileDownload.name.localeCompare(a.fileDownload.name)
           : !aActive && !bActive
-          ? // sort completed downloads by completed timestamp
-            new Date(b.fileDownload.completedTimestamp!).getTime() -
-            new Date(a.fileDownload.completedTimestamp!).getTime()
-          : // active downloads should be included first, and completed downloads second
-            Number(bActive) - Number(aActive);
+            ? // sort completed downloads by completed timestamp
+              new Date(b.fileDownload.completedTimestamp!).getTime() -
+              new Date(a.fileDownload.completedTimestamp!).getTime()
+            : // active downloads should be included first, and completed downloads second
+              Number(bActive) - Number(aActive);
       })
 );
 

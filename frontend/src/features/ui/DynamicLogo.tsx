@@ -34,7 +34,9 @@ const DynamicLogoContainer = styled.div`
   border-radius: 50%;
   // would like to do the first one of these with outline, but alas
   // all my homies hate safari
-  box-shadow: 0 0 0 4px black, 0 1rem 2rem rgba(0, 0, 0, 0.4);
+  box-shadow:
+    0 0 0 4px black,
+    0 1rem 2rem rgba(0, 0, 0, 0.4);
 `;
 
 const DynamicLogoLabel = styled.p`
@@ -264,8 +266,8 @@ export function DynamicLogo() {
   > = [
     [
       sampleCardsQuery.isSuccess
-        ? sampleCardsQuery.data["TOKEN"][0] ??
-          sampleCardsQuery.data["CARDBACK"][0]
+        ? (sampleCardsQuery.data["TOKEN"][0] ??
+          sampleCardsQuery.data["CARDBACK"][0])
         : null,
       FirstImageTransformWrapper,
     ],
@@ -325,7 +327,7 @@ export function DynamicLogo() {
                         key={`$logo-card${index}-image`}
                         cardDocument={
                           remoteBackendConfigured
-                            ? maybeCardDocument ?? SampleCardDocument
+                            ? (maybeCardDocument ?? SampleCardDocument)
                             : SampleCardDocument
                         }
                         hidden={false}

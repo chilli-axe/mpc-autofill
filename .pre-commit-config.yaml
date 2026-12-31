@@ -17,11 +17,6 @@ repos:
       - id: end-of-file-fixer
       - id: trailing-whitespace
         exclude: ".*/__snapshots__/.*" # trimming whitespace can break snapshot tests
-  - repo: https://github.com/pre-commit/mirrors-prettier
-    rev: "v2.7.1"
-    hooks:
-      - id: prettier
-        exclude: '/pnpm-lock\.yaml$'
   - repo: local
     hooks:
       - id: ty-backend
@@ -36,29 +31,16 @@ repos:
         entry: uv run --directory desktop-tool --locked ty check
         files: ^desktop-tool/.*(\.pyi?|pyproject\.toml|uv\.lock)$
         pass_filenames: false
-      - id: eslint-frontend
-        name: ESLint (frontend)
+      - id: oxlint
+        name: Oxlint
         language: system
-        entry: node frontend/node_modules/eslint/bin/eslint.js --config frontend/eslint.config.js --fix
-        files: ^frontend/.*\.tsx?$
-        require_serial: true
-      - id: eslint-github-release-reverse-proxy
-        name: ESLint (github-release-reverse-proxy)
-        language: system
-        entry: node github-release-reverse-proxy/node_modules/eslint/bin/eslint.js --config github-release-reverse-proxy/eslint.config.mjs --fix
-        files: ^github-release-reverse-proxy/.*\.tsx?$
+        entry: node_modules/.bin/oxlint --fix
+        files: ^(frontend|github-release-reverse-proxy|image-cdn|schemas)/.*\.tsx?$
         exclude: /worker-configuration\.d\.ts$
         require_serial: true
-      - id: eslint-image-cdn
-        name: ESLint (image-cdn)
+      - id: oxfmt
+        name: Oxfmt
         language: system
-        entry: node image-cdn/node_modules/eslint/bin/eslint.js --config image-cdn/eslint.config.mjs --fix
-        files: ^image-cdn/.*\.tsx?$
-        exclude: /worker-configuration\.d\.ts$
-        require_serial: true
-      - id: eslint-schemas
-        name: ESLint (schemas)
-        language: system
-        entry: node schemas/node_modules/eslint/bin/eslint.js --config schemas/eslint.config.mjs --fix
-        files: ^schemas/.*\.tsx?$
+        entry: node_modules/.bin/oxfmt --write --no-error-on-unmatched-pattern
+        types: [text]
         require_serial: true

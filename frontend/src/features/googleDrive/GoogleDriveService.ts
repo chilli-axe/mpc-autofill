@@ -70,9 +70,8 @@ export class GoogleDriveService {
     const url = `https://www.googleapis.com/drive/v3/${resource}?${params}`;
     const headers: Record<string, string> = { "X-Goog-Api-Key": this.apiKey };
     if (target?.resourceKey)
-      headers[
-        "X-Goog-Drive-Resource-Keys"
-      ] = `${target.id}/${target.resourceKey}`;
+      headers["X-Goog-Drive-Resource-Keys"] =
+        `${target.id}/${target.resourceKey}`;
     const MAX_RETRIES = 4;
     let delay = 1000;
 

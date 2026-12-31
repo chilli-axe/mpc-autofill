@@ -196,11 +196,10 @@ export interface FileDownload {
   missingFileNames?: Array<string>;
 }
 
-export interface EnqueueFileDownload
-  extends Omit<
-    FileDownload,
-    "completedTimestamp" | "status" | "progress" | "missingFileNames"
-  > {
+export interface EnqueueFileDownload extends Omit<
+  FileDownload,
+  "completedTimestamp" | "status" | "progress" | "missingFileNames"
+> {
   id: string;
 }
 
@@ -211,7 +210,7 @@ export interface FileDownloadsState {
 export type ProcessedLine = [
   number,
   ProjectMember | null,
-  ProjectMember | null
+  ProjectMember | null,
 ];
 
 export interface ToastsState {

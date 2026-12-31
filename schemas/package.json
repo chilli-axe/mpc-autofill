@@ -9,12 +9,7 @@
     "build": "tsx ./quicktype.ts"
   },
   "devDependencies": {
-    "@eslint/js": "*",
-    "@types/node": "^22.13.1",
-    "eslint": "*",
-    "eslint-plugin-simple-import-sort": "^12.1.1",
-    "globals": "*",
-    "typescript-eslint": "*"
+    "@types/node": "^22.13.1"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

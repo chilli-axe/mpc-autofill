@@ -57,9 +57,8 @@ export const GoogleDriveBackendConfig = () => {
       label: "Checking public access",
       callable: async (resources: GoogleDriveResource[]) => ({
         success: true,
-        nextArg: await clientSearchService.resolveGoogleDriveResources(
-          resources
-        ),
+        nextArg:
+          await clientSearchService.resolveGoogleDriveResources(resources),
       }),
     },
     {

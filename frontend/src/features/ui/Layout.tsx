@@ -35,9 +35,7 @@ export const ContentContainer = styled(Container)`
   overflow-x: hidden;
   top: ${NavbarHeight}px;
   position: fixed;
-  height: calc(
-    100vh - ${NavbarHeight}px
-  ); // for compatibility with older browsers
+  height: calc(100vh - ${NavbarHeight}px); // for compatibility with older browsers
   height: calc(100dvh - ${NavbarHeight}px); // handles the ios address bar
 `;
 

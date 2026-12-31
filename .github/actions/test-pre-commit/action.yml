@@ -5,32 +5,15 @@ runs:
   steps:
     - uses: pnpm/action-setup@v6
       with:
-        package_json_file: frontend/package.json
+        package_json_file: package.json
     - uses: actions/setup-node@v6
       with:
         node-version: "22"
         cache: pnpm
-        cache-dependency-path: "*/pnpm-lock.yaml"
-    - name: Install lint dependencies for changed TypeScript projects
+        cache-dependency-path: pnpm-lock.yaml
+    - name: Install Oxlint and Oxfmt
+      run: pnpm install --frozen-lockfile --ignore-scripts
       shell: bash
-      env:
-        BEFORE: ${{ github.event.before }}
-      run: |
-        if [[ -n "$BEFORE" && "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
-          git fetch --no-tags --depth=1 origin "$BEFORE" || BEFORE=""
-        else
-          BEFORE=""
-        fi
-
-        skip=()
-        for project in frontend github-release-reverse-proxy image-cdn schemas; do
-          if [[ -n "$BEFORE" ]] && git diff --quiet "$BEFORE" HEAD -- "$project/" .pre-commit-config.yaml .github/actions/test-pre-commit/; then
-            skip+=("eslint-$project")
-          else
-            pnpm --dir "$project" install --frozen-lockfile --ignore-scripts
-          fi
-        done
-        (IFS=,; echo "SKIP=${skip[*]}" >> "$GITHUB_ENV")
     - name: Set up uv
       uses: astral-sh/setup-uv@v10.4.0
       with:

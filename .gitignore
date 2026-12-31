@@ -180,6 +180,7 @@ frontend/public/mockServiceWorker.js
 
 # Playwright
 node_modules/
+.pnpm-store/
 /test-results/
 /playwright-report/
 /blob-report/

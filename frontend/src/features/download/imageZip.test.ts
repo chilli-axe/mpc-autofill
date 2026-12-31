@@ -39,7 +39,7 @@ const createResponse = (contents: string, ok: boolean = true) =>
   ({
     ok,
     arrayBuffer: async () => strToU8(contents).buffer,
-  } as Response);
+  }) as Response;
 
 const writeZip = (
   target: ReturnType<typeof createTarget>["target"],

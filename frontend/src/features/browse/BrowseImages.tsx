@@ -128,10 +128,10 @@ export function BrowseImages({ onBack, initialSource }: Props) {
       {inFavorites && !favorites?.size
         ? "No favorites yet."
         : filtered
-        ? "No images match these filters."
-        : term
-        ? "No matches in " + name + "."
-        : "No images available."}
+          ? "No images match these filters."
+          : term
+            ? "No matches in " + name + "."
+            : "No images available."}
       {term && selected && (
         <Button variant="link" onClick={() => choose()}>
           Search all sources
