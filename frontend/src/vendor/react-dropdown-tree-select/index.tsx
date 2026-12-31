@@ -64,24 +64,34 @@ class DropdownTreeSelect extends Component<
     };
   }
 
-  UNSAFE_componentWillReceiveProps(nextProps: DropdownTreeSelectProps) {
+  componentDidUpdate(prevProps: DropdownTreeSelectProps) {
+    const { props } = this;
+    if (
+      props.data === prevProps.data &&
+      props.mode === prevProps.mode &&
+      props.showPartiallySelected === prevProps.showPartiallySelected &&
+      props.searchPredicate === prevProps.searchPredicate &&
+      props.keepTreeOnSearch === prevProps.keepTreeOnSearch &&
+      props.keepChildrenOnSearch === prevProps.keepChildrenOnSearch &&
+      props.showDropdown === prevProps.showDropdown
+    ) {
+      return;
+    }
+
     this.treeManager = new TreeManager({
-      ...nextProps,
+      ...props,
       rootPrefixId: this.clientId,
     });
-    this.setState((prevState) => {
-      const focused =
-        prevState.currentFocus &&
-        this.treeManager.tree.get(prevState.currentFocus);
-      if (focused) focused._focused = true;
-      return {
-        showDropdown:
-          nextProps.showDropdown === "initial" ||
-          nextProps.showDropdown === "always" ||
-          prevState.showDropdown,
-        tags: this.treeManager.tags,
-        ...this.getSearchResults(prevState.searchTerm, nextProps),
-      };
+    const { currentFocus, searchTerm, showDropdown } = this.state;
+    const focused = currentFocus && this.treeManager.tree.get(currentFocus);
+    if (focused) focused._focused = true;
+    this.setState({
+      showDropdown:
+        props.showDropdown === "initial" ||
+        props.showDropdown === "always" ||
+        showDropdown,
+      tags: this.treeManager.tags,
+      ...this.getSearchResults(searchTerm),
     });
   }
 
@@ -92,7 +102,7 @@ class DropdownTreeSelect extends Component<
     }
 
     return {
-      ...this.getSearchResults("", this.props),
+      ...this.getSearchResults(""),
       searchTerm: "",
     };
   };
@@ -137,12 +147,13 @@ class DropdownTreeSelect extends Component<
     this.handleClick();
   };
 
-  getSearchResults(searchTerm: string, props: DropdownTreeSelectProps) {
+  getSearchResults(searchTerm: string) {
+    const { keepTreeOnSearch, keepChildrenOnSearch } = this.props;
     return searchTerm
       ? this.treeManager.filterTree(
           searchTerm,
-          props.keepTreeOnSearch,
-          props.keepChildrenOnSearch
+          keepTreeOnSearch,
+          keepChildrenOnSearch
         )
       : { tree: this.treeManager.restoreNodes(), allNodesHidden: false };
   }
@@ -154,7 +165,7 @@ class DropdownTreeSelect extends Component<
       this.treeManager.tree.get(this.state.currentFocus);
     if (focused) focused._focused = false;
     this.setState({
-      ...this.getSearchResults(searchTerm, this.props),
+      ...this.getSearchResults(searchTerm),
       searchTerm,
       currentFocus: undefined,
     });

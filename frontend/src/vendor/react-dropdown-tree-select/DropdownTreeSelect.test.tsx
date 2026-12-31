@@ -123,3 +123,29 @@ it("keeps the keyboard target mounted beyond the initial rows", async () => {
     expect.objectContaining(data[499]),
   ]);
 });
+
+it("keeps the active search when the options and selection change", async () => {
+  const user = userEvent.setup();
+  const matte = { label: "Matte", value: "matte" };
+  const foil = { label: "Foil", value: "foil" };
+  const { rerender } = render(
+    <DropdownTreeSelect data={[matte]} inlineSearchInput />,
+    { reactStrictMode: true }
+  );
+
+  await user.click(screen.getByRole("button"));
+  await user.type(screen.getByRole("textbox"), "foil");
+  expect(await screen.findByText("No matches found")).toBeInTheDocument();
+
+  rerender(
+    <DropdownTreeSelect
+      data={[{ ...matte, checked: true }, foil]}
+      inlineSearchInput
+    />
+  );
+  expect(
+    screen.getByRole("button", { name: "Remove Matte" })
+  ).toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: "Foil" })).toBeInTheDocument();
+  expect(screen.getAllByRole("treeitem")).toHaveLength(1);
+});
