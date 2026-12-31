@@ -46,10 +46,6 @@ import { Toggle } from "@/vendor/react-bootstrap-toggle";
 import { useClientSearchContext } from "../clientSearch/clientSearchContext";
 import { useRenderPDF } from "./useRenderPDF";
 
-const PDFPreview = (props: PDFProps & { url: string | undefined }) => {
-  return <iframe width="100%" height="100%" src={props.url} {...props} />;
-};
-
 const downloadPDF = async (
   props: Omit<PDFProps, "fileHandles">,
   clientSearchService: ClientSearchService,
@@ -1083,7 +1079,7 @@ export const PDFGenerator = ({
             disabled={showSpinner}
             style={{ height: 100 + "%", overflowY: "hidden" }}
           >
-            <PDFPreview url={url} {...debouncedPDFProps} fileHandles={{}} />
+            <iframe title="PDF preview" width="100%" height="100%" src={url} />
           </Blurrable>
         </Col>
       </Row>
