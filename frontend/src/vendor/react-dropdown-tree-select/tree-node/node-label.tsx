@@ -5,7 +5,8 @@ import RadioButton from "../radio";
 import type { TreeNode, TreeOptions } from "../types";
 
 interface Props
-  extends Pick<
+  extends
+    Pick<
       TreeOptions,
       "mode" | "clientId" | "onCheckboxChange" | "showPartiallySelected"
     >,

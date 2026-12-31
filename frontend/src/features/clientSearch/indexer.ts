@@ -131,8 +131,8 @@ export class Image {
     return this.folder.name.toLowerCase().includes("cardback")
       ? CardTypeSchema.Cardback
       : this.folder.name.toLowerCase().includes("token")
-      ? CardTypeSchema.Token
-      : CardTypeSchema.Card;
+        ? CardTypeSchema.Token
+        : CardTypeSchema.Card;
   }
 
   getFullPath(tags: Map<string, Tag>): Array<string> | null {

@@ -59,7 +59,9 @@ const OutlinedBSCardSubtitle = styled(BSCard.Subtitle)`
   outline-style: dashed;
   outline-width: 1px;
   outline-color: #999999;
-  transition: outline-style 0.2s ease-in-out, outline-color 0.2s ease-in-out;
+  transition:
+    outline-style 0.2s ease-in-out,
+    outline-color 0.2s ease-in-out;
   &:hover {
     outline-style: solid;
     outline-color: #ffffff;

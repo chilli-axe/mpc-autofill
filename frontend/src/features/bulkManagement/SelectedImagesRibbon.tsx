@@ -59,8 +59,9 @@ const HoverableRibbonText = styled(RibbonText)<{
   cursor: pointer;
 `;
 
-interface RibbonButtonProps
-  extends PropsWithChildren<ButtonHTMLAttributes<HTMLDivElement>> {
+interface RibbonButtonProps extends PropsWithChildren<
+  ButtonHTMLAttributes<HTMLDivElement>
+> {
   inDropdown: boolean;
   danger?: boolean;
 }

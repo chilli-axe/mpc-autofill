@@ -254,10 +254,10 @@ export function ActiveFilters({ filters, apply, printings }: FilterProps) {
     for (const item of filters[key]) {
       const label =
         key === "languages"
-          ? languages?.find((lang) => lang.code === item)?.name ?? item
+          ? (languages?.find((lang) => lang.code === item)?.name ?? item)
           : key === "excludesTags"
-          ? "No " + item
-          : item;
+            ? "No " + item
+            : item;
       chips.push({
         label,
         change: { [key]: filters[key].filter((value) => value !== item) },

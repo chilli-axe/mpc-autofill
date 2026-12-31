@@ -271,7 +271,8 @@ function ExploreResults({
                 {multiplePagesExist && (
                   <>
                     <b>{(pageStart + 1).toLocaleString()}</b> —
-                    <b>{(pageStart + currentPageSize).toLocaleString()}</b> of{" "}
+                    <b>{(pageStart + currentPageSize).toLocaleString()}</b>{" "}
+                    of{" "}
                   </>
                 )}
                 <b>{resultCount.toLocaleString()}</b> result

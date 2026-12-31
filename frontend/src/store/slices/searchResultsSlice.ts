@@ -264,8 +264,8 @@ export const selectSearchResultsForQueryOrDefault = createSelector(
           })
         ]
       : face === Back
-      ? cardbacks
-      : defaultEmptySearchResults
+        ? cardbacks
+        : defaultEmptySearchResults
 );
 
 //# endregion

@@ -38,11 +38,12 @@ beforeAll(() => {
   // we cannot use MSW to mock this ping out because ping.js works by loading favicon.ico as an image
   // therefore, we need to mock the ping implementation such that the server is always "alive"
   // typing these with `any` is pretty lazy but this is just in the test framework so who cares tbh
-  jest
-    .spyOn(Ping.prototype, "ping")
-    .mockImplementation(function (source: any, callback: any) {
-      return callback(null); // null indicates no error -> successful ping
-    });
+  jest.spyOn(Ping.prototype, "ping").mockImplementation(function (
+    source: any,
+    callback: any
+  ) {
+    return callback(null); // null indicates no error -> successful ping
+  });
 });
 
 beforeEach(() => {

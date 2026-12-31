@@ -127,11 +127,8 @@ export function useDownloadDecklist() {
   const { clientSearchService } = useClientSearchContext();
   return () =>
     Promise.resolve(
-      doFileDownload(
-        "text",
-        "decklist.txt",
-        (): Promise<boolean> =>
-          downloadDecklist(store.getState(), clientSearchService)
+      doFileDownload("text", "decklist.txt", (): Promise<boolean> =>
+        downloadDecklist(store.getState(), clientSearchService)
       )
     );
 }

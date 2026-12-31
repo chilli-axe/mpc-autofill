@@ -94,11 +94,8 @@ const useDownloadPDF = (
     recordDownloadCounts(identifiers);
     return Promise.resolve(setIsDownloading(true))
       .then(() =>
-        doFileDownload(
-          "pdf",
-          "cards.pdf",
-          (): Promise<boolean> =>
-            downloadPDF(props, clientSearchService, dispatch)
+        doFileDownload("pdf", "cards.pdf", (): Promise<boolean> =>
+          downloadPDF(props, clientSearchService, dispatch)
         )
       )
       .finally(() => setIsDownloading(false));

@@ -4,11 +4,10 @@ import { getAriaLabel } from "../a11y";
 import type { TextProps } from "../types";
 import { debounce } from "../utils";
 
-interface Props
-  extends Pick<
-    React.InputHTMLAttributes<HTMLInputElement>,
-    "onFocus" | "onBlur" | "disabled" | "readOnly" | "onKeyDown"
-  > {
+interface Props extends Pick<
+  React.InputHTMLAttributes<HTMLInputElement>,
+  "onFocus" | "onBlur" | "disabled" | "readOnly" | "onKeyDown"
+> {
   inputRef: React.Ref<HTMLInputElement>;
   texts?: TextProps;
   activeDescendant?: string;

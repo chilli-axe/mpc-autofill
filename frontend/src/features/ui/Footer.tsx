@@ -20,14 +20,15 @@ export default function Footer() {
           <a href="https://github.com/chilli-axe/mpc-autofill" target="_blank">
             GitHub
           </a>
-          {backendInfoQuery.isSuccess && backendInfoQuery.data?.reddit != null && (
-            <>
-              <Spacer />•<Spacer />
-              <a href={backendInfoQuery.data.reddit} target="_blank">
-                Reddit
-              </a>
-            </>
-          )}
+          {backendInfoQuery.isSuccess &&
+            backendInfoQuery.data?.reddit != null && (
+              <>
+                <Spacer />•<Spacer />
+                <a href={backendInfoQuery.data.reddit} target="_blank">
+                  Reddit
+                </a>
+              </>
+            )}
           {backendInfoQuery.isSuccess &&
             backendInfoQuery.data?.discord != null && (
               <>

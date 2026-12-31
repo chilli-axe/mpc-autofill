@@ -12,12 +12,8 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.2",
     "@cloudflare/workers-types": "^4.20240314.0",
-    "@eslint/js": "^9.39.5",
-    "eslint": "^9.39.5",
-    "eslint-plugin-simple-import-sort": "^12.1.1",
     "itty-router": "^5.0.24",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.77.0",
     "vitest": "^4.1.12",
     "wrangler": "^4.177.0"
   },

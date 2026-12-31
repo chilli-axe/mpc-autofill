@@ -9,7 +9,7 @@ import type {
 import nodeVisitor from "./nodeVisitor";
 
 type Focus = FlatNode | undefined;
-type NavAction = typeof NavActions[keyof typeof NavActions];
+type NavAction = (typeof NavActions)[keyof typeof NavActions];
 
 const Keys = {
   Up: "ArrowUp",

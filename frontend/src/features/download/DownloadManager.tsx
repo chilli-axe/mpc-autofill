@@ -78,8 +78,8 @@ export function FileDownloadEntry({
     status !== undefined
       ? toTitleCase(status)
       : progress !== undefined
-      ? `Downloading ${progress.completed} of ${progress.total}...`
-      : "Downloading...";
+        ? `Downloading ${progress.completed} of ${progress.total}...`
+        : "Downloading...";
   const isCancellable =
     status === undefined &&
     progress !== undefined &&

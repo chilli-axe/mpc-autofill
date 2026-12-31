@@ -190,15 +190,14 @@ export type ToggleExpanded = (id: string) => void;
 export type RemoveTag = (id: string, keyboard: boolean) => void;
 export type ActionHandler = (id: string, action: NodeAction) => void;
 
-export interface TreeOptions
-  extends Pick<
-    DropdownTreeSelectProps,
-    | "mode"
-    | "keepTreeOnSearch"
-    | "keepChildrenOnSearch"
-    | "showPartiallySelected"
-    | "readOnly"
-  > {
+export interface TreeOptions extends Pick<
+  DropdownTreeSelectProps,
+  | "mode"
+  | "keepTreeOnSearch"
+  | "keepChildrenOnSearch"
+  | "showPartiallySelected"
+  | "readOnly"
+> {
   clientId: string;
   onCheckboxChange: ToggleChecked;
   onNodeToggle: ToggleExpanded;

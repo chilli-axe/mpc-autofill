@@ -49,16 +49,13 @@ export function useDownloadDesktopTool() {
   const { clientSearchService } = useClientSearchContext();
   const directoryHandle = useLocalFilesDirectoryHandle();
   return (url: URL, fileName: string) =>
-    doFileDownload(
-      "desktop-tool",
-      fileName,
-      (): Promise<boolean> =>
-        downloadDesktopTool(
-          dispatch,
-          url,
-          fileName,
-          clientSearchService,
-          directoryHandle?.name
-        )
+    doFileDownload("desktop-tool", fileName, (): Promise<boolean> =>
+      downloadDesktopTool(
+        dispatch,
+        url,
+        fileName,
+        clientSearchService,
+        directoryHandle?.name
+      )
     );
 }

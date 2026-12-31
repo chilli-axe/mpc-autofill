@@ -9,6 +9,7 @@ JavaScript and TypeScript projects:
 Pre-commit hooks:
 
 - We use pre-commit hooks for enforcing type checks and code styling: https://pre-commit.com/
+- Run `pnpm install --frozen-lockfile` at the repository root for Oxlint and Oxfmt. Run `pnpm lint` and `pnpm exec oxfmt --check` there to check the whole repository.
 - Install [uv](https://docs.astral.sh/uv/getting-started/installation/) for Python development and hooks.
 - Install hooks with `uv tool install --python 3.13 pre-commit` then `pre-commit install`.
 - The hooks are configured to write changes to files which fail the hooks. The standard workflow is:

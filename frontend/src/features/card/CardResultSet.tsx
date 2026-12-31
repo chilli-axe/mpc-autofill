@@ -53,15 +53,15 @@ function groupResults(
       facetBy === "Source"
         ? card.source
         : facetBy === "Printing"
-        ? card.canonicalCard?.expansionName
-        : card.canonicalArtist?.name;
+          ? card.canonicalCard?.expansionName
+          : card.canonicalArtist?.name;
     if (key == null) {
       unknown.push(id);
       continue;
     }
     let section = groups.get(key);
     if (!section) {
-      const title = facetBy === "Source" ? sourceNames[key] ?? key : key;
+      const title = facetBy === "Source" ? (sourceNames[key] ?? key) : key;
       section = { key, title, items: [] };
       groups.set(key, section);
     }

@@ -253,16 +253,8 @@ export function useDownloadXML() {
     ];
     recordDownloadCounts(identifiers);
     return Promise.resolve(
-      doFileDownload(
-        "xml",
-        "cards.xml",
-        (): Promise<boolean> =>
-          downloadXML(
-            dispatch,
-            state,
-            clientSearchService,
-            directoryHandle?.name
-          )
+      doFileDownload("xml", "cards.xml", (): Promise<boolean> =>
+        downloadXML(dispatch, state, clientSearchService, directoryHandle?.name)
       )
     );
   };

@@ -11,7 +11,7 @@ const createEnv = (overrides: Partial<Env> = {}) =>
       limit: vi.fn(async () => ({ success: true })),
     },
     ...overrides,
-  } as unknown as Env);
+  }) as unknown as Env;
 
 beforeEach(() => {
   vi.unstubAllGlobals();
