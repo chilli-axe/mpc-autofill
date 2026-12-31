@@ -2,7 +2,11 @@ import { expect } from "@playwright/test";
 import { http, HttpResponse } from "msw";
 
 import { computeSearchQueryHashKey } from "@/common/processing";
-import { CanonicalCardSearchRequest, CardType } from "@/common/schema_types";
+import {
+  CanonicalCardSearchRequest,
+  CardType,
+  SortBy,
+} from "@/common/schema_types";
 import {
   cardDocument1,
   cardDocument2,
@@ -186,8 +190,8 @@ test("printings page by name and set, then add preloaded versions as independent
   await expect(page.getByTestId("front-slot1")).toContainText("2 / 2");
   expect(requests).toMatchObject([
     { query: null, pageStart: 0, pageSize: 8 },
-    { query: "Island", pageStart: 0, pageSize: 8 },
-    { query: "Island", pageStart: 8, pageSize: 8 },
+    { query: "island", pageStart: 0, pageSize: 8 },
+    { query: "island", pageStart: 8, pageSize: 8 },
     { canonicalId: island.canonicalId, pageStart: 0, pageSize: 6 },
     { canonicalId: island.canonicalId, pageStart: 6, pageSize: 6 },
   ]);
@@ -252,7 +256,7 @@ test("an empty query lists matching names as filters and search type change", as
   expect(requests[3].canonicalId).toBe(island.canonicalId);
   for (const request of requests.slice(2)) {
     expect(request.searchSettings.filterSettings.minimumDPI).toBe(400);
-    expect(request).not.toHaveProperty("sortBy");
+    expect(request.sortBy).toBe(SortBy.DateCreatedDescending);
   }
   await panel.getByRole("button", { name: "Remove 400+ DPI" }).click();
   await expect(firstName).toBeVisible();
@@ -329,7 +333,7 @@ test("either face opens the same printing with both thumbnails and versions", as
       panel.getByRole("button", { name: "Brainstorm 2 printings" })
     ).toBeVisible();
   }
-  expect(queries).toEqual([front, back]);
+  expect(queries).toEqual([front.toLowerCase(), back.toLowerCase()]);
 });
 
 test("printing thumbnails show a spinner until each image loads or fails", async ({

@@ -2,6 +2,7 @@ import styled from "@emotion/styled";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Button from "react-bootstrap/Button";
 
+import { processQuery } from "@/common/processing";
 import { CanonicalCardName } from "@/common/schema_types";
 import { Blurrable } from "@/components/Blurrable";
 import { Icon } from "@/components/icon";
@@ -81,7 +82,7 @@ export function BrowsePrintings({ onBack }: { onBack: () => void }) {
   const searchInput = useRef<HTMLInputElement>(null);
   const filterButton = useRef<HTMLButtonElement>(null);
   const { global, url, filters, tags, favorites, term, debouncing } =
-    useBrowseSearch(query, selection);
+    useBrowseSearch(processQuery(query), selection);
   const filtered = hasFilters(filters, printingDefaults);
   const criteria = useMemo(() => {
     const { searchSettings, cardIdentifiers } = browseCriteria(

@@ -357,7 +357,10 @@ test("typing inside a local folder never sends that search to the server", async
     target: { value: "Mountain" },
   });
   expect(image.closest("[inert]")).toHaveStyle({ filter: "blur(8px)" });
-  expect(screen.getByRole("status")).toHaveTextContent("Loading...");
+  const searchStatus = screen
+    .getAllByRole("status")
+    .find((status) => !status.closest("[inert]"));
+  expect(searchStatus).toHaveTextContent("Loading...");
   await waitFor(() =>
     expect(search).toHaveBeenLastCalledWith(
       "local",

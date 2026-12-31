@@ -4,7 +4,6 @@ import Button from "react-bootstrap/Button";
 import { useDebounce } from "use-debounce";
 
 import { NavbarHeight } from "@/common/constants";
-import { processQuery } from "@/common/processing";
 import { useAppSelector } from "@/common/types";
 import { Icon } from "@/components/icon";
 import { api } from "@/store/api";
@@ -83,7 +82,7 @@ export function useBrowseSearch(
       ? selectFavoriteIdentifiersSet(state)
       : undefined
   );
-  const value = processQuery(query);
+  const value = query.trim();
   const [debounced] = useDebounce(value, 300);
   const term = value ? debounced : "";
   return {
