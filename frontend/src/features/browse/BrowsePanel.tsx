@@ -4,6 +4,7 @@ import Button from "react-bootstrap/Button";
 import { useDebounce } from "use-debounce";
 
 import { NavbarHeight } from "@/common/constants";
+import { processQuery } from "@/common/processing";
 import { useAppSelector } from "@/common/types";
 import { Icon } from "@/components/icon";
 import { api } from "@/store/api";
@@ -18,7 +19,6 @@ import {
   defaults,
   printingDefaults,
 } from "./browseSearch";
-import { processQuery } from "@/common/processing";
 
 export const Browser = styled.section`
   display: flex;
