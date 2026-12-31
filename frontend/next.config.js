@@ -6,6 +6,11 @@ export const nextConfig = {
   output: "export",
   images: { unoptimized: true },
   compiler: { styledComponents: true },
+  // Bootstrap 5 and Bootswatch share Sass variables across @import boundaries.
+  sassOptions: {
+    quietDeps: true,
+    silenceDeprecations: ["import"],
+  },
   reactStrictMode: true,
 };
 
