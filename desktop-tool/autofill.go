@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -15,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/huh"
+	"github.com/spf13/cobra"
 	"mpc-autofill/src"
 )
 
@@ -24,33 +24,58 @@ type options struct {
 	threshold, dpi, quality                   int
 }
 
-func toggle(positive, negative, help string, dest *bool, initial bool) {
-	flag.BoolVar(dest, positive, initial, help)
-	flag.BoolFunc(negative, help, func(value string) error {
-		v, err := strconv.ParseBool(value)
-		*dest = !v
-		return err
-	})
+func newCommand(p prompt) *cobra.Command {
+	var o options
+	cmd := &cobra.Command{
+		Use:           "mpc-autofill",
+		Short:         "Fill card printing projects from MPC Autofill order XML files.",
+		Args:          cobra.NoArgs,
+		SilenceErrors: true,
+		SilenceUsage:  true,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			o.setDefaults()
+			if cmd.Flags().NFlag() == 0 {
+				if err := p.configure(&o); err != nil {
+					return err
+				}
+			}
+			return run(cmd.Context(), p, o)
+		},
+	}
+	o.bindFlags(cmd)
+	return cmd
 }
 
-func parseOptions() options {
-	var o options
-	flag.StringVar(&o.directory, "directory", "", "The directory to search for order XML files.")
-	flag.StringVar(&o.directory, "d", "", "Alias for --directory")
-	flag.StringVar(&o.browser, "browser", "", "The web browser to use for sign-in and saved projects ("+strings.Join(src.Browsers, ", ")+").")
-	flag.StringVar(&o.browser, "b", "", "Alias for --browser")
-	flag.StringVar(&o.binary, "binary-location", "", "The file path to your browser's binary (executable). You only need to specify this if you have installed your browser of choice but the tool is unable to locate it at startup. This is most likely to occur if using the Brave browser.")
-	flag.StringVar(&o.site, "site", src.Sites[0].Name, "The card printing site into which your order should be auto-filled.")
-	toggle("auto-save", "no-auto-save", "If this flag is passed, the tool will automatically save your project to your account after processing each batch of cards.", &o.save, true)
-	flag.IntVar(&o.threshold, "auto-save-threshold", 5, "Controls how often the project should be saved in terms of the number of cards uploaded.")
-	toggle("allowsleep", "disallow-sleep", "Controls whether the system is allowed to fall asleep during execution.", &o.allowSleep, false)
-	toggle("image-post-processing", "no-image-post-processing", "Download optimised images from the MPC Autofill CDN. Disable to download originals verified against Google Drive checksums.", &o.process, true)
-	flag.IntVar(&o.dpi, "max-dpi", 800, "Images above this DPI will be downscaled to it before being uploaded to the targeted site.")
-	flag.IntVar(&o.quality, "jpeg-quality", 95, "JPEG quality for CDN downloads. Use 100 to preserve the source format where possible.")
-	toggle("combine-orders", "no-combine-orders", "If True, compatible orders will be combined into a single order where possible.", &o.combine, true)
-	flag.StringVar(&o.level, "log-level", "INFO", "Controls the level of logs written to standard output.")
-	flag.BoolVar(&o.debug, "write-debug-logs", false, "If True, debug logs about the tool's actions will be logged to autofill_log.txt in the tool's directory.")
-	flag.Parse()
+func (o *options) bindFlags(cmd *cobra.Command) {
+	flags := cmd.Flags()
+	negativeBool := func(dest *bool, name, help string) {
+		flags.BoolFunc(name, help, func(value string) error {
+			v, err := strconv.ParseBool(value)
+			*dest = !v
+			return err
+		})
+	}
+
+	flags.StringVarP(&o.directory, "directory", "d", "", "Search for order XML files in this directory (defaults to the executable's directory).")
+	flags.StringVarP(&o.browser, "browser", "b", "", "Browser to use for sign-in and saved projects ("+strings.Join(src.Browsers, ", ")+").")
+	flags.StringVar(&o.binary, "binary-location", "", "Path to the browser executable if it cannot be located automatically.")
+	flags.StringVar(&o.site, "site", src.Sites[0].Name, "Card printing site to fill the order on.")
+	flags.BoolVar(&o.save, "auto-save", true, "Save the project after each batch of cards.")
+	negativeBool(&o.save, "no-auto-save", "Disable automatic saving.")
+	flags.IntVar(&o.threshold, "auto-save-threshold", 5, "Number of cards to upload between saves.")
+	flags.BoolVar(&o.allowSleep, "allowsleep", false, "Allow the system to sleep during execution.")
+	negativeBool(&o.allowSleep, "disallow-sleep", "Keep the system awake during execution.")
+	flags.BoolVar(&o.process, "image-post-processing", true, "Download optimised images from the MPC Autofill CDN.")
+	negativeBool(&o.process, "no-image-post-processing", "Download originals verified against Google Drive checksums.")
+	flags.IntVar(&o.dpi, "max-dpi", 800, "Maximum image resolution in DPI (100–1200).")
+	flags.IntVar(&o.quality, "jpeg-quality", 95, "JPEG quality for CDN downloads (1–100). Use 100 to preserve the source format where possible.")
+	flags.BoolVar(&o.combine, "combine-orders", true, "Combine compatible orders where possible.")
+	negativeBool(&o.combine, "no-combine-orders", "Keep orders separate.")
+	flags.StringVar(&o.level, "log-level", "INFO", "Log level for standard output.")
+	flags.BoolVar(&o.debug, "write-debug-logs", false, "Write debug logs to autofill_log.txt.")
+}
+
+func (o *options) setDefaults() {
 	if o.browser == "" {
 		o.browser = src.DefaultBrowser()
 	}
@@ -62,7 +87,6 @@ func parseOptions() options {
 			o.directory = "."
 		}
 	}
-	return o
 }
 
 type prompt struct {
@@ -89,14 +113,6 @@ func (p prompt) ask(message string) (string, error) {
 }
 
 func run(ctx context.Context, p prompt, o options) error {
-	if flag.NArg() != 0 {
-		return fmt.Errorf("unexpected argument %q", flag.Arg(0))
-	}
-	if len(os.Args) == 1 {
-		if err := p.configure(&o); err != nil {
-			return err
-		}
-	}
 	if o.threshold < 1 || o.dpi < 100 || o.dpi > 1200 || o.quality < 1 || o.quality > 100 {
 		return fmt.Errorf("invalid save threshold, DPI or JPEG quality, see --help")
 	}
@@ -213,12 +229,13 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	p := prompt{ctx, bufio.NewScanner(os.Stdin)}
-	err := run(ctx, p, parseOptions())
+	cobra.MousetrapHelpText = "" // Allow interactive launches from Windows Explorer.
+	err := newCommand(p).ExecuteContext(ctx)
 	if err != nil {
 		if errors.Is(err, huh.ErrUserAborted) || ctx.Err() != nil {
 			return
 		}
-		fmt.Fprintf(os.Stderr, "An uncaught exception occurred:\n%s\n\n", err)
+		fmt.Fprintf(os.Stderr, "Error: %s\n", err)
 		if len(os.Args) == 1 {
 			p.ask("Press Enter to exit.")
 		}
