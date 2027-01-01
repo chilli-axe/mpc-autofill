@@ -29,17 +29,19 @@ func TestBrowserSession(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/login.aspx":
-			w.Header().Add("Set-Cookie", "account=initial; HttpOnly; Path=/")
-			w.Header().Add("Set-Cookie", "old=expired; Path=/")
+			w.Header().Add("Set-Cookie", "ASP.NET_SessionId=initial; HttpOnly; Path=/")
+			w.Header().Add("Set-Cookie", "__pcunck=initial; Path=/")
 			fmt.Fprint(w, `<a href="/logout.aspx">Log out</a>`)
 		case "/design/dn_temporary_designes.aspx":
 			http.Redirect(w, r, "/edit?ssid=saved", http.StatusFound)
 		case "/update":
-			if c, err := r.Cookie("account"); err != nil || c.Value != "initial" {
-				t.Error("missing login cookie")
+			for _, name := range []string{"__pcunck", "ASP.NET_SessionId"} {
+				if c, err := r.Cookie(name); err != nil || c.Value != "initial" {
+					t.Errorf("missing %s cookie", name)
+				}
 			}
-			w.Header().Add("Set-Cookie", "account=updated; Path=/; HttpOnly; SameSite=Lax; Max-Age=120")
-			w.Header().Add("Set-Cookie", "old=; Max-Age=0; Path=/")
+			w.Header().Add("Set-Cookie", "ASP.NET_SessionId=updated; Path=/; HttpOnly; SameSite=Lax; Max-Age=120")
+			w.Header().Add("Set-Cookie", "__pcunck=; Max-Age=0; Path=/")
 		case "/review":
 			review <- r.Header.Get("Cookie")
 		}
@@ -79,7 +81,7 @@ func TestBrowserSession(t *testing.T) {
 	d.Close()
 	select {
 	case got := <-review:
-		if got != "account=updated" {
+		if got != "ASP.NET_SessionId=updated" {
 			t.Fatalf("review cookies: %q", got)
 		}
 	case <-ctx.Done():
@@ -100,7 +102,7 @@ func TestBrowserSession(t *testing.T) {
 }
 
 func TestFirefoxCookieScope(t *testing.T) {
-	change := cookieChange{origin: url.URL{Host: "www.makeplayingcards.com", Path: "/design/save.aspx"}, cookie: http.Cookie{Name: "account"}}
+	change := cookieChange{origin: url.URL{Host: "www.makeplayingcards.com", Path: "/design/save.aspx"}, cookie: http.Cookie{Name: "ASP.NET_SessionId"}}
 	filter := change.firefoxFilter()
 	if filter["domain"] != "www.makeplayingcards.com" || filter["path"] != "/design" {
 		t.Fatal(filter)

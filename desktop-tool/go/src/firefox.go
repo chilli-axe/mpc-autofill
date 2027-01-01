@@ -114,7 +114,19 @@ func (f *firefox) state(ctx context.Context) (pageState, error) {
 	return state, err
 }
 
-func (f *firefox) cookies(ctx context.Context) ([]browserCookie, error) {
+func (f *firefox) cookies(ctx context.Context, _ string) ([]browserCookie, error) {
+	var cookies []browserCookie
+	for _, name := range requiredCookies {
+		matches, err := f.cookiesByName(ctx, name)
+		if err != nil {
+			return nil, err
+		}
+		cookies = append(cookies, matches...)
+	}
+	return cookies, nil
+}
+
+func (f *firefox) cookiesByName(ctx context.Context, name string) ([]browserCookie, error) {
 	var response struct {
 		Cookies []struct {
 			Name, Domain, Path string
@@ -123,7 +135,7 @@ func (f *firefox) cookies(ctx context.Context) ([]browserCookie, error) {
 			Value              struct{ Type, Value string }
 		}
 	}
-	if err := f.call(ctx, "storage.getCookies", map[string]any{}, &response); err != nil {
+	if err := f.call(ctx, "storage.getCookies", map[string]any{"filter": map[string]string{"name": name}}, &response); err != nil {
 		return nil, err
 	}
 	cookies := make([]browserCookie, 0, len(response.Cookies))

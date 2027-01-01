@@ -1,15 +1,19 @@
 package src
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"golang.org/x/net/publicsuffix"
 )
+
+var requiredCookies = []string{"__pcunck", "ASP.NET_SessionId"}
 
 type cookieChange struct {
 	origin url.URL
@@ -27,16 +31,29 @@ func newJar() *sessionJar {
 	return &sessionJar{Jar: jar}
 }
 
+func (j *sessionJar) Cookies(u *url.URL) []*http.Cookie {
+	cookies := j.Jar.Cookies(u)
+	names := make([]string, len(cookies))
+	for i, c := range cookies {
+		names[i] = c.Name
+	}
+	debug.Printf("Request cookies %s%s: %v", u.Host, u.Path, names)
+	return cookies
+}
+
 func (j *sessionJar) SetCookies(u *url.URL, cookies []*http.Cookie) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	previous := j.Jar.Cookies(u)
 	j.Jar.SetCookies(u, cookies)
 	for _, cookie := range cookies {
 		c := *cookie
 		if c.MaxAge > 0 {
 			c.Expires = time.Unix(time.Now().Unix()+int64(c.MaxAge), 0)
 		}
-		j.changes = append(j.changes, cookieChange{*u, c})
+		change := cookieChange{*u, c}
+		debug.Printf("Set-Cookie %s%s: %s %s domain=%q path=%q", u.Host, u.Path, c.Name, change.status(previous), c.Domain, c.Path)
+		j.changes = append(j.changes, change)
 	}
 }
 
@@ -44,6 +61,21 @@ type browserCookie struct {
 	Name, Value, Domain, Path string
 	Secure, HTTPOnly          bool
 	Expires                   float64
+}
+
+func (change cookieChange) status(previous []*http.Cookie) string {
+	if change.expired() {
+		return "expired"
+	}
+	for _, old := range previous {
+		if old.Name == change.cookie.Name {
+			if old.Value == change.cookie.Value {
+				return "unchanged"
+			}
+			return "changed"
+		}
+	}
+	return "new"
 }
 
 func (change cookieChange) expired() bool {
@@ -64,7 +96,7 @@ func (change cookieChange) sameSite() string {
 }
 
 func (d *HTTPDriver) importCookies() error {
-	cookies, err := d.browser.cookies(d.ctx)
+	cookies, err := d.browser.cookies(d.ctx, d.site.BaseURL)
 	if err != nil {
 		return err
 	}
@@ -73,14 +105,13 @@ func (d *HTTPDriver) importCookies() error {
 	if err != nil {
 		return err
 	}
-	root := strings.TrimPrefix(site.Hostname(), "www.")
+	host := site.Hostname()
+	root := strings.TrimPrefix(host, "www.")
 	for _, c := range cookies {
-		host := strings.TrimPrefix(c.Domain, ".")
-		if host != root && !strings.HasSuffix(host, "."+root) {
+		if !slices.Contains(requiredCookies, c.Name) || c.Value == "" || c.Path != "/" {
 			continue
 		}
-		// Google One Tap stores browser-only state as JSON, which net/http cannot send verbatim.
-		if c.Name == "g_state" {
+		if c.Domain != host && c.Domain != "."+host && c.Domain != "."+root {
 			continue
 		}
 		cookie := &http.Cookie{Name: c.Name, Value: c.Value, Path: c.Path, Secure: c.Secure, HttpOnly: c.HTTPOnly}
@@ -90,7 +121,14 @@ func (d *HTTPDriver) importCookies() error {
 		if c.Expires > 0 {
 			cookie.Expires = time.Unix(int64(c.Expires), 0)
 		}
-		jar.Jar.SetCookies(&url.URL{Scheme: "https", Host: host, Path: c.Path}, []*http.Cookie{cookie})
+		debug.Printf("Browser cookie %s domain=%q path=%q secure=%t httpOnly=%t", c.Name, c.Domain, c.Path, c.Secure, c.HTTPOnly)
+		jar.Jar.SetCookies(site, []*http.Cookie{cookie})
+	}
+	imported := jar.Jar.Cookies(site)
+	for _, name := range requiredCookies {
+		if !slices.ContainsFunc(imported, func(c *http.Cookie) bool { return c.Name == name }) {
+			return fmt.Errorf("missing %s cookie for %s", name, host)
+		}
 	}
 	d.client.Jar = jar
 	return nil

@@ -102,9 +102,9 @@ func (b *chromium) state(ctx context.Context) (pageState, error) {
 	return result.Result.Value, err
 }
 
-func (b *chromium) cookies(ctx context.Context) ([]browserCookie, error) {
+func (b *chromium) cookies(ctx context.Context, site string) ([]browserCookie, error) {
 	var response struct{ Cookies []browserCookie }
-	err := b.call(ctx, "Network.getAllCookies", nil, &response)
+	err := b.call(ctx, "Network.getCookies", map[string]any{"urls": []string{site}}, &response)
 	return response.Cookies, err
 }
 

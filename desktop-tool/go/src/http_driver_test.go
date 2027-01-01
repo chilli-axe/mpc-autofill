@@ -1,13 +1,13 @@
 package src
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"html"
 	"io"
 	"net/http"
-	"net/url"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -51,14 +51,21 @@ func (tab *tab) Send(data []byte) error {
 			state.SSID = "saved"
 		}
 		result = map[string]any{"result": map[string]any{"value": state}}
-	case "Network.getAllCookies":
+	case "Network.getCookies":
 		result = map[string]any{"cookies": []browserCookie{
-			{Name: "account", Value: "abc", Domain: ".makeplayingcards.com", Path: "/", Secure: true, HTTPOnly: true},
+			{Name: "__pcunck", Value: "abc", Domain: "www.makeplayingcards.com", Path: "/", HTTPOnly: true},
 			{Name: "g_state", Value: `{"i_l":0}`, Domain: "www.makeplayingcards.com", Path: "/"},
-			{Name: "ignored", Value: "xyz", Domain: "elsewhere.test", Path: "/"},
+			{Name: "__cflb", Value: "lb", Domain: ".makeplayingcards.com", Path: "/"},
+			{Name: "__pcimvc", Value: "visitor", Domain: "www.makeplayingcards.com", Path: "/"},
+			{Name: "ASP.NET_SessionId", Value: "session", Domain: "www.makeplayingcards.com", Path: "/"},
+			{Name: "unknown", Value: "xyz", Domain: "www.makeplayingcards.com", Path: "/"},
+			{Name: "__pcunck", Value: "other", Domain: "www.printerstudio.com", Path: "/"},
+			{Name: "ASP.NET_SessionId", Value: "other", Domain: "www.printerstudio.co.uk", Path: "/"},
+			{Name: "ASP.NET_SessionId", Value: "xyz", Domain: "elsewhere.test", Path: "/"},
+			{Name: "ASP.NET_SessionId", Value: "xyz", Domain: "cd2.makeplayingcards.com", Path: "/"},
 		}}
 	case "Network.setCookie":
-		tab.updated = request.Params["name"] == "account" && request.Params["value"] == "changed"
+		tab.updated = request.Params["name"] == "ASP.NET_SessionId" && request.Params["value"] == "changed"
 		result = map[string]bool{"success": tab.updated}
 	default:
 		return fmt.Errorf("unexpected CDP method %s", request.Method)
@@ -82,6 +89,19 @@ func testDriver(t *testing.T) (*HTTPDriver, *tab) {
 	return d, tab
 }
 
+func TestMissingSessionCookie(t *testing.T) {
+	for host, missing := range map[string]string{
+		"www.printerstudio.com":   "ASP.NET_SessionId",
+		"www.printerstudio.co.uk": "__pcunck",
+	} {
+		d, _ := testDriver(t)
+		d.site.BaseURL = "https://" + host
+		if err := d.importCookies(); err == nil || !strings.Contains(err.Error(), missing) {
+			t.Errorf("expected missing %s for %s, got %v", missing, host, err)
+		}
+	}
+}
+
 func TestSelectProject(t *testing.T) {
 	d, tab := testDriver(t)
 	if err := d.authenticate(AppendProject); err != nil {
@@ -90,10 +110,46 @@ func TestSelectProject(t *testing.T) {
 	if tab.url != "about:blank" || d.ssid != "saved" {
 		t.Fatal("failed to select saved project")
 	}
-	for _, host := range []string{"www.makeplayingcards.com", "cd2.makeplayingcards.com", "elsewhere.test"} {
-		cookies := d.client.Jar.Cookies(&url.URL{Scheme: "https", Host: host, Path: "/"})
-		if host == "elsewhere.test" && len(cookies) != 0 || host != "elsewhere.test" && (len(cookies) != 1 || cookies[0].Value != "abc") {
-			t.Fatal(host, cookies)
+	for host, want := range map[string]string{
+		"www.makeplayingcards.com": "__pcunck=abc; ASP.NET_SessionId=session",
+		"cd2.makeplayingcards.com": "",
+		"elsewhere.test":           "",
+	} {
+		req, _ := http.NewRequest("GET", "https://"+host+"/", nil)
+		for _, c := range d.client.Jar.Cookies(req.URL) {
+			req.AddCookie(c)
+		}
+		if got := req.Header.Get("Cookie"); got != want {
+			t.Errorf("%s cookies = %q, want %q", host, got, want)
+		}
+	}
+}
+
+func TestSaveLoginDiagnostics(t *testing.T) {
+	var logs bytes.Buffer
+	defer debug.SetOutput(debug.Writer())
+	debug.SetOutput(&logs)
+	d, _ := testDriver(t)
+	if err := d.importCookies(); err != nil {
+		t.Fatal(err)
+	}
+	d.ssid = "private-project"
+	d.client.Transport = transport(func(r *http.Request) (*http.Response, error) {
+		resp := response(r, "<Values><Value>LOGIN</Value></Values>")
+		resp.Header.Add("Set-Cookie", "ASP.NET_SessionId=replacement; Path=/")
+		return resp, nil
+	})
+	if _, err := d.postDesign("project_save", nil); err == nil || err.Error() != "project_save failed: LOGIN" {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Browser cookie ASP.NET_SessionId", "dn_project_save.aspx: [__pcunck ASP.NET_SessionId]", "Set-Cookie www.makeplayingcards.com/design/dn_project_save.aspx: ASP.NET_SessionId changed"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("missing %q in %s", want, logs.String())
+		}
+	}
+	for _, secret := range []string{"abc", "session", "replacement", d.ssid} {
+		if strings.Contains(logs.String(), secret) {
+			t.Errorf("logged %q", secret)
 		}
 	}
 }
@@ -117,9 +173,12 @@ func TestAuthenticatedOrder(t *testing.T) {
 	var previous string
 	d.client.Transport = transport(func(r *http.Request) (*http.Response, error) {
 		path := filepath.Base(r.URL.Path)
-		cookie, err := r.Cookie("account")
-		if err != nil || cookie.Value == "" {
-			t.Error("missing authentication", path)
+		if r.URL.Host == "www.makeplayingcards.com" {
+			for _, name := range []string{"__pcunck", "ASP.NET_SessionId"} {
+				if cookie, err := r.Cookie(name); err != nil || cookie.Value == "" {
+					t.Errorf("missing %s on %s", name, path)
+				}
+			}
 		}
 		last := previous
 		previous = path
@@ -189,7 +248,7 @@ func TestAuthenticatedOrder(t *testing.T) {
 			}
 			resp := response(r, "<Values><Value>0123456789ABCDEF0123456789ABCDEF</Value></Values>")
 			if saves == 1 {
-				resp.Header.Add("Set-Cookie", "account=changed; Path=/; HttpOnly; Secure")
+				resp.Header.Add("Set-Cookie", "ASP.NET_SessionId=changed; Path=/; HttpOnly; Secure")
 			}
 			return resp, nil
 		}

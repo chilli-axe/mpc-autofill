@@ -20,7 +20,7 @@ type browserSession interface {
 	connect(context.Context, string) error
 	navigate(context.Context, string) error
 	state(context.Context) (pageState, error)
-	cookies(context.Context) ([]browserCookie, error)
+	cookies(context.Context, string) ([]browserCookie, error)
 	updateCookie(context.Context, cookieChange) error
 	quit()
 }
