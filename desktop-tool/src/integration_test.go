@@ -11,7 +11,7 @@ import (
 	"github.com/go-rod/rod/lib/cdp"
 )
 
-const fixtureDir = "../../tests/cards"
+const fixtureDir = "testdata/cards"
 
 var guestOrders = []struct {
 	name, xml     string

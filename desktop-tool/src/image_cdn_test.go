@@ -98,7 +98,7 @@ func TestLiveCDN(t *testing.T) {
 }
 
 func TestOriginalCache(t *testing.T) {
-	data, err := os.ReadFile("../../tests/cards/test_image.png")
+	data, err := os.ReadFile(filepath.Join(fixtureDir, "test_image.png"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestOriginalCache(t *testing.T) {
 }
 
 func TestLocalImageSources(t *testing.T) {
-	cdn := ImageCDN{Directory: "../../tests/cards"}
+	cdn := ImageCDN{Directory: fixtureDir}
 	for _, source := range []string{"Local File", ""} {
 		path, err := cdn.resolve(context.Background(), CardImage{ID: "Simple Lotus.png", Source: source})
 		if err != nil || path != filepath.Join(cdn.Directory, "Simple Lotus.png") {

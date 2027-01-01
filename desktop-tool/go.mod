@@ -1,4 +1,4 @@
-module mpcautofill
+module mpc-autofill
 
 go 1.21.4
 

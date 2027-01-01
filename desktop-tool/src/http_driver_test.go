@@ -162,7 +162,7 @@ func editor(layer string, n int) string {
 func TestAuthenticatedOrder(t *testing.T) {
 	d, tab := testDriver(t)
 	d.SaveThreshold = 2
-	d.CDN.Directory = "../../tests/cards"
+	d.CDN.Directory = fixtureDir
 	card := CardImage{ID: "test_image.png", Source: "Local File"}
 	o := CardOrder{Name: "Example", Details: Details{Quantity: 2, Stock: "(S30) Standard Smooth", Foil: true}, Fronts: []CardImage{card, card}, Backs: []CardImage{card, card}}
 	pid, err := imagePID(filepath.Join(d.CDN.Directory, card.ID))
@@ -366,7 +366,7 @@ func TestExpandSharedBack(t *testing.T) {
 
 func TestGuestOrder(t *testing.T) {
 	d := NewDriver(context.Background(), Sites[0])
-	d.CDN.Directory = "../../tests/cards"
+	d.CDN.Directory = fixtureDir
 	card := CardImage{ID: "test_image.png", Source: "Local File"}
 	order := CardOrder{Name: "Guest", Details: Details{Quantity: 1, Stock: "(S30) Standard Smooth"}, Fronts: []CardImage{card}, Backs: []CardImage{card}}
 	pid, err := imagePID(filepath.Join(d.CDN.Directory, card.ID))

@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/huh"
-	"mpcautofill/src"
+	"mpc-autofill/src"
 )
 
 func (p prompt) choose(field huh.Field) error {

@@ -9,14 +9,14 @@ import (
 )
 
 func TestPythonOrderFixtures(t *testing.T) {
-	o, err := ReadOrder("../../tests/test_order.xml", Sites[0])
+	o, err := ReadOrder("testdata/test_order.xml", Sites[0])
 	if err != nil {
 		t.Fatal(err)
 	}
 	if o.Quantity != 10 || o.Fronts[0].ID != o.Fronts[8].ID || o.Fronts[0].ID == o.Fronts[9].ID || o.Backs[9].ID == "" || !o.Foil {
 		t.Fatalf("unexpected order: %+v", o)
 	}
-	if _, err = ReadOrder("../../tests/mangled.xml", Sites[0]); err == nil {
+	if _, err = ReadOrder("testdata/mangled.xml", Sites[0]); err == nil {
 		t.Fatal("accepted malformed order")
 	}
 }
