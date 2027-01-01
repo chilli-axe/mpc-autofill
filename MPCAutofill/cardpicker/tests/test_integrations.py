@@ -21,10 +21,11 @@ from PIL import Image
 
 from django.conf import settings as conf_settings
 from django.core.management import call_command
+from django.db import IntegrityError
 
 from cardpicker.integrations.game.mtg import Moxfield, MTGIntegration
 from cardpicker.integrations.integrations import get_configured_game_integration
-from cardpicker.models import CanonicalCard, CanonicalCardFace
+from cardpicker.models import CanonicalCard, CanonicalCardFace, CanonicalExpansion
 from cardpicker.schema_types import Game
 from cardpicker.tests.factories import (
     CanonicalArtistFactory,
@@ -282,6 +283,39 @@ class TestMTGIntegration:
             ("swamp", _TEST_IMAGE_HASH, False),
             ("forest", 0, True),
         ]
+
+    @pytest.mark.parametrize(
+        "old_code, old_name",
+        [
+            pytest.param("punk", "Black Lotus Unknown Planechase", id="reassigned code"),
+            pytest.param("ounk", "Prismatic Pride", id="reassigned name"),
+        ],
+    )
+    def test_import_reassigned_expansion_field(self, transactional_db, old_code, old_name):
+        original = CanonicalExpansionFactory(code=old_code, name=old_name)
+        updated = CanonicalExpansionFactory.build(
+            identifier=original.identifier, code="ounk", name="Black Lotus Unknown Planechase"
+        )
+        new = CanonicalExpansionFactory.build(code="punk", name="Prismatic Pride")
+
+        with patch.object(MTGIntegration, "get_canonical_expansions", return_value=[new, updated]):
+            MTGIntegration.import_canonical_expansions()
+
+        original.refresh_from_db()
+        assert (original.code, original.name) == ("ounk", "Black Lotus Unknown Planechase")
+        created = CanonicalExpansion.objects.get(identifier=new.identifier)
+        assert (created.code, created.name) == ("punk", "Prismatic Pride")
+
+    @pytest.mark.parametrize("field", ["code", "name"])
+    def test_import_rejects_duplicate_expansion_field(self, transactional_db, field):
+        original = CanonicalExpansionFactory()
+        duplicate = CanonicalExpansionFactory.build(**{field: getattr(original, field)})
+
+        with patch.object(MTGIntegration, "get_canonical_expansions", return_value=[original, duplicate]):
+            with pytest.raises(IntegrityError, match=f"canonical_expansion_unique_{field}"):
+                MTGIntegration.import_canonical_expansions()
+
+        assert not CanonicalExpansion.objects.filter(identifier=duplicate.identifier).exists()
 
     @pytest.mark.parametrize("args", [[], ["--hash-thumbnails"]])
     def test_import_scryfall_jsonl(self, db, settings, tmp_path, args):

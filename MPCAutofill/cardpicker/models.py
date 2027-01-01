@@ -52,9 +52,23 @@ class Cardstocks(models.TextChoices):
 
 class CanonicalExpansion(models.Model):
     identifier = models.UUIDField(unique=True)
-    code = models.CharField(unique=True)
-    name = models.CharField(unique=True)
+    code = models.CharField()
+    name = models.CharField()
     game = models.CharField(max_length=20, choices=Games.choices)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["code"],
+                name="canonical_expansion_unique_code",
+                deferrable=models.Deferrable["DEFERRED"],
+            ),
+            models.UniqueConstraint(
+                fields=["name"],
+                name="canonical_expansion_unique_name",
+                deferrable=models.Deferrable["DEFERRED"],
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"[{self.code.upper()}] {self.name}"
