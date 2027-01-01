@@ -143,7 +143,7 @@ describe("worker image routing", () => {
     vi.stubGlobal("fetch", async () => new Response("unavailable", { status: 503, headers: { "Retry-After": "10" } }));
 
     // act
-    const response = await fetchWorker(`https://example.com/images/google_drive/${size}/image-id.jpg`);
+    const response = await fetchWorker(`https://example.com/images/google_drive/${size}/image-id.jpg?jpgQuality=95`);
 
     // assert
     expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
@@ -169,16 +169,17 @@ describe("worker image routing", () => {
     expect(response.headers.get("content-type")).toBe("image/jpg");
   });
 
-  it.each(["path/id", "path%2Fid"])("preserves the raw transformed image identifier %s", async (id) => {
+  it.each(["path/id", "path%2Fid"])("rejects invalid identifier %s for transformed full images", async (id) => {
     // arrange
-    const fetchMock = vi.fn(async () => new Response("image"));
+    const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
     // act
-    await fetchWorker(`https://example.com/images/google_drive/full/${id}.jpg`);
+    const response = await fetchWorker(`https://example.com/images/google_drive/full/${id}.jpg?dpi=300`);
 
     // assert
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`https://lh4.googleusercontent.com/d/${id}`);
+    expect(response.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("fetches full-size images directly with dpi and quality parameters", async () => {
@@ -196,9 +197,9 @@ describe("worker image routing", () => {
   });
 
   it.each([
-    ["", ""],
-    ["?dpi=&jpgQuality=", ""],
-    ["?jpgQuality=100", ""],
+    ["", "=d"],
+    ["?dpi=&jpgQuality=", "=d"],
+    ["?jpgQuality=100", "=d"],
     ["?dpi=300", "=h1110"],
     ["?dpi=1&jpgQuality=1", "=h3.7-rj-l1"],
     ["?dpi=1500&jpgQuality=100", "=h5550"],
@@ -277,14 +278,14 @@ describe("public Drive files", () => {
     expect(await response.json()).toEqual({ name: "Simple Cube.png", sha256Checksum: "abc" });
   });
 
-  it.each(["metadata", "original"])("rate limits %s before contacting Drive", async (route) => {
+  it("rate limits metadata requests before contacting Drive", async () => {
     // arrange
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
     // act
     const response = await fetchWorker(
-      `https://example.com/images/google_drive/${route}/id`,
+      metadataURL,
       {},
       {
         ...env,
@@ -437,30 +438,11 @@ describe("public Drive files", () => {
     expect(metadata.mock.calls).toEqual([["Bearer first"], ["Bearer first"], ["Bearer second"]]);
   });
 
-  it("streams original bytes without credentials or transformation parameters", async () => {
-    // arrange
-    const bytes = new Uint8Array([255, 216, 255, 0, 128, 255, 217]);
-    const fetchMock = vi.fn().mockResolvedValue(new Response(bytes, { headers: { "Content-Type": "image/jpeg" } }));
-    vi.stubGlobal("fetch", fetchMock);
-
-    // act
-    const response = await fetchWorker("https://example.com/images/google_drive/original/image-id?dpi=400");
-
-    // assert
-    expect(fetchMock.mock.calls[0][0]).toBe("https://drive.usercontent.google.com/download?export=download&id=image-id");
-    expect(new Headers(fetchMock.mock.calls[0][1].headers).has("Authorization")).toBe(false);
-    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
-    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
-    expect(response.headers.get("Content-Type")).toBe("image/jpeg");
-    expect(response.headers.get("Cache-Control")).toBe("no-transform");
-    expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
-  });
-
   it.each([
     ["metadata", "bad/id"],
-    ["original", "bad/id"],
+    ["full", "bad/id.jpg"],
     ["metadata", "%61"],
-    ["original", "%61"],
+    ["full", "%61.jpg"],
   ])("rejects the invalid %s identifier %s before fetching", async (route, id) => {
     // arrange
     const fetchMock = vi.fn();
@@ -474,13 +456,13 @@ describe("public Drive files", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each(["metadata", "original"])("hides the upstream error body for missing %s files", async (route) => {
+  it("hides the upstream error body for missing files", async () => {
     // arrange
     const fetchMock = vi.fn().mockResolvedValue(new Response("upstream error", { status: 404 }));
     vi.stubGlobal("fetch", fetchMock);
 
     // act
-    const response = await fetchWorker(`https://example.com/images/google_drive/${route}/missing`);
+    const response = await fetchWorker(metadataURL);
 
     // assert
     expect(response.status).toBe(404);
@@ -488,13 +470,13 @@ describe("public Drive files", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["metadata", "original"])("rejects non-images on the %s route", async (route) => {
+  it("rejects non-images on the metadata route", async () => {
     // arrange
     const fetchMock = vi.fn().mockResolvedValue(Response.json({ mimeType: "text/plain" }));
     vi.stubGlobal("fetch", fetchMock);
 
     // act
-    const response = await fetchWorker(`https://example.com/images/google_drive/${route}/document`);
+    const response = await fetchWorker(metadataURL);
 
     // assert
     expect(response.status).toBe(415);

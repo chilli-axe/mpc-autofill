@@ -2,7 +2,7 @@ import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 const origin = "https://mpcfill.com";
-const imageRoutes = ["small/id.jpg", "large/id.jpg", "full/id.jpg", "metadata/id", "original/id"];
+const imageRoutes = ["small/id.jpg", "large/id.jpg", "full/id.jpg", "metadata/id"];
 
 describe("worker routing", () => {
   it.each(["/404", "/images", "/images-other/"])("returns 404 outside the image prefix for %s", async (path) => {
@@ -22,6 +22,7 @@ describe("worker routing", () => {
     "other/small/id.jpg",
     "google_drive/medium/id.jpg",
     "google_drive/full/id",
+    "google_drive/original/id",
     "google_drive/small/.jpg",
     "google_drive/large/id.jpg/",
   ])("rejects malformed paths under /images/%s", async (path) => {

@@ -3,7 +3,7 @@ export const getLH4Params = (height: number | undefined, jpgQuality: number): st
   const params = [];
   if (height !== undefined) params.push(`h${height}`);
   if (jpgQuality < 100) params.push("rj", `l${jpgQuality}`);
-  return params.length ? `=${params.join("-")}` : "";
+  return params.length ? `=${params.join("-")}` : "=d";
 };
 
 export const getImageURL = (id: string, height: number | undefined, jpgQuality: number) =>
