@@ -6,7 +6,6 @@ from django.db.models import (
     Case,
     Count,
     Exists,
-    Max,
     Min,
     OuterRef,
     Q,
@@ -18,7 +17,7 @@ from django.db.models import (
 )
 from django.db.models.functions import Coalesce
 
-from cardpicker.models import EFFECTIVE_PRINTING, CanonicalCard, CanonicalCardFace, Card, FoldCardName
+from cardpicker.models import EFFECTIVE_PRINTING, CanonicalCard, CanonicalCardFace, Card, CardQuerySet, FoldCardName
 from cardpicker.schema_types import (
     CanonicalCardName,
     CanonicalCardPrinting,
@@ -30,6 +29,8 @@ from cardpicker.search.sanitisation import canonical_card_face_name_to_searchabl
 from cardpicker.search.search_functions import POPULARITY_SORT_FIELDS, get_search
 
 IMAGE_SORT_FIELDS = {
+    SortBy.nameAscending: "searchq",
+    SortBy.nameDescending: "-searchq",
     SortBy.dateCreatedAscending: "date_created",
     SortBy.dateCreatedDescending: "-date_created",
     SortBy.dateModifiedAscending: "date_modified",
@@ -43,21 +44,12 @@ def search_canonical_cards(request: CanonicalCardSearchRequest, oracle_id: UUID 
     matching = images.alias(printing=EFFECTIVE_PRINTING).filter(printing=OuterRef("pk"))
     printings = CanonicalCard.objects.filter(Exists(matching), faces__position=0)
 
-    image_order = IMAGE_SORT_FIELDS.get(request.sortBy) if request.sortBy else None
-    if image_order:
-        if request.sortBy in POPULARITY_SORT_FIELDS:
-            matching = matching.with_download_counts()
-        best_image = matching.order_by(image_order).values(image_order.lstrip("-"))[:1]
-        printings = printings.alias(best_image=Subquery(best_image))
-
     if oracle_id is not None:
-        return _printing_page(request, printings.filter(canonical_id=oracle_id), matching, image_order)
-    return _name_page(request, printings, image_order)
+        return _printing_page(request, printings.filter(canonical_id=oracle_id), matching)
+    return _name_page(request, printings)
 
 
-def _name_page(
-    request: CanonicalCardSearchRequest, printings: QuerySet[CanonicalCard], image_order: str | None
-) -> CanonicalCardSearchResponse:
+def _name_page(request: CanonicalCardSearchRequest, printings: QuerySet[CanonicalCard]) -> CanonicalCardSearchResponse:
     term = (request.query or "").strip()
     searchable = canonical_card_face_name_to_searchable(term)
     if term and not searchable:
@@ -86,12 +78,8 @@ def _name_page(
         display_name=Coalesce(Min("full_name", filter=Q(is_default=True)), Min("full_name")),
         printing_count=Count("pk"),
     )
-    order = ["-display_name" if request.sortBy == SortBy.nameDescending else "display_name", "canonical_id"]
-    if image_order:
-        descending = image_order.startswith("-")
-        groups = groups.alias(rank=Max("best_image") if descending else Min("best_image"))
-        order.insert(0, "-rank" if descending else "rank")
-    elif term and not request.sortBy:
+    order = ["display_name", "canonical_id"]
+    if term:
         groups = groups.alias(
             label=FoldCardName(Coalesce(Min("full_searchq", filter=Q(is_default=True)), Min("full_searchq")))
         ).alias(relevance=Case(When(label=query, then=0), When(label__startswith=query, then=1), default=2))
@@ -115,18 +103,12 @@ def _name_page(
 def _printing_page(
     request: CanonicalCardSearchRequest,
     printings: QuerySet[CanonicalCard],
-    matching: QuerySet[Card],
-    image_order: str | None,
+    matching: CardQuerySet,
 ) -> CanonicalCardSearchResponse:
-    order = ["-is_default", "expansion__code", "collector_number", "pk"]
-    if image_order:
-        order.insert(0, "-best_image" if image_order.startswith("-") else "best_image")
-    elif request.sortBy in (SortBy.nameAscending, SortBy.nameDescending):
-        prefix = "-" if request.sortBy == SortBy.nameDescending else ""
-        order = [prefix + field for field in ("expansion__name", "collector_number", "pk")]
-        image_order = prefix + "searchq"
-
-    card_ids = matching.order_by(image_order or "-priority", "pk").values("pk")
+    if request.sortBy in POPULARITY_SORT_FIELDS:
+        matching = matching.with_download_counts()
+    image_order = IMAGE_SORT_FIELDS[request.sortBy] if request.sortBy else "-priority"
+    card_ids = matching.order_by(image_order, "pk").values("pk")
     thumbnails = (
         CanonicalCardFace.objects.filter(canonical_card=OuterRef("pk"))
         .order_by("position")
@@ -135,7 +117,7 @@ def _printing_page(
     results = (
         printings.values("identifier", "expansion__code", "expansion__name", "collector_number")
         .annotate(total=Window(Count("*")), card_ids=ArraySubquery(card_ids), thumbnails=ArraySubquery(thumbnails))
-        .order_by(*order)
+        .order_by("expansion__name", "collector_number", "pk")
     )
     start = request.pageStart
     page = list(results[start : start + request.pageSize])

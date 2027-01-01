@@ -1870,20 +1870,25 @@ class TestCanonicalCardSearch:
             {"canonicalId": str(first.canonical_id), "name": "Island", "printingCount": 2}
         ]
 
-    def test_fuzzy_name_ranking_and_pagination(self, search, example_drive_1):
+    @pytest.mark.parametrize("sort_by", [None, SortBy.dateCreatedDescending])
+    def test_fuzzy_name_ranking_and_pagination(self, search, example_drive_1, sort_by):
         settings = deepcopy(BASE_SEARCH_SETTINGS)
         settings["searchTypeSettings"]["fuzzySearch"] = True
         for name in ["A Bolt", "Bolt Storm", "Bolt", "Bolster"]:
             CardFactory(source=example_drive_1, canonical_card=CanonicalCardFactory(front__name=name))
-        params = {"query": "boLT", "searchSettings": settings, "pageSize": 2}
+        params = {"query": "boLT", "searchSettings": settings, "pageSize": 2, "sortBy": sort_by}
         first = search(**params).json()
         assert first["count"] == 3
         assert [row["name"] for row in first["names"]] == ["Bolt", "Bolt Storm"]
         assert search(**params, pageStart=2).json()["names"][0]["name"] == "A Bolt"
 
     def test_printings(self, search, example_drive_1, django_assert_num_queries):
-        first = CanonicalCardFactory(front__name="Island", is_default=True, front__small_thumbnail_url="island.jpg")
-        second = CanonicalCardFactory(front__name="Island", canonical_id=first.canonical_id)
+        first = CanonicalCardFactory(
+            front__name="Island", expansion__name="Alpha", front__small_thumbnail_url="island.jpg"
+        )
+        second = CanonicalCardFactory(
+            front__name="Island", expansion__name="Beta", canonical_id=first.canonical_id, is_default=True
+        )
         explicit = CardFactory(
             source=example_drive_1, canonical_card=first, inferred_canonical_card=second, priority=10
         )
@@ -1927,21 +1932,44 @@ class TestCanonicalCardSearch:
         assert data["count"] == 1
         assert [card["identifier"] for card in data["printings"][0]["cards"]] == [favorite.identifier]
 
-    @pytest.mark.parametrize("sort_by", list(SortBy))
-    def test_sorting(self, search, example_drive_1, sort_by):
-        a = CanonicalCardFactory(front__name="Alpha")
-        b = CanonicalCardFactory(front__name="Beta")
-        CardFactory(source=example_drive_1, canonical_card=a)
-        CardFactory(source=example_drive_1, canonical_card=b)
-        latest = CardFactory(source=example_drive_1, canonical_card=b, date_created=dt.datetime(2024, 1, 1))
-        DownloadCount.objects.create(card=latest, date=dt.date.today(), count=2)
+    @pytest.mark.parametrize(
+        ("sort_by", "expected"),
+        [
+            (SortBy.nameAscending, ["Alpha", "Beta", "Gamma"]),
+            (SortBy.nameDescending, ["Gamma", "Beta", "Alpha"]),
+            (SortBy.dateCreatedAscending, ["Beta", "Gamma", "Alpha"]),
+            (SortBy.dateCreatedDescending, ["Alpha", "Gamma", "Beta"]),
+            (SortBy.dateModifiedAscending, ["Gamma", "Alpha", "Beta"]),
+            (SortBy.dateModifiedDescending, ["Beta", "Alpha", "Gamma"]),
+            (SortBy.popularityTodayDescending, ["Gamma", "Beta", "Alpha"]),
+            (SortBy.popularityWeekDescending, ["Gamma", "Beta", "Alpha"]),
+            (SortBy.popularityMonthDescending, ["Gamma", "Beta", "Alpha"]),
+            (SortBy.popularityAllTimeDescending, ["Gamma", "Beta", "Alpha"]),
+        ],
+    )
+    def test_sorting(self, search, example_drive_1, sort_by, expected):
+        island = CanonicalCardFactory(front__name="Island", expansion__name="Zulu", is_default=True)
+        first = CanonicalCardFactory(front__name="Island", canonical_id=island.canonical_id, expansion__name="Alpha")
+        CardFactory(source=example_drive_1, canonical_card=CanonicalCardFactory(front__name="Forest"))
+        CardFactory(source=example_drive_1, canonical_card=island)
+        for name, created, modified, downloads in [("Beta", 1, 6, 1), ("Gamma", 2, 4, 2), ("Alpha", 3, 5, 0)]:
+            card = CardFactory(
+                source=example_drive_1,
+                canonical_card=first,
+                name=name,
+                date_created=dt.datetime(2024, 1, created, tzinfo=dt.UTC),
+                date_modified=dt.datetime(2024, 1, modified, tzinfo=dt.UTC),
+            )
+            if downloads:
+                DownloadCount.objects.create(card=card, date=dt.date.today(), count=downloads)
+
         result = search(query=None, sortBy=sort_by).json()
-        expected = ["Alpha", "Beta"] if sort_by.value.endswith("Ascending") else ["Beta", "Alpha"]
-        assert [row["name"] for row in result["names"]] == expected
-        cards = search(canonicalId=str(b.canonical_id), sortBy=sort_by).json()["printings"][0]["cards"]
+        assert [row["name"] for row in result["names"]] == ["Forest", "Island"]
+        printings = search(canonicalId=str(island.canonical_id), sortBy=sort_by).json()["printings"]
+        assert [p["expansionName"] for p in printings] == ["Alpha", "Zulu"]
+        assert [card["name"] for card in printings[0]["cards"]] == expected
         if sort_by.value.startswith("popularity"):
-            assert cards[0]["identifier"] == latest.identifier
-            assert cards[0]["downloads"]["today"] == 2
+            assert printings[0]["cards"][0]["downloads"]["today"] == 2
 
     @pytest.mark.parametrize(
         "params",
