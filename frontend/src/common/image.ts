@@ -41,19 +41,20 @@ export const getBucketImageURL = (
 export const getWorkerImageURL = (
   cardDocument: CardDocument,
   size: "small" | "large" | "full",
-  dpi: number | undefined = undefined,
-  jpgQuality: number = 100
+  dpi?: number,
+  jpgQuality?: number
 ) => {
   const imageWorkerURL = getImageWorkerURL();
   const imageWorkerURLValid =
     imageWorkerURL != null && !!(cardDocument?.sourceType === "Google Drive");
   const params = new URLSearchParams({
     ...(dpi !== undefined && size === "full" ? { dpi: dpi.toString() } : {}),
-    jpgQuality: jpgQuality.toString(),
+    ...(jpgQuality !== undefined ? { jpgQuality: jpgQuality.toString() } : {}),
   });
   return imageWorkerURLValid
     ? new URL(
-        `/images/google_drive/${size}/${cardDocument?.identifier}.jpg?${params}`,
+        `/images/google_drive/${size}/${cardDocument?.identifier}.jpg` +
+          (params.size > 0 ? `?${params}` : ""),
         attachHttpsPrefix(imageWorkerURL)
       ).toString()
     : undefined;

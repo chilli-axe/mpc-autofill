@@ -3,7 +3,7 @@ import { CardDocument } from "@/common/types";
 
 export const getFullImageURL = (
   cardDocument: CardDocument
-): string | undefined => getWorkerImageURL(cardDocument, "full", 1500);
+): string | undefined => getWorkerImageURL(cardDocument, "full");
 
 export const getImageFileName = (cardDocument: CardDocument): string =>
   `${cardDocument.name} (${cardDocument.identifier}).${cardDocument.extension}`;
