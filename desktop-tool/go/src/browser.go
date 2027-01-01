@@ -2,8 +2,10 @@ package src
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -97,9 +99,10 @@ func openURL(endpoint string) error {
 }
 
 type browser struct {
-	cmd     *exec.Cmd
-	profile string
-	done    chan struct{}
+	stop      io.WriteCloser
+	reviewing bool
+	profile   string
+	done      chan struct{}
 	browserSession
 }
 
@@ -111,31 +114,37 @@ func launchBrowser(ctx context.Context, name, binary string) (*browser, error) {
 			return nil, err
 		}
 	}
-	var root string
-	if name == "firefox" && runtime.GOOS == "linux" {
-		// Snap Firefox has a private /tmp, but can access non-hidden paths in home.
-		root, err = os.UserHomeDir()
-		if err != nil {
-			return nil, err
-		}
-	}
-	dir, err := os.MkdirTemp(root, "mpc-autofill-*")
+	executable, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
-	args := []string{"--user-data-dir=" + dir, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "about:blank"}
-	var session browserSession = &chromium{}
-	if name == "firefox" {
-		session = &firefox{}
-		args = []string{"-no-remote", "-profile", dir, "--remote-debugging-port=0", "about:blank"}
-	}
-	cmd := exec.Command(binary, args...)
-	if err = cmd.Start(); err != nil {
-		os.RemoveAll(dir)
+	host := exec.Command(executable, browserHostFlag, name, binary)
+	host.SysProcAttr = detachedProcess()
+	stop, err := host.StdinPipe()
+	if err != nil {
 		return nil, err
 	}
-	b := &browser{browserSession: session, cmd: cmd, profile: dir, done: make(chan struct{})}
-	go func() { cmd.Wait(); close(b.done) }()
+	out, err := host.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err = host.Start(); err != nil {
+		return nil, err
+	}
+	b := &browser{browserSession: &chromium{}, stop: stop, done: make(chan struct{})}
+	if name == "firefox" {
+		b.browserSession = &firefox{}
+	}
+	var result browserStartup
+	err = json.NewDecoder(out).Decode(&result)
+	go func() { host.Wait(); close(b.done) }()
+	if err != nil {
+		return nil, fmt.Errorf("starting browser host: %w", err)
+	}
+	if result.Error != "" {
+		return nil, errors.New(result.Error)
+	}
+	b.profile = result.Profile
 	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err = b.startSession(startup); err != nil {
@@ -166,15 +175,16 @@ func (b *browser) startSession(ctx context.Context) error {
 }
 
 func (b *browser) close() {
+	defer b.stop.Close()
+	if b.reviewing {
+		return
+	}
 	b.quit()
 	select {
 	case <-b.done:
 	case <-time.After(3 * time.Second):
-		b.cmd.Process.Kill()
+		b.stop.Write([]byte{1})
 		<-b.done
-	}
-	if err := os.RemoveAll(b.profile); err != nil {
-		warning.Printf("Cannot remove temporary browser profile %s: %v", b.profile, err)
 	}
 }
 

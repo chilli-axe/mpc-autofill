@@ -44,7 +44,7 @@ func parseOptions() options {
 	toggle("auto-save", "no-auto-save", "If this flag is passed, the tool will automatically save your project to your account after processing each batch of cards.", &o.save, true)
 	flag.IntVar(&o.threshold, "auto-save-threshold", 5, "Controls how often the project should be saved in terms of the number of cards uploaded.")
 	toggle("allowsleep", "disallow-sleep", "Controls whether the system is allowed to fall asleep during execution.", &o.allowSleep, false)
-	toggle("image-post-processing", "no-image-post-processing", "Download optimised images from the MPC Autofill CDN. Disable to request full images from the CDN without transformation parameters.", &o.process, true)
+	toggle("image-post-processing", "no-image-post-processing", "Download optimised images from the MPC Autofill CDN. Disable to download originals verified against Google Drive checksums.", &o.process, true)
 	flag.IntVar(&o.dpi, "max-dpi", 800, "Images above this DPI will be downscaled to it before being uploaded to the targeted site.")
 	flag.IntVar(&o.quality, "jpeg-quality", 95, "JPEG quality for CDN downloads. Use 100 to preserve the source format where possible.")
 	toggle("combine-orders", "no-combine-orders", "If True, compatible orders will be combined into a single order where possible.", &o.combine, true)
@@ -198,7 +198,7 @@ func run(ctx context.Context, p prompt, o options) error {
 			}
 		}
 	}
-	_, err = p.ask("If this software has brought you joy and you'd like to throw a few bucks my way,\nyou can find my tip jar here: https://www.buymeacoffee.com/chilli.axe Thank you!\n\nPress Enter to exit.\n")
+	_, err = p.ask("If this software has brought you joy and you'd like to throw a few bucks my way,\nyou can find my tip jar here: https://www.buymeacoffee.com/chilli.axe Thank you!\n\nPress Enter to exit. Your browser window will remain open.\n")
 	if err == io.EOF {
 		return nil
 	}
@@ -206,6 +206,9 @@ func run(ctx context.Context, p prompt, o options) error {
 }
 
 func main() {
+	if src.RunBrowserHost() {
+		return
+	}
 	fmt.Print("▙▗▌▛▀▖▞▀▖ ▞▀▖   ▐     ▗▀▖▗▜▜ \n▌▘▌▙▄▘▌   ▙▄▌▌ ▌▜▀ ▞▀▖▐  ▄▐▐ \n▌ ▌▌  ▌ ▖ ▌ ▌▌ ▌▐ ▖▌ ▌▜▀ ▐▐▐ \n▘ ▘▘  ▝▀  ▘ ▘▝▀▘ ▀ ▝▀ ▐  ▀▘▘▘\n")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()

@@ -11,6 +11,13 @@ import (
 	"time"
 )
 
+func TestMain(m *testing.M) {
+	if RunBrowserHost() {
+		return
+	}
+	os.Exit(m.Run())
+}
+
 func TestBrowserSession(t *testing.T) {
 	name := os.Getenv("MPC_TEST_BROWSER")
 	if name == "" {
@@ -40,10 +47,20 @@ func TestBrowserSession(t *testing.T) {
 	defer server.Close()
 	d := NewDriver(ctx, TargetSite{Name: "Local test", BaseURL: server.URL})
 	d.BrowserName = name
-	defer d.Close()
+
+	defer func() {
+		if b := d.browser; b != nil {
+			select {
+			case <-b.done:
+			default:
+				b.quit()
+			}
+		}
+	}()
 	if err := d.authenticate(ContinueProject); err != nil {
 		t.Fatal(err)
 	}
+	b := d.browser
 	if d.ssid != "saved" {
 		t.Fatal(d.ssid)
 	}
@@ -56,12 +73,10 @@ func TestBrowserSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if err = d.syncBrowser(); err != nil {
+	if err = d.review(server.URL+"/review", true); err != nil {
 		t.Fatal(err)
 	}
-	if err = d.browser.navigate(ctx, server.URL+"/review"); err != nil {
-		t.Fatal(err)
-	}
+	d.Close()
 	select {
 	case got := <-review:
 		if got != "account=updated" {
@@ -69,6 +84,18 @@ func TestBrowserSession(t *testing.T) {
 		}
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
+	}
+	if _, err = b.state(ctx); err != nil {
+		t.Fatalf("review closed with the CLI: %v", err)
+	}
+	b.quit()
+	select {
+	case <-b.done:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if _, err = os.Stat(b.profile); !os.IsNotExist(err) {
+		t.Fatalf("temporary profile remains after browser exit: %v", err)
 	}
 }
 

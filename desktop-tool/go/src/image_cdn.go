@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha1"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -27,19 +30,72 @@ type downloadedImage struct {
 	Err       error
 }
 
+const driveCDN = "https://cdn.mpcautofill.com/images/google_drive/"
+
+var driveID = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+
+type imageMetadata struct {
+	Name           string
+	SHA256Checksum string
+}
+
+func (cdn ImageCDN) metadata(ctx context.Context, card CardImage) (imageMetadata, error) {
+	if cdn.DPI > 0 && card.Name != "" {
+		return imageMetadata{Name: card.Name}, nil
+	}
+	var metadata imageMetadata
+	data, err := fetchCDN(ctx, driveCDN+"metadata/"+card.ID)
+	if err == nil {
+		err = json.Unmarshal(data, &metadata)
+	}
+	if card.Name != "" {
+		metadata.Name = card.Name
+	}
+	if cdn.DPI > 0 {
+		// A filename is optional for transformed images.
+		return imageMetadata{Name: metadata.Name}, nil
+	}
+	if err != nil {
+		return metadata, fmt.Errorf("cannot verify original: %w", err)
+	}
+	if digest, err := hex.DecodeString(metadata.SHA256Checksum); err != nil || len(digest) != sha256.Size {
+		return metadata, fmt.Errorf("missing or invalid original checksum")
+	}
+	return metadata, nil
+}
+
+func (m imageMetadata) cached(path string) bool {
+	if m.SHA256Checksum == "" {
+		return exists(path)
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	hash := sha256.New()
+	_, err = io.Copy(hash, file)
+	return err == nil && strings.EqualFold(fmt.Sprintf("%x", hash.Sum(nil)), m.SHA256Checksum)
+}
+
 func (cdn ImageCDN) resolve(ctx context.Context, card CardImage) (string, error) {
 	path := card.ID
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(cdn.Directory, path)
 	}
-	if exists(path) {
+	if card.Source != "Google Drive" && exists(path) {
 		return path, nil
 	}
 	if card.Source == "Local File" {
 		return "", fmt.Errorf("missing or empty local file %s", path)
 	}
-	if strings.ContainsAny(card.ID, "/\\:") || card.ID == "." || card.ID == ".." {
+	if !driveID.MatchString(card.ID) {
 		return "", fmt.Errorf("invalid CDN identifier %q", card.ID)
+	}
+	endpoint := driveCDN + "full/" + card.ID + ".jpg"
+	metadata, err := cdn.metadata(ctx, card)
+	if err != nil {
+		return "", fmt.Errorf("%w\nDownload link - %s", err, endpoint)
 	}
 	dir := filepath.Join(cdn.Directory, "cards")
 	name := strings.Map(func(r rune) rune {
@@ -47,19 +103,18 @@ func (cdn ImageCDN) resolve(ctx context.Context, card CardImage) (string, error)
 			return -1
 		}
 		return r
-	}, card.Name)
+	}, metadata.Name)
 	stem := card.ID
 	if name != "" && name != "." && name != ".." {
-		if exists(filepath.Join(dir, name)) {
+		if metadata.cached(filepath.Join(dir, name)) {
 			return filepath.Join(dir, name), nil
 		}
 		ext := filepath.Ext(name)
 		stem = strings.TrimSuffix(name, ext) + " (" + card.ID + ")"
-		if exists(filepath.Join(dir, stem+ext)) {
+		if metadata.cached(filepath.Join(dir, stem+ext)) {
 			return filepath.Join(dir, stem+ext), nil
 		}
 	}
-	endpoint := "https://cdn.mpcautofill.com/images/google_drive/full/" + url.PathEscape(card.ID) + ".jpg"
 	if cdn.DPI > 0 {
 		dir = filepath.Join(dir, fmt.Sprintf("%ddpi-q%d", cdn.DPI, cdn.Quality))
 		endpoint += fmt.Sprintf("?dpi=%d&jpgQuality=%d", cdn.DPI, cdn.Quality)
@@ -67,39 +122,46 @@ func (cdn ImageCDN) resolve(ctx context.Context, card CardImage) (string, error)
 		dir = filepath.Join(dir, "original")
 	}
 	for _, ext := range []string{".jpg", ".png"} {
-		if path := filepath.Join(dir, stem+ext); exists(path) {
+		if path := filepath.Join(dir, stem+ext); metadata.cached(path) {
 			return path, nil
 		}
 	}
-	path, err := downloadCDNImage(ctx, endpoint, dir, stem)
+	path, err = downloadCDNImage(ctx, endpoint, dir, stem, metadata.SHA256Checksum)
 	if err != nil {
 		return "", fmt.Errorf("%w\nDownload link - %s", err, endpoint)
 	}
 	return path, nil
 }
 
-func downloadCDNImage(ctx context.Context, endpoint, dir, stem string) (string, error) {
+func fetchCDN(ctx context.Context, endpoint string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", endpoint, nil)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	resp, err := (&http.Client{Timeout: 35 * time.Second}).Do(req)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return "", fmt.Errorf("CDN returned %s", resp.Status)
+		return nil, fmt.Errorf("CDN returned %s", resp.Status)
 	}
-	data, err := io.ReadAll(resp.Body)
+	return io.ReadAll(resp.Body)
+}
+
+func downloadCDNImage(ctx context.Context, endpoint, dir, stem, checksum string) (string, error) {
+	data, err := fetchCDN(ctx, endpoint)
 	if err != nil {
 		return "", err
 	}
+	if checksum != "" && !strings.EqualFold(fmt.Sprintf("%x", sha256.Sum256(data)), checksum) {
+		return "", fmt.Errorf("original image checksum mismatch")
+	}
 	var ext string
 	switch {
-	case bytes.HasPrefix(data, []byte("\xff\xd8\xff")) && bytes.HasSuffix(data, []byte("\xff\xd9")):
+	case bytes.HasPrefix(data, []byte("\xff\xd8\xff")) && (checksum != "" || bytes.HasSuffix(data, []byte("\xff\xd9"))):
 		ext = ".jpg"
-	case bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) && bytes.HasSuffix(data, []byte("IEND\xaeB\x60\x82")):
+	case bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) && (checksum != "" || bytes.HasSuffix(data, []byte("IEND\xaeB\x60\x82"))):
 		ext = ".png"
 	default:
 		return "", fmt.Errorf("CDN returned an incomplete or invalid image")

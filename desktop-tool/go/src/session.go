@@ -113,6 +113,7 @@ func (d *HTTPDriver) authenticate(method Method) error {
 		}
 		d.browser = b
 	}
+	d.browser.reviewing = false
 	base := d.site.BaseURL
 	signedIn := func(p pageState) bool { return p.Logout && p.Origin == base }
 	state, err := d.browser.state(d.ctx)

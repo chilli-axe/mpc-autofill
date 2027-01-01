@@ -276,19 +276,25 @@ func (d *HTTPDriver) ExecuteOrder(order CardOrder, method Method) error {
 	review := d.url("design/dn_preview_layout.aspx")
 	fmt.Fprintf(output, "Review or share your project (anyone with the link can edit it): %s\n", review)
 
-	if authenticated {
-		if err = d.syncBrowser(); err != nil {
-			return err
-		}
-		err = d.browser.navigate(d.ctx, review)
-	} else {
-		err = d.openReview(review)
-	}
-	if err != nil {
+	if err = d.review(review, authenticated); err != nil {
 		return err
 	}
 	p.finish()
 	Info.Println(elapsedTime(time.Since(start)))
 	Info.Printf("\nPlease review your project and ensure everything has been uploaded correctly before finalising with\n%s. If any images failed to download, links to download them will have been printed\nabove. If you need to make any changes to your order, you can do so by adding it to your Saved Projects\nand editing in your normal browser.\n", d.site.Name)
+	return nil
+}
+
+func (d *HTTPDriver) review(link string, authenticated bool) error {
+	if !authenticated {
+		return d.openReview(link)
+	}
+	if err := d.syncBrowser(); err != nil {
+		return err
+	}
+	if err := d.browser.navigate(d.ctx, link); err != nil {
+		return err
+	}
+	d.browser.reviewing = true
 	return nil
 }

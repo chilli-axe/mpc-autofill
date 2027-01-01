@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -324,5 +325,137 @@ func TestGuestOrder(t *testing.T) {
 	}
 	if d.browser != nil || writes != 2 {
 		t.Fatal("unexpected guest flow")
+	}
+}
+
+func TestSavedProject(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		method Method
+	}{
+		{"append", AppendProject},
+		{"continue", ContinueProject},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, tab := testDriver(t)
+			d.CDN.Directory = fixtureDir
+			d.SaveThreshold = 5
+			first := CardImage{ID: "test_image.png"}
+			second := CardImage{ID: "Simple Lotus.png"}
+			pid, err := imagePID(filepath.Join(fixtureDir, first.ID))
+			if err != nil {
+				t.Fatal(err)
+			}
+			next, err := imagePID(filepath.Join(fixtureDir, second.ID))
+			if err != nil {
+				t.Fatal(err)
+			}
+			cards := []CardImage{second}
+			if tc.method == ContinueProject {
+				cards = []CardImage{first, second}
+			}
+			order := CardOrder{Name: "saved", Details: Details{Quantity: len(cards)}, Fronts: cards, Backs: cards}
+			counts := map[string]int{"front": 1, "back": 1}
+			written := map[string]int{}
+			saves := 0
+			d.client.Transport = transport(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Query().Get("ssid") != "saved" {
+					t.Errorf("unexpected project for %s", r.URL.Path)
+				}
+				switch path := filepath.Base(r.URL.Path); path {
+				case "dn_playingcards_mode_nf.aspx", "dn_playingcards_mode_nb.aspx":
+					if r.Method == "GET" {
+						return response(r, `<input type="hidden" name="hidd_packing_condition_info" value='{"AttachNo":"a","PackingNo":"b"}'><select id="dro_total_count"><option value="18">18</option></select>`), nil
+					}
+					if r.FormValue("hidd_totalcount") != "2" || r.FormValue("hidd_design_count") != "2" {
+						t.Error(r.Form)
+					}
+					if strings.HasSuffix(path, "nf.aspx") {
+						counts["front"] = 2
+					} else {
+						counts["back"] = 2
+					}
+				case "dn_playingcards_front_dynamic.aspx", "dn_playingcards_back_dynamic.aspx":
+					layer := strings.Split(path, "_")[2]
+					face := projectFace{Layer: layer, DesignCount: counts[layer], TotalCount: counts[layer], UnpickInfo: "[{}]",
+						CropInfo: `[[{"SourceID":"` + pid + `"}]]`, ImageInfo: `[{"ID":"` + pid + `"},{"ID":"` + next + `"}]`}
+					data, err := json.Marshal(map[string]any{"Base": face})
+					return response(r, `<input id="hdParameter" value="`+html.EscapeString(string(data))+`">`), err
+				case "dn_product_analysis_photo.aspx":
+					if r.FormValue("photoindex") != "1" || !strings.Contains(r.FormValue("source"), next) {
+						t.Error("replaced the wrong slot", r.Form)
+					}
+					return response(r, `<Values><Value>{"CropInfo":{"SourceID":"`+next+`"}}</Value></Values>`), nil
+				case "dn_keep_transition_data.aspx":
+					layer := "front"
+					if r.FormValue("backCropInfo") != "" {
+						layer = "back"
+					}
+					if got := r.FormValue(layer + "CropInfo"); got != `[[{"SourceID":"`+pid+`"}],[{"SourceID":"`+next+`"}]]` {
+						t.Errorf("wrong %s assignments: %s", layer, got)
+					}
+					written[layer]++
+				case "dn_project_save.aspx":
+					saves++
+				default:
+					return nil, fmt.Errorf("unexpected request %s", path)
+				}
+				return response(r, "<Values><Value>SUCCESS</Value></Values>"), nil
+			})
+			if err := d.ExecuteOrder(order, tc.method); err != nil {
+				t.Fatal(err)
+			}
+			if d.skipped != 0 || saves != 2 || written["front"] != 2 || written["back"] != 2 || !strings.HasSuffix(tab.url, "dn_preview_layout.aspx?ssid=saved") {
+				t.Fatal(d.skipped, saves, written, tab.url)
+			}
+		})
+	}
+}
+
+func TestAutosaveAfterSkippedImages(t *testing.T) {
+	for _, threshold := range []int{0, 1, 2, 5} {
+		t.Run(fmt.Sprint(threshold), func(t *testing.T) {
+			d, _ := testDriver(t)
+			d.SaveThreshold = threshold
+			d.face = &projectFace{Layer: "front", slots: make([][]imageInfo, 5), images: map[string]imageInfo{}, layout: imageInfo{}}
+			for _, id := range []string{"a", "b", "c"} {
+				d.face.images[id] = imageInfo{"ID": id}
+			}
+			var saves []int
+			assigned := 0
+			d.client.Transport = transport(func(r *http.Request) (*http.Response, error) {
+				switch filepath.Base(r.URL.Path) {
+				case "dn_product_analysis_photo.aspx":
+					var source imageInfo
+					if err := json.Unmarshal([]byte(r.FormValue("source")), &source); err != nil {
+						return nil, err
+					}
+					return response(r, fmt.Sprintf(`<Values><Value>{"CropInfo":{"SourceID":"%s"}}</Value></Values>`, source["ID"])), nil
+				case "dn_keep_transition_data.aspx":
+					assigned = strings.Count(r.FormValue("frontCropInfo"), "SourceID")
+				case "dn_project_save.aspx":
+					saves = append(saves, assigned)
+				default:
+					return nil, fmt.Errorf("unexpected request %s", r.URL.Path)
+				}
+				return response(r, "<Values><Value>SUCCESS</Value></Values>"), nil
+			})
+			images := make(chan downloadedImage, 5)
+			for i, id := range []string{"a", "", "b", "c", ""} {
+				image := downloadedImage{PID: id, Slots: []int{i}}
+				if id == "" {
+					image.Err = io.ErrUnexpectedEOF
+				}
+				images <- image
+			}
+			close(images)
+			if err := d.processImages(images); err != nil {
+				t.Fatal(err)
+			}
+			want := map[int][]int{0: nil, 1: {1, 2, 3}, 2: {2, 3}, 5: {3}}
+			if !slices.Equal(saves, want[threshold]) || d.skipped != 2 {
+				t.Fatalf("saved after %v assignments, skipped %d images", saves, d.skipped)
+			}
+		})
 	}
 }

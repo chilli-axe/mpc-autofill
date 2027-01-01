@@ -23,12 +23,12 @@ func (p prompt) configure(o *options) error {
 		sites = append(sites, site.Name)
 	}
 	sort.Strings(sites)
-	const hint = " (Press Enter if you're not sure.)"
+	const hint = "\n(Press Enter if you're not sure.)"
 	return huh.NewForm(
 		huh.NewGroup(huh.NewSelect[string]().Title("Which web browser should the tool use for sign-in?"+hint).Options(huh.NewOptions(src.Browsers...)...).Value(&o.browser)),
 		huh.NewGroup(huh.NewSelect[string]().Title("Which site should the tool auto-fill your project into?"+hint).Options(huh.NewOptions(sites...)...).Value(&o.site)),
 		huh.NewGroup(huh.NewConfirm().Title("Automatically save this project to your account while the tool is running?"+hint).Value(&o.save)),
-		huh.NewGroup(huh.NewConfirm().Title("Download optimised images from the MPC Autofill CDN to reduce upload times? The defaults are 800 DPI and JPEG quality 95."+hint).Value(&o.process)),
+		huh.NewGroup(huh.NewConfirm().Title("Download optimised images from the MPC Autofill CDN to reduce upload times?\nThe defaults are 800 DPI and JPEG quality 95."+hint).Value(&o.process)),
 	).RunWithContext(p.ctx)
 }
 

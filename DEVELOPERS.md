@@ -50,6 +50,14 @@ Pre-commit hooks:
 - Run tests: `uv run --locked python -m pytest`
 - Build a standalone executable: `uv run --locked --no-dev --group build python -m nuitka autofill.py`
 
+`/desktop-tool/go`:
+
+- Run the CLI with `go run . --directory /path/to/orders`. A built executable looks for XML files beside the executable by default.
+- Run offline tests with `go test -race ./...`.
+- Run the local browser session test with `MPC_TEST_BROWSER=chrome go test -count=1 -run TestBrowserSession ./src`. Use `firefox`, `edge` or `brave` to test another installed browser.
+- Run `MPC_TEST_CDN=1 go test -count=1 -run TestLiveCDN ./src` to check the public Simple Cube original and its 300 DPI JPEG.
+- Run `MPC_TEST_PRINTING=1 go test -count=1 -timeout 40m -run TestLiveGuestProjects ./src` to create **12 live guest projects** with the repository test images. This opens Chrome, checks the review pages and reads back both faces. It does not place orders. To limit the run to one case, use e.g. `-run 'TestLiveGuestProjects/MakePlayingCards/shared'`. Keep review URLs private because anyone with the link can edit the project.
+
 `/image-cdn`:
 
 - The image CDN is a TypeScript-based Cloudflare Worker:
