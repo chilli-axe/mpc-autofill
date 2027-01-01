@@ -44,6 +44,7 @@ Pre-commit hooks:
 
 `/desktop-tool`:
 
+- For Windows x64 builds, run `go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico favicon.ico -o icon_windows_amd64.syso` before building to include the application icon.
 - Build a standalone executable with `go build -ldflags="-s -w" .`.
 - Run the CLI with `go run . --directory /path/to/orders`. A built executable looks for XML files beside the executable by default.
 - Run offline tests with `go test -race ./...`.

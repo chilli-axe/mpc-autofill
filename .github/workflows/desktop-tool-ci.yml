@@ -39,6 +39,9 @@ jobs:
         with:
           go-version: stable
           cache-dependency-path: desktop-tool/go.sum
+      - name: Embed Windows icon
+        if: runner.os == 'Windows'
+        run: go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico favicon.ico -o icon_windows_amd64.syso
       - name: Build for ${{ matrix.TARGET }}
         run: go build -ldflags="-s -w" -o "build/${{ matrix.FILENAME }}" .
 
