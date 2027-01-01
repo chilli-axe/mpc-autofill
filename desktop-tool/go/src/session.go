@@ -79,6 +79,10 @@ func (d *HTTPDriver) importCookies() error {
 		if host != root && !strings.HasSuffix(host, "."+root) {
 			continue
 		}
+		// Google One Tap stores browser-only state as JSON, which net/http cannot send verbatim.
+		if c.Name == "g_state" {
+			continue
+		}
 		cookie := &http.Cookie{Name: c.Name, Value: c.Value, Path: c.Path, Secure: c.Secure, HttpOnly: c.HTTPOnly}
 		if strings.HasPrefix(c.Domain, ".") {
 			cookie.Domain = c.Domain

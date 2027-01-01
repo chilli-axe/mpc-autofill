@@ -52,7 +52,11 @@ func (tab *tab) Send(data []byte) error {
 		}
 		result = map[string]any{"result": map[string]any{"value": state}}
 	case "Network.getAllCookies":
-		result = map[string]any{"cookies": []browserCookie{{Name: "account", Value: "abc", Domain: ".makeplayingcards.com", Path: "/", Secure: true, HTTPOnly: true}, {Name: "ignored", Value: "xyz", Domain: "elsewhere.test", Path: "/"}}}
+		result = map[string]any{"cookies": []browserCookie{
+			{Name: "account", Value: "abc", Domain: ".makeplayingcards.com", Path: "/", Secure: true, HTTPOnly: true},
+			{Name: "g_state", Value: `{"i_l":0}`, Domain: "www.makeplayingcards.com", Path: "/"},
+			{Name: "ignored", Value: "xyz", Domain: "elsewhere.test", Path: "/"},
+		}}
 	case "Network.setCookie":
 		tab.updated = request.Params["name"] == "account" && request.Params["value"] == "changed"
 		result = map[string]bool{"success": tab.updated}
@@ -179,11 +183,17 @@ func TestAuthenticatedOrder(t *testing.T) {
 		default:
 			return nil, fmt.Errorf("unexpected request %s", path)
 		}
-		resp := response(r, "<Values><Value>SUCCESS</Value></Values>")
-		if saves == 1 && path == "dn_project_save.aspx" {
-			resp.Header.Add("Set-Cookie", "account=changed; Path=/; HttpOnly; Secure")
+		if path == "dn_project_save.aspx" {
+			if r.URL.Query().Get("ssid") != "abc" {
+				t.Error("save changed the editor session")
+			}
+			resp := response(r, "<Values><Value>0123456789ABCDEF0123456789ABCDEF</Value></Values>")
+			if saves == 1 {
+				resp.Header.Add("Set-Cookie", "account=changed; Path=/; HttpOnly; Secure")
+			}
+			return resp, nil
 		}
-		return resp, nil
+		return response(r, "<Values><Value>SUCCESS</Value></Values>"), nil
 	})
 	if err = d.ExecuteOrder(o, NewProject); err != nil {
 		t.Fatal(err)
@@ -207,6 +217,32 @@ func TestRefusedWriteStopsSave(t *testing.T) {
 	})
 	if d.persist(true) == nil {
 		t.Fatal("accepted refused write")
+	}
+}
+
+func TestDesignWriteResponses(t *testing.T) {
+	const id = "abcdef0123456789abcdef0123456789"
+	for _, tc := range []struct {
+		action, value string
+		accepted      bool
+	}{
+		{"keep_transition_data", "SUCCESS", true},
+		{"keep_transition_data", id, false},
+		{"project_save", "SUCCESS", true},
+		{"project_save", id, true},
+		{"project_save", "", false},
+		{"project_save", "ERROR", false},
+		{"project_save", id[:31], false},
+		{"project_save", id + "0", false},
+		{"project_save", id[:31] + "G", false},
+	} {
+		d, _ := testDriver(t)
+		d.client.Transport = transport(func(r *http.Request) (*http.Response, error) {
+			return response(r, "<Values><Value>"+tc.value+"</Value></Values>"), nil
+		})
+		if _, err := d.postDesign(tc.action, nil); (err == nil) != tc.accepted {
+			t.Errorf("%s response %q: expected accepted=%t, got %v", tc.action, tc.value, tc.accepted, err)
+		}
 	}
 }
 

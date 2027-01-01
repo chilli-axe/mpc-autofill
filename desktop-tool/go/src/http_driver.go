@@ -8,11 +8,14 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"time"
 )
 
 const frontRoute = "/products/playingcard/design/dn_playingcards_front_dynamic.aspx"
+
+var savedProjectID = regexp.MustCompile(`^[0-9a-fA-F]{32}$`)
 
 type Method int
 
@@ -160,10 +163,22 @@ func (d *HTTPDriver) postDesign(action string, form url.Values) (string, error) 
 	if err = xml.Unmarshal(data, &response); err != nil {
 		return "", fmt.Errorf("%s: %w", action, err)
 	}
-	if response.Value == "" || action != "product_analysis_photo" && response.Value != "SUCCESS" {
-		return "", fmt.Errorf("%s failed: %s", action, response.Value)
+	value := response.Value
+	switch action {
+	case "product_analysis_photo":
+		if value != "" {
+			return value, nil
+		}
+	case "project_save":
+		if value == "SUCCESS" || savedProjectID.MatchString(value) {
+			return value, nil
+		}
+	case "keep_transition_data":
+		if value == "SUCCESS" {
+			return value, nil
+		}
 	}
-	return response.Value, nil
+	return "", fmt.Errorf("%s failed: %s", action, value)
 }
 
 func (d *HTTPDriver) persist(save bool) error {
