@@ -22,16 +22,16 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            FILENAME: autofill-macos-arm.command
+            FILENAME: mpc-autofill
             TARGET: macos-arm
           - os: macos-15-intel
             TARGET: macos-intel
-            FILENAME: autofill-macos-intel.command
+            FILENAME: mpc-autofill
           - os: windows-latest
-            FILENAME: autofill-windows.exe
+            FILENAME: mpc-autofill.exe
             TARGET: windows
           - os: ubuntu-latest
-            FILENAME: autofill-linux.bin
+            FILENAME: mpc-autofill
             TARGET: linux
     steps:
       - uses: actions/checkout@v6
