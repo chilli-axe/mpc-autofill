@@ -44,14 +44,7 @@ Pre-commit hooks:
 
 `/desktop-tool`:
 
-- Sync dependencies: `uv sync --locked`
-- Check types: `uv run --locked ty check`
-- Run the CLI: `uv run --locked python autofill.py`
-- Run tests: `uv run --locked python -m pytest`
-- Build a standalone executable: `uv run --locked --no-dev --group build python -m nuitka autofill.py`
-
-`/desktop-tool/go`:
-
+- Build a standalone executable with `go build -ldflags="-s -w" .`.
 - Run the CLI with `go run . --directory /path/to/orders`. A built executable looks for XML files beside the executable by default.
 - Run offline tests with `go test -race ./...`.
 - Run the local browser session test with `MPC_TEST_BROWSER=chrome go test -count=1 -run TestBrowserSession ./src`. Use `firefox`, `edge` or `brave` to test another installed browser.

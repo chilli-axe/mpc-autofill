@@ -1,36 +1,13 @@
 name: Desktop tool tests
 description: Test the MPC Autofill CLI / desktop tool
-inputs:
-  google-drive-api-key:
-    description: Your Google Drive API key, required for running the database crawler
-    required: true
 runs:
   using: composite
   steps:
-    # not sure atm how to set up brave browser on github actions
-    - uses: browser-actions/setup-chrome@latest
+    - uses: actions/setup-go@v7
       with:
-        chrome-version: stable
-    # - uses: browser-actions/setup-edge@latest
-    #   with:
-    #     edge-version: beta
-    - name: Fix macOS Chromedriver
-      if: runner.os == 'macOS'
-      run: |
-        rm /usr/local/bin/chromedriver
-      shell: bash
-    - name: Set up uv
-      uses: astral-sh/setup-uv@v10.4.0
-      with:
-        version: "0.14.0"
-        cache-dependency-glob: "desktop-tool/uv.lock"
-    - name: Write Google Drive API credentials to file
-      uses: jsdaniell/create-json@v1.2.4
-      with:
-        name: "client_secrets.json"
-        json: ${{ inputs.google-drive-api-key }}
-        dir: "desktop-tool/"
+        go-version: stable
+        cache-dependency-path: desktop-tool/go.sum
     - name: Run tests
       working-directory: desktop-tool
-      run: uv run --locked python -m pytest .
+      run: go test -race ./...
       shell: bash
