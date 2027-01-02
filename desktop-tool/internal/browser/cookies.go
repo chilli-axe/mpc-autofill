@@ -3,6 +3,7 @@ package browser
 import (
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -47,4 +48,25 @@ func (change CookieChange) sameSite() string {
 		return "None"
 	}
 	return ""
+}
+
+func (change CookieChange) path() string {
+	if strings.HasPrefix(change.Cookie.Path, "/") {
+		return change.Cookie.Path
+	}
+	if i := strings.LastIndexByte(change.Origin.Path, '/'); i > 0 {
+		return change.Origin.Path[:i]
+	}
+	return "/"
+}
+
+// WebDriver writes cookies to the active page, even for responses from upload servers.
+func (change CookieChange) appliesTo(host string) bool {
+	source := change.Origin.Hostname()
+	domain := strings.TrimPrefix(strings.ToLower(change.Cookie.Domain), ".")
+	if domain == "" || domain == host {
+		return source == host
+	}
+	root := strings.TrimPrefix(host, "www.")
+	return domain == root && (source == root || strings.HasSuffix(source, "."+root))
 }
