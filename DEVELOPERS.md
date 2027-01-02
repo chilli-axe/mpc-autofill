@@ -44,11 +44,19 @@ Pre-commit hooks:
 
 `/desktop-tool`:
 
-- Sync dependencies: `uv sync --locked`
-- Check types: `uv run --locked ty check`
-- Run the CLI: `uv run --locked python autofill.py`
-- Run tests: `uv run --locked python -m pytest`
-- Build a standalone executable: `uv run --locked --no-dev --group build python -m nuitka autofill.py`
+- For Windows x64 builds, run `go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico favicon.ico -o icon_windows_amd64.syso` before building to include the application icon.
+- Build a standalone executable with `go build -ldflags="-s -w" .`.
+- Run the CLI with `go run .` to discover XML files in the current working directory. Pass files in order with `go run . first.xml second.xml`. Add `-d /path/to/orders` to include all XML files in that directory after the named files, in filename order.
+- Interactive mode is the default. Use `-i` or `--interactive` to request it explicitly. Supplying a browser, site, auto-save or image post-processing flag skips that question.
+- For unattended guest projects, run `go run . --non-interactive --no-auto-save orders.xml`. Supply files or `-d`. Oversized orders split automatically at 612 cards. The tool prints editable review links without opening a browser. Keep these links private.
+- Use `--mode new`, `--mode append` or `--mode continue` for every resulting project. Append and continue require interactive sign-in and selection of a saved project.
+- Use `--split-size 400` to cap every project at 400 cards, or `--splits 600,400` for exact sizes in order. Exact sizes must total the card count of a single group after combining. Each size must be between 1 and 612.
+- Add `--json` to write a single JSON object to stdout. For example, `go run . --non-interactive --no-auto-save --json orders.xml | jq -r '.projects[].review_url'` extracts the editable links. Prompts and logs use stderr. JSON output does not change interactivity.
+- The `projects` array follows execution order. Each entry contains `name`, `mode`, `quantity` (including existing cards when appending), `stock`, `foil`, `review_url` and `skipped_images`. Check for skipped images even on successful runs. Run errors add a top-level `error` and preserve any projects that reached review. Flag parsing errors go directly to stderr.
+- Run offline tests with `go test -race ./...`.
+- Run the local browser session test with `MPC_TEST_BROWSER=chrome go test -count=1 -run TestBrowserSession ./internal/site/printing`. Use `firefox`, `edge` or `brave` to test another installed browser.
+- Run `MPC_TEST_CDN=1 go test -count=1 -run TestLiveCDN ./internal/images` to check the public Simple Cube original and its 300 DPI JPEG.
+- Run `MPC_TEST_PRINTING=1 go test -count=1 -timeout 40m -run TestLiveGuestProjects ./internal/site/printing` to create **12 live guest projects** with the repository test images. This opens Chrome, checks the review pages and reads back both faces. It does not place orders. To limit the run to one case, use e.g. `-run 'TestLiveGuestProjects/MakePlayingCards/shared'`. Keep review URLs private because anyone with the link can edit the project.
 
 `/image-cdn`:
 
