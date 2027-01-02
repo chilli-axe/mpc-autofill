@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bufio"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -12,20 +15,12 @@ import (
 	"mpc-autofill/src"
 )
 
-func TestProjectSizes(t *testing.T) {
-	for input, want := range map[string][]int{"": {612, 8}, "300, 320": {300, 320}, "1,2": nil, "613,7": nil, "0,620": nil} {
-		if sizes := projectSizes(620, input); !slices.Equal(sizes, want) {
-			t.Fatal(input, sizes, want)
-		}
-	}
-}
-
 func TestCommandFlags(t *testing.T) {
 	var o options
 	cmd := &cobra.Command{}
 	o.bindFlags(cmd)
 	want := options{interactive: true, site: src.Sites[0].Name, level: "INFO", save: true, process: true, combine: true, threshold: 5, dpi: 800, quality: 95}
-	if o != want {
+	if !reflect.DeepEqual(o, want) {
 		t.Fatalf("defaults = %+v, want %+v", o, want)
 	}
 
@@ -41,7 +36,7 @@ func TestCommandFlags(t *testing.T) {
 		interactive: true, directory: "orders", browser: "firefox", binary: "/bin/firefox", site: "other",
 		threshold: 10, allowSleep: true, dpi: 300, quality: 100, level: "DEBUG", debug: true,
 	}
-	if o != want {
+	if !reflect.DeepEqual(o, want) {
 		t.Fatalf("options = %+v, want %+v", o, want)
 	}
 }
@@ -63,7 +58,7 @@ func TestLastToggleWins(t *testing.T) {
 }
 
 func TestInvalidArguments(t *testing.T) {
-	for _, arg := range []string{"--unknown", "--max-dpi=abc", "--no-auto-save=invalid"} {
+	for _, arg := range []string{"--unknown", "--max-dpi=abc", "--no-auto-save=invalid", "--mode=invalid", "--split-size=0", "--split-size=613", "--splits=", "--splits=1,0", "--splits=613,7", "--splits=1,x"} {
 		cmd := newCommand(prompt{})
 		cmd.SetArgs([]string{arg})
 		if err := cmd.Execute(); err == nil {
@@ -148,11 +143,14 @@ func TestStartupQuestions(t *testing.T) {
 	}
 }
 
-func TestNonInteractiveArguments(t *testing.T) {
+func TestConflictingArguments(t *testing.T) {
 	for _, tc := range []struct {
 		args []string
 		want string
 	}{
+		{[]string{"--non-interactive", "--no-auto-save", "--mode", "append", "cards.xml"}, "--mode new"},
+		{[]string{"--non-interactive", "--no-auto-save", "--mode", "continue", "cards.xml"}, "--mode new"},
+		{[]string{"--split-size", "10", "--splits", "10,10"}, "split-size splits"},
 		{[]string{"-i", "--non-interactive"}, "interactive non-interactive"},
 		{[]string{"--non-interactive", "--no-auto-save"}, "--directory"},
 		{[]string{"--non-interactive", "cards.xml"}, "--no-auto-save"},
@@ -186,5 +184,80 @@ func TestNonInteractiveProjects(t *testing.T) {
 	}
 	if !slices.Equal(sizes, []int{612, 388}) {
 		t.Fatalf("unexpected sizes %v", sizes)
+	}
+}
+
+func TestProjectSplits(t *testing.T) {
+	order := func(n int) src.CardOrder {
+		return src.CardOrder{Details: src.Details{Quantity: n}, Fronts: make([]src.CardImage, n), Backs: make([]src.CardImage, n)}
+	}
+	foil := order(5)
+	foil.Foil = true
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		orders  []src.CardOrder
+		want    []int
+		wantErr string
+	}{
+		{"limit per group", []string{"--split-size", "3"}, []src.CardOrder{order(7), foil}, []int{3, 3, 1, 3, 2}, ""},
+		{"explicit maximum", []string{"--split-size", "612"}, []src.CardOrder{order(1000)}, []int{612, 388}, ""},
+		{"exact combined", []string{"--splits", "300, 320"}, []src.CardOrder{order(310), order(310)}, []int{300, 320}, ""},
+		{"small order", []string{"--splits", "3,2"}, []src.CardOrder{foil}, []int{3, 2}, ""},
+		{"short", []string{"--splits", "1,2"}, []src.CardOrder{foil}, nil, "sum to 5"},
+		{"long", []string{"--splits", "3,3"}, []src.CardOrder{foil}, nil, "sum to 5"},
+		{"incompatible", []string{"--splits", "5,5"}, []src.CardOrder{order(5), foil}, nil, "one order group"},
+		{"separate", []string{"--no-combine-orders", "--splits", "5,5"}, []src.CardOrder{foil, foil}, nil, "one order group"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var o options
+			cmd := &cobra.Command{}
+			o.bindFlags(cmd)
+			if err := cmd.ParseFlags(tc.args); err != nil {
+				t.Fatal(err)
+			}
+			projects, err := o.projects(prompt{}, tc.orders)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("expected %q, got %v", tc.wantErr, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var sizes []int
+			for _, project := range projects {
+				sizes = append(sizes, project.Quantity)
+			}
+			if !slices.Equal(sizes, tc.want) {
+				t.Fatalf("got %v, want %v", sizes, tc.want)
+			}
+		})
+	}
+}
+
+func TestProjectMode(t *testing.T) {
+	for name, want := range map[string]src.Method{"new": src.NewProject, "append": src.AppendProject, "continue": src.ContinueProject} {
+		t.Run(name, func(t *testing.T) {
+			var o options
+			cmd := &cobra.Command{}
+			o.bindFlags(cmd)
+			if err := cmd.ParseFlags([]string{"--mode", name}); err != nil {
+				t.Fatal(err)
+			}
+			p := prompt{context.Background(), bufio.NewScanner(strings.NewReader("\n\n"))}
+			var methods []src.Method
+			err := o.executeProjects(p, make([]src.CardOrder, 2), func(_ src.CardOrder, method src.Method) error {
+				methods = append(methods, method)
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(methods, []src.Method{want, want}) {
+				t.Fatal(methods)
+			}
+		})
 	}
 }

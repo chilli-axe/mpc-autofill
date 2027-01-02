@@ -23,6 +23,9 @@ type options struct {
 	save, allowSleep, process, combine, debug bool
 	threshold, dpi, quality                   int
 	interactive                               bool
+	method                                    src.Method
+	splitSize                                 int
+	splits                                    []int
 }
 
 func newCommand(p prompt) *cobra.Command {
@@ -40,6 +43,9 @@ func newCommand(p prompt) *cobra.Command {
 			} else {
 				if len(args) == 0 && o.directory == "" {
 					return errors.New("--non-interactive requires XML files or --directory")
+				}
+				if o.method != 0 && o.method != src.NewProject {
+					return errors.New("--non-interactive only supports --mode new because existing projects require browser sign-in")
 				}
 				if o.save {
 					return errors.New("--non-interactive requires --no-auto-save because saving requires browser sign-in")
@@ -80,6 +86,30 @@ func (o *options) bindFlags(cmd *cobra.Command) {
 	flags.IntVar(&o.quality, "jpeg-quality", 95, "JPEG quality for CDN downloads (1–100). Use 100 to preserve the source format where possible.")
 	flags.BoolVar(&o.combine, "combine-orders", true, "Combine compatible orders where possible.")
 	negativeBool(&o.combine, "no-combine-orders", "Keep orders separate.")
+	flags.Func("mode", "Use the same `mode` for all projects (new, append, continue).", func(value string) error {
+		switch strings.ToLower(value) {
+		case "new":
+			o.method = src.NewProject
+		case "append":
+			o.method = src.AppendProject
+		case "continue":
+			o.method = src.ContinueProject
+		default:
+			return errors.New("expected new, append or continue")
+		}
+		return nil
+	})
+	flags.Func("split-size", fmt.Sprintf("Limit each project to this many `cards` (1–%d).", src.ProjectMaxSize), func(value string) error {
+		var err error
+		o.splitSize, err = parseSize(value)
+		return err
+	})
+	flags.Func("splits", "Use exact comma-separated project `sizes` for a single group.", func(value string) error {
+		var err error
+		o.splits, err = parseSizes(value)
+		return err
+	})
+	cmd.MarkFlagsMutuallyExclusive("split-size", "splits")
 	flags.StringVar(&o.level, "log-level", "INFO", "Log level for standard output.")
 	flags.BoolVar(&o.debug, "write-debug-logs", false, "Write debug logs to autofill_log.txt.")
 }
@@ -202,20 +232,47 @@ func run(ctx context.Context, p prompt, o options, files []string) error {
 }
 
 func (o options) projects(p prompt, orders []src.CardOrder) ([]src.CardOrder, error) {
-	sizes := p.sizes
-	if !o.interactive {
-		sizes = func(details src.Details) ([]int, error) {
-			return projectSizes(details.Quantity, ""), nil
+	groups := src.AggregateOrders(orders, o.combine)
+	if o.splits != nil {
+		if len(groups) != 1 {
+			return nil, errors.New("--splits requires exactly one order group after combining")
 		}
+		return groups[0].Split(o.splits)
 	}
-	return src.AggregateAndSplitOrders(orders, o.combine, sizes)
+	var projects []src.CardOrder
+	for _, group := range groups {
+		var sizes []int
+		switch {
+		case o.splitSize != 0:
+			sizes = projectSizes(group.Quantity, o.splitSize)
+		case group.Quantity <= src.ProjectMaxSize:
+			projects = append(projects, group)
+			continue
+		case o.interactive:
+			var err error
+			sizes, err = p.sizes(group.Details)
+			if err != nil {
+				return nil, err
+			}
+		default:
+			sizes = projectSizes(group.Quantity, src.ProjectMaxSize)
+		}
+		parts, err := group.Split(sizes)
+		if err != nil {
+			return nil, err
+		}
+		projects = append(projects, parts...)
+	}
+	return projects, nil
 }
 
 func (o options) executeProjects(p prompt, orders []src.CardOrder, execute func(src.CardOrder, src.Method) error) error {
 	for i, order := range orders {
 		src.Info.Printf("Auto-filling project %d of %d.", i+1, len(orders))
 		method := src.NewProject
-		if o.interactive {
+		if o.method != 0 {
+			method = o.method
+		} else if o.interactive {
 			var err error
 			method, err = p.method()
 			if err != nil {

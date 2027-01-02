@@ -37,7 +37,7 @@ func TestCombineSplitAppend(t *testing.T) {
 	for i := range orders {
 		orders[i] = o
 	}
-	parts, err := AggregateAndSplitOrders(orders, true, func(total Details) ([]int, error) { return []int{610, 5}, nil })
+	parts, err := AggregateOrders(orders, true)[0].Split([]int{610, 5})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,10 +86,7 @@ func TestOrderGrouping(t *testing.T) {
 	foil.Foil = true
 	inputs := []CardOrder{standard, linen, foil, standard}
 	for _, combine := range []bool{true, false} {
-		orders, err := AggregateAndSplitOrders(inputs, combine, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		orders := AggregateOrders(inputs, combine)
 		if !combine {
 			if !slices.EqualFunc(orders, inputs, func(a, b CardOrder) bool { return a.Details == b.Details }) {
 				t.Fatal("expected separate orders in input order", orders)
@@ -110,7 +107,7 @@ func TestSingleOversizedOrder(t *testing.T) {
 	order.Fronts[611].ID = "first"
 	order.Fronts[612].ID = "last"
 	order.Backs[612].ID = "back"
-	parts, err := AggregateAndSplitOrders([]CardOrder{order}, false, func(Details) ([]int, error) { return []int{612, 1}, nil })
+	parts, err := order.Split([]int{612, 1})
 	if err != nil {
 		t.Fatal(err)
 	}

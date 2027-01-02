@@ -146,14 +146,18 @@ func (p prompt) sizes(details src.Details) ([]int, error) {
 			if err != nil {
 				return nil, err
 			}
-			sizes = projectSizes(total, input)
-			if input != "" && sizes != nil {
+			sizes, err = parseSizes(input)
+			sum := 0
+			for _, size := range sizes {
+				sum += size
+			}
+			if err == nil && sum == total {
 				break
 			}
 			fmt.Printf("There was a problem with your proposed splits (perhaps they didn't sum to %d); please try again.\n", total)
 		}
 	} else {
-		sizes = projectSizes(total, "")
+		sizes = projectSizes(total, src.ProjectMaxSize)
 	}
 	descriptions := make([]string, len(sizes))
 	for i, n := range sizes {
@@ -163,24 +167,30 @@ func (p prompt) sizes(details src.Details) ([]int, error) {
 	return sizes, nil
 }
 
-func projectSizes(total int, input string) []int {
+func projectSizes(total, limit int) []int {
 	var sizes []int
-	if input == "" {
-		for left := total; left > 0; left -= src.ProjectMaxSize {
-			sizes = append(sizes, min(left, src.ProjectMaxSize))
-		}
-		return sizes
-	}
-	for _, part := range strings.Split(input, ",") {
-		n, err := strconv.Atoi(strings.TrimSpace(part))
-		if err != nil || n < 1 || n > src.ProjectMaxSize {
-			return nil
-		}
-		total -= n
-		sizes = append(sizes, n)
-	}
-	if total != 0 {
-		return nil
+	for left := total; left > 0; left -= limit {
+		sizes = append(sizes, min(left, limit))
 	}
 	return sizes
+}
+
+func parseSize(value string) (int, error) {
+	n, err := strconv.Atoi(strings.TrimSpace(value))
+	if err != nil || n < 1 || n > src.ProjectMaxSize {
+		return 0, fmt.Errorf("project sizes must be integers between 1 and %d", src.ProjectMaxSize)
+	}
+	return n, nil
+}
+
+func parseSizes(input string) ([]int, error) {
+	var sizes []int
+	for _, part := range strings.Split(input, ",") {
+		n, err := parseSize(part)
+		if err != nil {
+			return nil, err
+		}
+		sizes = append(sizes, n)
+	}
+	return sizes, nil
 }

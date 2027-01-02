@@ -122,16 +122,17 @@ func (o CardOrder) AppendTo(count int) (CardOrder, error) {
 	return o, nil
 }
 
-func AggregateAndSplitOrders(orders []CardOrder, combine bool, sizes func(Details) ([]int, error)) ([]CardOrder, error) {
-	var groups, projects []CardOrder
+func AggregateOrders(orders []CardOrder, combine bool) []CardOrder {
+	if !combine {
+		return orders
+	}
+	var groups []CardOrder
 	for _, order := range orders {
 		var group *CardOrder
-		if combine {
-			for i := range groups {
-				if groups[i].Stock == order.Stock && groups[i].Foil == order.Foil {
-					group = &groups[i]
-					break
-				}
+		for i := range groups {
+			if groups[i].Stock == order.Stock && groups[i].Foil == order.Foil {
+				group = &groups[i]
+				break
 			}
 		}
 		if group == nil {
@@ -147,30 +148,28 @@ func AggregateAndSplitOrders(orders []CardOrder, combine bool, sizes func(Detail
 		group.Fronts = append(group.Fronts, order.Fronts...)
 		group.Backs = append(group.Backs, order.Backs...)
 	}
-	for _, order := range groups {
-		if order.Quantity <= ProjectMaxSize {
-			projects = append(projects, order)
-			continue
+	return groups
+}
+
+func (o CardOrder) Split(sizes []int) ([]CardOrder, error) {
+	projects := make([]CardOrder, 0, len(sizes))
+	start := 0
+	for _, n := range sizes {
+		if n < 1 || n > ProjectMaxSize {
+			return nil, fmt.Errorf("invalid split size %d", n)
 		}
-		parts, err := sizes(order.Details)
-		if err != nil {
-			return nil, err
+		if n > o.Quantity-start {
+			return nil, fmt.Errorf("split sizes must sum to %d", o.Quantity)
 		}
-		start := 0
-		for _, n := range parts {
-			if n < 1 || n > ProjectMaxSize || n > order.Quantity-start {
-				return nil, fmt.Errorf("invalid split size %d", n)
-			}
-			part := order
-			part.Quantity = n
-			part.Fronts = order.Fronts[start : start+n]
-			part.Backs = order.Backs[start : start+n]
-			projects = append(projects, part)
-			start += n
-		}
-		if start != order.Quantity {
-			return nil, fmt.Errorf("split sizes must sum to %d", order.Quantity)
-		}
+		part := o
+		part.Quantity = n
+		part.Fronts = o.Fronts[start : start+n]
+		part.Backs = o.Backs[start : start+n]
+		projects = append(projects, part)
+		start += n
+	}
+	if start != o.Quantity {
+		return nil, fmt.Errorf("split sizes must sum to %d", o.Quantity)
 	}
 	return projects, nil
 }
