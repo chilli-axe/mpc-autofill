@@ -15,10 +15,14 @@ type Driver struct {
 }
 
 func NewDriver(site Config, options fulfillment.Options) *Driver {
+	openReview := browser.OpenURL
+	if options.BrowserName == "safari" {
+		openReview = browser.OpenSafari
+	}
 	return &Driver{
 		Options:           options,
 		session:           newSession(site),
-		openReview:        browser.OpenURL,
+		openReview:        openReview,
 		uploadConcurrency: uploadConcurrency{uploadLimit: maxUploads},
 	}
 }

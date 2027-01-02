@@ -157,14 +157,7 @@ func (change CookieChange) firefoxFilter() map[string]any {
 	if c.Domain != "" {
 		domain = "." + strings.TrimPrefix(c.Domain, ".")
 	}
-	path := c.Path
-	if !strings.HasPrefix(path, "/") {
-		path = "/"
-		if i := strings.LastIndexByte(change.Origin.Path, '/'); i > 0 {
-			path = change.Origin.Path[:i]
-		}
-	}
-	return map[string]any{"name": c.Name, "domain": domain, "path": path}
+	return map[string]any{"name": c.Name, "domain": domain, "path": change.path()}
 }
 
 func (f *firefox) UpdateCookie(ctx context.Context, change CookieChange) error {

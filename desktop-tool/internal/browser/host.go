@@ -10,7 +10,7 @@ import (
 const browserHostFlag = "--browser-host"
 
 type browserStartup struct {
-	Profile, Error string
+	Profile, Error, SafariEndpoint string
 }
 
 // The host outlives the CLI so it can remove the signed-in profile after the browser exits.
@@ -26,6 +26,9 @@ func RunBrowserHost() bool {
 }
 
 func hostBrowser(name, binary string, output *json.Encoder) error {
+	if name == "safari" {
+		return hostSafari(output)
+	}
 	var root string
 	if name == "firefox" && runtime.GOOS == "linux" {
 		// Snap Firefox has a private /tmp, but can access non-hidden paths in home.

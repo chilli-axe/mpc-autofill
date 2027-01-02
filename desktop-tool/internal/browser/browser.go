@@ -30,6 +30,17 @@ type Browser struct {
 func (b *Browser) Quit() { b.quit() }
 
 func (b *Browser) Close() {
+	if s, ok := b.Session.(*Safari); ok {
+		if b.Reviewing {
+			io.WriteString(b.stop, s.id)
+			b.stop.Close()
+			return
+		}
+		s.quit()
+		b.stop.Close()
+		<-b.Done
+		return
+	}
 	defer b.stop.Close()
 	if b.Reviewing {
 		return

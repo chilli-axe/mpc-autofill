@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -68,6 +69,34 @@ func TestInvalidArguments(t *testing.T) {
 		if err := cmd.Execute(); err == nil {
 			t.Errorf("expected error for %q", arg)
 		}
+	}
+}
+
+func TestSafariFlags(t *testing.T) {
+	cmd := newCommand(prompt{sites: testSites})
+	cmd.SetArgs([]string{"--browser", "safari", "--binary-location", os.Args[0], "--non-interactive", "--no-auto-save", "cards.xml"})
+	want := "unknown browser"
+	if runtime.GOOS == "darwin" {
+		want = "omit --binary-location"
+	}
+	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("expected %q, got %v", want, err)
+	}
+}
+
+func TestSafariGuestOnly(t *testing.T) {
+	p := prompt{ctx: t.Context(), sites: testSites}
+	o := collection.Inputs{Browser: "Safari", Site: "PrinterStudio", Save: true}
+	if err := p.Configure(&o, collection.Missing{Save: true}); err != nil || o.Save || o.Mode != fulfillment.New {
+		t.Fatalf("expected a guest project, got %+v, %v", o, err)
+	}
+	o.Save = true
+	if err := p.Configure(&o, collection.Missing{}); err == nil {
+		t.Fatal("accepted Safari auto-save on PrinterStudio")
+	}
+	o.Save, o.Mode = false, fulfillment.Append
+	if err := p.Configure(&o, collection.Missing{}); err == nil {
+		t.Fatal("accepted Safari append on PrinterStudio")
 	}
 }
 

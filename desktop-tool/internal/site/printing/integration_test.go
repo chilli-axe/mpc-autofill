@@ -107,13 +107,17 @@ func TestLiveGuestProjects(t *testing.T) {
 	if os.Getenv("MPC_TEST_PRINTING") != "1" {
 		t.Skip("set MPC_TEST_PRINTING=1 to create guest projects with the printing sites")
 	}
+	name := os.Getenv("MPC_TEST_BROWSER")
+	if name == "" {
+		name = "chrome"
+	}
 	for _, site := range append([]Config{MakePlayingCards}, PrinterStudio...) {
 		for _, fixture := range guestOrders {
 			t.Run(site.Name+"/"+fixture.name, func(t *testing.T) {
 				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 				defer cancel()
 				order := readTestOrder(t, fixture.xml)
-				b, err := browser.Launch(ctx, "chrome", "")
+				b, err := browser.Launch(ctx, name, "")
 				if err != nil {
 					t.Fatal(err)
 				}
