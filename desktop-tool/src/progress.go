@@ -21,8 +21,9 @@ type progressStatus struct {
 
 type Progress struct {
 	progressStatus
-	program *tea.Program
-	done    chan error
+	PauseBetweenProjects bool
+	program              *tea.Program
+	done                 chan error
 }
 
 func NewProgress(completed, total int) *Progress {
@@ -33,6 +34,10 @@ func (p *Progress) start(order CardOrder) {
 	p.totalImages = imageCount(order.Fronts) + imageCount(order.Backs)
 	p.downloaded, p.uploaded = 0, 0
 	p.state, p.action = "Initialising", "N/A"
+	if p.program != nil {
+		p.draw()
+		return
+	}
 	width, height, err := term.GetSize(os.Stderr.Fd())
 	if err != nil {
 		return
@@ -75,8 +80,15 @@ func (p *Progress) draw() {
 
 func (p *Progress) finish() {
 	p.projects++
-	p.setState("Finished", "N/A")
-	p.stop()
+	if p.projects == p.TotalProjects {
+		p.setState("Finished", "N/A")
+		p.stop()
+	} else if p.PauseBetweenProjects && p.program != nil {
+		p.program.Send(hideProgress{})
+		p.stop()
+	} else {
+		p.setState("Project complete", "N/A")
+	}
 }
 
 func imageCount(cards []CardImage) int {
@@ -99,7 +111,10 @@ func (p *Progress) setState(state, action string) {
 	p.draw()
 }
 
+type hideProgress struct{}
+
 type progressModel struct {
+	hidden bool
 	progressStatus
 	bar           progress.Model
 	width, height int
@@ -118,6 +133,8 @@ func (p progressModel) Init() tea.Cmd { return nil }
 
 func (p progressModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case hideProgress:
+		p.hidden = true
 	case tea.WindowSizeMsg:
 		p.width, p.height = msg.Width, msg.Height
 	case progressStatus:
@@ -127,7 +144,7 @@ func (p progressModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (p progressModel) View() string {
-	if p.width < 2 || p.height < 5 {
+	if p.hidden || p.width < 2 || p.height < 5 {
 		return ""
 	}
 	width := p.width - 1

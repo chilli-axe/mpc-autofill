@@ -59,8 +59,17 @@ func TestProgressUpdates(t *testing.T) {
 func TestInlineProgress(t *testing.T) {
 	var out bytes.Buffer
 	p := NewProgress(0, 2)
-	p.totalImages = 5
+	p.totalImages = 2
 	p.run(&out, 80, 24)
+	program := p.program
+	p.downloaded = 2
+	p.uploaded = 2
+	p.program.Send(tea.Println("Review first project")())
+	p.finish()
+	p.start(CardOrder{Fronts: []CardImage{{ID: "1"}, {ID: "2"}, {ID: "3"}, {ID: "4"}, {ID: "5"}}})
+	if p.program != program || p.projects != 1 || p.downloaded != 0 || p.uploaded != 0 || p.totalImages != 5 {
+		t.Fatal("expected the same renderer with fresh image counts", p.progressStatus)
+	}
 	p.setState("Inserting Fronts", "N/A")
 	p.program.Send(tea.Println("Retrying a card")())
 	for i := 0; i < 5; i++ {
@@ -68,13 +77,37 @@ func TestInlineProgress(t *testing.T) {
 	}
 	p.finish()
 	text := ansi.Strip(out.String())
-	for _, want := range []string{"Retrying a card", "State: Finished", "1/2", "5/5"} {
+	for _, want := range []string{"Review first project", "Retrying a card", "State: Finished", "2/2", "5/5"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing %q in %q", want, text)
 		}
 	}
 	if p.program != nil {
 		t.Fatal("renderer still active after finishing")
+	}
+}
+
+func TestProgressBetweenPrompts(t *testing.T) {
+	var out bytes.Buffer
+	p := NewProgress(0, 2)
+	p.PauseBetweenProjects = true
+	p.run(&out, 80, 24)
+	p.program.Send(tea.Println("Review first project")())
+	p.finish()
+	if p.program != nil || p.projects != 1 {
+		t.Fatal("expected progress to pause for input")
+	}
+	if !strings.Contains(ansi.Strip(out.String()), "Review first project") {
+		t.Fatal("missing review message before prompt")
+	}
+	hidden, _ := newProgressModel(p.progressStatus, 80, 24).Update(hideProgress{})
+	if hidden.View() != "" {
+		t.Fatal("progress display still visible during prompt")
+	}
+	p.run(&out, 80, 24)
+	p.finish()
+	if p.program != nil || !strings.Contains(ansi.Strip(out.String()), "2/2") {
+		t.Fatal("missing final project count")
 	}
 }
 

@@ -51,6 +51,7 @@ func NewDriver(ctx context.Context, site TargetSite) *HTTPDriver {
 }
 
 func (d *HTTPDriver) Close() {
+	d.Progress.stop()
 	if d.browser != nil {
 		d.browser.close()
 	}
@@ -227,7 +228,6 @@ func (d *HTTPDriver) ExecuteOrder(order CardOrder, method Method) error {
 	d.skipped = 0
 	p := d.Progress
 	p.start(order)
-	defer p.stop()
 
 	name := []rune(order.Name)
 	if len(name) > 21 {

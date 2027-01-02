@@ -217,6 +217,7 @@ func run(ctx context.Context, p prompt, o options, files []string) error {
 		src.Info.Println("  " + order.Overview())
 	}
 	driver.Progress.TotalProjects = len(orders)
+	driver.Progress.PauseBetweenProjects = o.interactive
 	driver.SkipReview = !o.interactive
 	driver.BrowserName = o.browser
 	driver.Binary = o.binary
