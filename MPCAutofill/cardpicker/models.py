@@ -113,6 +113,7 @@ class CanonicalCard(models.Model):
             models.UniqueConstraint(
                 fields=["expansion", "collector_number"],
                 name="canonicalcard_unique_expansion_collector_number",
+                deferrable=models.Deferrable["DEFERRED"],
             ),
             models.UniqueConstraint(
                 fields=["canonical_id"],

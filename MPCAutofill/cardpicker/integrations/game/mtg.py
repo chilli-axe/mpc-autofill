@@ -5,9 +5,9 @@ import re
 import shutil
 import time
 import uuid
-from collections import deque
 from html import unescape
 from io import BytesIO
+from itertools import batched
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, Type
@@ -18,7 +18,7 @@ import imagehash
 import ratelimit
 import requests
 from PIL import Image
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 
 from django.conf import settings
 
@@ -433,13 +433,31 @@ class MTGIntegration(GameIntegration):
         expansions_by_code: dict[str, CanonicalExpansion] = {
             expansion.code: expansion for expansion in CanonicalExpansion.objects.all()
         }
-        new_cards_by_identifier: dict[uuid.UUID, CanonicalCard] = {}
+        existing_cards = CanonicalCard.objects.filter(expansion__game=cls.get_game()).in_bulk(field_name="identifier")
+        existing_count = len(existing_cards)
+        existing_faces = {
+            (face.canonical_card_id, face.position): face
+            for face in CanonicalCardFace.objects.filter(canonical_card__expansion__game=cls.get_game())
+            .order_by()
+            .values_list(
+                "id",
+                "canonical_card_id",
+                "position",
+                "name",
+                "small_thumbnail_url",
+                "medium_thumbnail_url",
+                "image_hash",
+                named=True,
+            )
+            .iterator()
+        }
+        processed: set[uuid.UUID] = set()
+        skipped: set[uuid.UUID] = set()
+        unmatched: list[tuple[CanonicalCard, list[tuple[str, ImageURIs]]]] = []
+        updated_cards: list[CanonicalCard] = []
         default_identifiers: set[uuid.UUID] = set()
-        new_faces: list[CanonicalCardFace] = []
-        existing_cards = dict(CanonicalCard.objects.values_list("identifier", "pk"))
-        existing_faces = set(
-            CanonicalCardFace.objects.exclude(small_thumbnail_url="").values_list("canonical_card_id", "position")
-        )
+        changed_faces: list[CanonicalCardFace] = []
+        synced_card_ids: set[int] = set()
 
         manager = enlighten.get_manager()
         default_cards_counter = manager.counter(desc="Default Cards", unit="ticks")
@@ -488,73 +506,82 @@ class MTGIntegration(GameIntegration):
             print(f"Downloading oracle cards from {url}")
             download_cards(url, oracle_cards_path)
 
-        def process_row(row: CardRow, is_oracle: bool) -> list[CanonicalCardFace]:
+        def sync_faces(card: CanonicalCard, images: list[tuple[str, ImageURIs]]) -> None:
+            if card.pk is not None:
+                synced_card_ids.add(card.pk)
+            for position, (name, uris) in enumerate(images):
+                previous = existing_faces.pop((card.pk, position), None)
+                image_hash = 0
+                if previous and previous.small_thumbnail_url == uris.small:
+                    image_hash = previous.image_hash
+                    if (
+                        previous.name == name
+                        and previous.medium_thumbnail_url == uris.normal
+                        and not (hash_thumbnails and uris.small and not image_hash)
+                    ):
+                        continue
+                changed_faces.append(
+                    CanonicalCardFace(
+                        canonical_card=card,
+                        name=name,
+                        position=position,
+                        small_thumbnail_url=uris.small,
+                        medium_thumbnail_url=uris.normal,
+                        image_hash=image_hash,
+                    )
+                )
+
+        def process_row(row: CardRow, is_oracle: bool) -> None:
             if row.layout == "art_series" or row.oracle_id is None:
-                return []
+                return
             if is_oracle:
                 default_identifiers.add(row.id)
-            if row.id in new_cards_by_identifier:
-                return []
+            if row.id in processed:
+                return
 
             images = row.face_images()
             if not images:
                 logger.warning("Skipping %s (%s): missing face image data", row.name, row.id)
-                return []
+                skipped.add(row.id)
+                return
+            if row.set not in expansions_by_code:
+                logger.warning("Skipping card %r: no expansion found with set code %r", row.name, row.set)
+                skipped.add(row.id)
+                return
 
-            card_pk = existing_cards.get(row.id)
-            if card_pk is None:
-                if row.set not in expansions_by_code:
-                    logger.warning("Skipping card %r: no expansion found with set code %r", row.name, row.set)
-                    return []
-                if row.artist not in artists_by_name:
-                    artists_by_name[row.artist] = CanonicalArtist(name=row.artist)
-                new_cards_by_identifier[row.id] = CanonicalCard(
-                    identifier=row.id,
-                    canonical_id=row.oracle_id,
-                    expansion=expansions_by_code[row.set],
-                    artist=artists_by_name[row.artist],
-                    collector_number=row.collector_number,
-                )
+            processed.add(row.id)
+            if row.artist not in artists_by_name:
+                artists_by_name[row.artist] = CanonicalArtist(name=row.artist)
+            card = CanonicalCard(
+                identifier=row.id,
+                canonical_id=row.oracle_id,
+                expansion=expansions_by_code[row.set],
+                artist=artists_by_name[row.artist],
+                collector_number=row.collector_number,
+            )
+            existing = existing_cards.pop(row.id, None)
+            if existing is None:
+                unmatched.append((card, images))
+                return
 
-            faces = []
-            for position, (name, uris) in enumerate(images):
-                if card_pk is not None:
-                    if (card_pk, position) in existing_faces:
-                        continue
-                    existing_faces.add((card_pk, position))
-                face = CanonicalCardFace(
-                    canonical_card_id=card_pk,
-                    name=name,
-                    position=position,
-                    small_thumbnail_url=uris.small,
-                    medium_thumbnail_url=uris.normal,
-                )
-                if card_pk is None:
-                    face.canonical_card = new_cards_by_identifier[row.id]
-                faces.append(face)
-            return faces
+            card.pk = existing.pk
+            if (
+                existing.canonical_id != card.canonical_id
+                or existing.expansion_id != card.expansion_id
+                or existing.artist_id != card.artist_id
+                or existing.collector_number != card.collector_number
+            ):
+                updated_cards.append(card)
+            sync_faces(card, images)
 
         def process_file(path: Path, counter: enlighten.Counter, is_oracle: bool) -> None:
-            pending: deque[concurrent.futures.Future[None]] = deque()
-            with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool, path.open("rb") as f:
-                for line_number, line in enumerate(f, start=1):
+            with path.open("rb") as f:
+                for line in f:
                     line = line.strip().removesuffix(b",")
                     if line in (b"", b"[", b"]"):
                         continue
-                    try:
-                        row = CardRow.model_validate_json(line)
-                    except ValidationError as exc:
-                        logger.warning("Invalid Scryfall record at %s:%d: %s", path, line_number, exc)
-                        continue
-                    for face in process_row(row, is_oracle):
-                        new_faces.append(face)
-                        if hash_thumbnails and face.small_thumbnail_url:
-                            pending.append(pool.submit(cls.compute_image_hash, face))
-                            if len(pending) == 20:
-                                pending.popleft().result()
+                    process_row(CardRow.model_validate_json(line), is_oracle)
                     counter.update()
-                for future in pending:
-                    future.result()
 
         @section_timer(name="process default cards")
         def process_default_cards() -> None:
@@ -571,9 +598,38 @@ class MTGIntegration(GameIntegration):
         process_default_cards()
         process_oracle_cards()
 
+        for identifier in skipped:
+            existing_cards.pop(identifier, None)
+        obsolete = {
+            (card.expansion_id, card.collector_number, card.canonical_id): card.pk for card in existing_cards.values()
+        }
+        inserts = []
+        for card, images in unmatched:
+            replacement_pk = obsolete.pop((card.expansion_id, card.collector_number, card.canonical_id), None)
+            if replacement_pk is None:
+                inserts.append(card)
+            else:
+                card.pk = replacement_pk
+                updated_cards.append(card)
+            sync_faces(card, images)
+
+        if obsolete and (not processed or len(obsolete) > max(100, existing_count // 10)):
+            raise ValueError(f"Refusing to remove {len(obsolete)} cards from a potentially incomplete Scryfall import")
+
+        if hash_thumbnails:
+            missing = (face for face in changed_faces if face.small_thumbnail_url and not face.image_hash)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
+                for batch in batched(missing, 100):
+                    list(pool.map(cls.compute_image_hash, batch))
+
         return CanonicalCardData(
-            cards=list(new_cards_by_identifier.values()),
-            faces=new_faces,
+            new_cards=inserts,
+            updated_cards=updated_cards,
+            obsolete_card_ids=list(obsolete.values()),
+            obsolete_face_ids=[
+                face.id for face in existing_faces.values() if face.canonical_card_id in synced_card_ids
+            ],
+            faces=changed_faces,
             artists=list(artists_by_name.values()),
             default_identifiers=default_identifiers,
         )

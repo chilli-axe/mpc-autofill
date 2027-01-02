@@ -31,6 +31,7 @@ from cardpicker.tests.factories import (
     CanonicalArtistFactory,
     CanonicalCardFactory,
     CanonicalExpansionFactory,
+    CardFactory,
 )
 from cardpicker.utils import twos_complement
 
@@ -276,7 +277,7 @@ class TestMTGIntegration:
             data = MTGIntegration.get_canonical_cards_and_artists(default_path, oracle_path, hash_thumbnails=True)
 
         assert get.call_count == 2
-        assert data.cards[0].artist is data.cards[1].artist
+        assert data.new_cards[0].artist is data.new_cards[1].artist
         assert data.default_identifiers == {self.TestUUIDs.UUID_2}
         assert [(face.name, face.image_hash) for face in data.faces] == [("swamp", _TEST_IMAGE_HASH), ("forest", 0)]
 
@@ -378,6 +379,74 @@ class TestMTGIntegration:
         MTGIntegration.import_canonical_cards_and_artists(cards, oracle)
         assert not CanonicalCard.objects.filter(is_default=True).exists()
 
+    @pytest.mark.parametrize("same_oracle", [True, False])
+    def test_import_reused_collector_number(self, db, tmp_path, same_oracle):
+        CanonicalExpansionFactory(code="lea")
+        path = tmp_path / "cards.jsonl"
+        path.write_text(json.dumps(self._SWAMP_RECORD))
+        MTGIntegration.import_canonical_cards_and_artists(path, path)
+        original = CanonicalCard.objects.get()
+        linked = CardFactory(canonical_card=original, inferred_canonical_card=original)
+        replacement = {
+            **(self._SWAMP_RECORD if same_oracle else self._FOREST_RECORD),
+            "id": str(self.TestUUIDs.UUID_2),
+            "collector_number": self._SWAMP_RECORD["collector_number"],
+        }
+        path.write_text(json.dumps(replacement))
+        MTGIntegration.import_canonical_cards_and_artists(path, path)
+        printing = CanonicalCard.objects.get()
+        linked.refresh_from_db()
+        expected = printing if same_oracle else None
+        assert linked.canonical_card == expected
+        assert linked.inferred_canonical_card == expected
+        assert printing.identifier == self.TestUUIDs.UUID_2
+        assert printing.is_default
+        assert printing.name == replacement["name"]
+
+    def test_import_swapped_collector_numbers(self, transactional_db, tmp_path):
+        CanonicalExpansionFactory(code="lea")
+        path = tmp_path / "cards.jsonl"
+        path.write_text(self.get_scryfall_data_file([self._SWAMP_RECORD, self._FOREST_RECORD]))
+        MTGIntegration.import_canonical_cards_and_artists(path, path)
+        swamp = CanonicalCard.objects.get(identifier=self.TestUUIDs.UUID_1)
+        swamp.faces.create(position=1, name="obsolete")
+        swamp.faces.update(image_hash=123)
+        records = [
+            {**self._SWAMP_WITH_IMAGE_URL_RECORD, "collector_number": "002", "artist": "new", "name": "Swamp"},
+            {**self._FOREST_RECORD, "collector_number": "001"},
+        ]
+        path.write_text(self.get_scryfall_data_file(records))
+        MTGIntegration.import_canonical_cards_and_artists(path, path)
+        swamp.refresh_from_db()
+        assert swamp.collector_number == "002"
+        assert swamp.artist.name == "new"
+        assert swamp.name == "Swamp"
+        assert swamp.faces.get().image_hash == 0
+        assert CanonicalCard.objects.get(identifier=self.TestUUIDs.UUID_2).collector_number == "001"
+
+    def test_import_duplicate_collector_number_rolls_back(self, transactional_db, tmp_path):
+        CanonicalExpansionFactory(code="lea")
+        path = tmp_path / "cards.jsonl"
+        path.write_text(json.dumps(self._SWAMP_RECORD))
+        MTGIntegration.import_canonical_cards_and_artists(path, path)
+        original = CanonicalCard.objects.get()
+        duplicate = {**self._FOREST_RECORD, "collector_number": self._SWAMP_RECORD["collector_number"]}
+        path.write_text(self.get_scryfall_data_file([self._SWAMP_RECORD, duplicate]))
+        with pytest.raises(IntegrityError, match="canonicalcard_unique_expansion_collector_number"):
+            MTGIntegration.import_canonical_cards_and_artists(path, path)
+        assert CanonicalCard.objects.get() == original
+        original.refresh_from_db()
+        assert original.is_default
+
+    def test_import_empty_snapshot(self, db, tmp_path):
+        original = CanonicalCardFactory(is_default=True)
+        path = tmp_path / "cards.jsonl"
+        path.touch()
+        with pytest.raises(ValueError, match="incomplete"):
+            MTGIntegration.import_canonical_cards_and_artists(path, path)
+        original.refresh_from_db()
+        assert original.is_default
+
     def test_double_faced_import_and_repair(self, db, tmp_path):
         CanonicalExpansionFactory(code="dka")
         names = ["Huntmaster of the Fells", "Ravager of the Fells"]
@@ -442,20 +511,21 @@ class TestMTGIntegration:
         assert face.small_thumbnail_url == _TEST_IMAGE_URL
 
     def test_retry_failed_thumbnail_hash(self, db, tmp_path):
-        face = CanonicalCardFactory(front__small_thumbnail_url=_TEST_IMAGE_URL).faces.get()
-        empty = tmp_path / "empty.jsonl"
-        empty.touch()
+        CanonicalExpansionFactory(code="lea")
+        path = tmp_path / "cards.jsonl"
+        path.write_text(json.dumps(self._SWAMP_WITH_IMAGE_URL_RECORD))
+        MTGIntegration.import_canonical_cards_and_artists(path, path)
+        face = CanonicalCardFace.objects.get()
 
         with requests_mock.Mocker() as mock:
             thumbnail = mock.get(_TEST_IMAGE_URL, [{"status_code": 503}, {"content": _TEST_IMAGE_BYTES}])
-            MTGIntegration.import_canonical_cards_and_artists(empty, empty)
             assert thumbnail.call_count == 0
 
-            MTGIntegration.import_canonical_cards_and_artists(empty, empty, hash_thumbnails=True)
+            MTGIntegration.import_canonical_cards_and_artists(path, path, hash_thumbnails=True)
             face.refresh_from_db()
             assert face.image_hash == 0
 
-            MTGIntegration.import_canonical_cards_and_artists(empty, empty, hash_thumbnails=True)
+            MTGIntegration.import_canonical_cards_and_artists(path, path, hash_thumbnails=True)
             face.refresh_from_db()
             assert face.image_hash == _TEST_IMAGE_HASH
             assert thumbnail.call_count == 2

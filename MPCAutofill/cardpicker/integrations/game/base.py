@@ -1,9 +1,7 @@
 import time
 import uuid
 from abc import ABC, abstractmethod
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from itertools import batched
 from pathlib import Path
 from typing import Any, Callable, Optional, Type
 from urllib.parse import urljoin, urlparse
@@ -82,7 +80,10 @@ class ImportSite(ABC):
 
 @dataclass
 class CanonicalCardData:
-    cards: list[CanonicalCard]
+    new_cards: list[CanonicalCard]
+    updated_cards: list[CanonicalCard]
+    obsolete_card_ids: list[int]
+    obsolete_face_ids: list[int]
     faces: list[CanonicalCardFace]
     artists: list[CanonicalArtist]
     default_identifiers: set[uuid.UUID]
@@ -166,22 +167,6 @@ class GameIntegration(ABC):
             print(f"Bulk syncing {len(artists_)} canonical artists...")
             bulk_sync(new_models=artists_, key_fields=["name"], db_class=CanonicalArtist, filters=None)
 
-        @section_timer("backfill_thumbnail_hashes")
-        def backfill_thumbnail_hashes() -> None:
-            missing = CanonicalCardFace.objects.filter(
-                image_hash=0, canonical_card__expansion__game=cls.get_game()
-            ).exclude(small_thumbnail_url="")
-            card_faces = missing.only("image_hash", "small_thumbnail_url").order_by("pk")
-            with ThreadPoolExecutor(max_workers=10) as pool:
-                for batch in batched(card_faces.iterator(), 100):
-                    list(pool.map(cls.compute_image_hash, batch))
-                    missing.bulk_update([card_face for card_face in batch if card_face.image_hash], ["image_hash"])
-
-        @section_timer("add_canonical_cards")
-        def add_cards(cards_: list[CanonicalCard]) -> None:
-            print(f"Adding {len(cards_)} canonical cards...")
-            CanonicalCard.objects.bulk_create(objs=cards_)
-
         @section_timer("add_canonical_card_faces")
         def add_card_faces(card_faces_: list[CanonicalCardFace]) -> None:
             print(f"Syncing {len(card_faces_)} canonical card faces...")
@@ -195,13 +180,18 @@ class GameIntegration(ABC):
             )
 
         data = retrieve_all_cards_and_identifiers()
-        if hash_thumbnails:
-            backfill_thumbnail_hashes()
         with transaction.atomic():
             bulk_sync_artists(artists_=data.artists)
             cards = CanonicalCard.objects.filter(expansion__game=cls.get_game())
+            cards.filter(pk__in=data.obsolete_card_ids).delete()
             cards.filter(is_default=True).update(is_default=False)
-            add_cards(cards_=data.cards)
+            CanonicalCard.objects.bulk_update(
+                data.updated_cards,
+                ["identifier", "canonical_id", "expansion", "artist", "collector_number"],
+                batch_size=500,
+            )
+            CanonicalCard.objects.bulk_create(data.new_cards)
+            CanonicalCardFace.objects.filter(pk__in=data.obsolete_face_ids).delete()
             cards.filter(identifier__in=data.default_identifiers).update(is_default=True)
             add_card_faces(card_faces_=data.faces)
 
