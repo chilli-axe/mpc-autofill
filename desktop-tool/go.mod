@@ -11,7 +11,7 @@ require (
 	github.com/go-rod/rod v0.116.2
 	github.com/gorilla/websocket v1.5.3
 	github.com/spf13/cobra v1.10.2
-	golang.org/x/net v0.35.0
+	golang.org/x/net v0.55.0
 )
 
 require (
@@ -36,6 +36,6 @@ require (
 	github.com/spf13/pflag v1.0.9 // indirect
 	github.com/ysmood/gson v0.7.3 // indirect
 	golang.org/x/sync v0.21.0 // indirect
-	golang.org/x/sys v0.30.0 // indirect
+	golang.org/x/sys v0.45.0 // indirect
 	golang.org/x/text v0.39.0 // indirect
 )
