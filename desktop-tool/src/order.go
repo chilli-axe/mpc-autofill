@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -173,16 +172,6 @@ func AggregateAndSplitOrders(orders []CardOrder, combine bool, sizes func(Detail
 			return nil, fmt.Errorf("split sizes must sum to %d", order.Quantity)
 		}
 	}
-	sort.SliceStable(projects, func(i, j int) bool {
-		a, b := projects[i], projects[j]
-		if a.Stock != b.Stock {
-			return a.Stock < b.Stock
-		}
-		if a.Foil != b.Foil {
-			return !a.Foil
-		}
-		return a.Quantity < b.Quantity
-	})
 	return projects, nil
 }
 

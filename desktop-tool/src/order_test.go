@@ -41,7 +41,7 @@ func TestCombineSplitAppend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(parts) != 2 || parts[0].Quantity != 5 || parts[0].Backs[0].ID != "override" || parts[0].Backs[1].ID != "common" {
+	if len(parts) != 2 || parts[0].Quantity != 610 || parts[1].Quantity != 5 || parts[1].Backs[0].ID != "override" || parts[1].Backs[1].ID != "common" {
 		t.Fatalf("incorrect split")
 	}
 	appended, err := o.AppendTo(610)
@@ -84,21 +84,22 @@ func TestOrderGrouping(t *testing.T) {
 	linen := readTestOrder(t, Sites[0], guestOrders[1].xml)
 	foil := standard
 	foil.Foil = true
+	inputs := []CardOrder{standard, linen, foil, standard}
 	for _, combine := range []bool{true, false} {
-		orders, err := AggregateAndSplitOrders([]CardOrder{standard, linen, foil, standard}, combine, nil)
+		orders, err := AggregateAndSplitOrders(inputs, combine, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if !combine {
-			if len(orders) != 4 {
-				t.Fatalf("expected four separate orders, got %d", len(orders))
+			if !slices.EqualFunc(orders, inputs, func(a, b CardOrder) bool { return a.Details == b.Details }) {
+				t.Fatal("expected separate orders in input order", orders)
 			}
 			continue
 		}
-		if len(orders) != 3 || orders[0].Details != linen.Details || orders[2].Details != foil.Details || orders[1].Quantity != 6 {
+		if len(orders) != 3 || orders[0].Quantity != 6 || orders[1].Details != linen.Details || orders[2].Details != foil.Details {
 			t.Fatal("mixed incompatible orders", orders)
 		}
-		if !slices.Equal(orders[1].Fronts[3:], standard.Fronts) || !slices.Equal(orders[1].Backs[3:], standard.Backs) {
+		if !slices.Equal(orders[0].Fronts[3:], standard.Fronts) || !slices.Equal(orders[0].Backs[3:], standard.Backs) {
 			t.Fatal("wrong slot offsets")
 		}
 	}
@@ -113,7 +114,10 @@ func TestSingleOversizedOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(parts) != 2 || parts[0].Quantity != 1 || parts[0].Fronts[0].ID != "last" || parts[0].Backs[0].ID != "back" || parts[1].Fronts[611].ID != "first" {
+	if len(parts) != 2 || parts[0].Quantity != 612 || parts[1].Quantity != 1 {
+		t.Fatal("expected projects of 612 cards then 1 card")
+	}
+	if parts[0].Fronts[611].ID != "first" || parts[1].Fronts[0].ID != "last" || parts[1].Backs[0].ID != "back" {
 		t.Fatal("incorrect split across project limit")
 	}
 }
