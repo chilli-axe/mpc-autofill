@@ -297,7 +297,6 @@ func (d *HTTPDriver) ExecuteOrder(order CardOrder, method Method) error {
 	}
 	p.finish()
 	Info.Println(elapsedTime(time.Since(start)))
-	Info.Printf("\nPlease review your project and ensure everything has been uploaded correctly before finalising with\n%s. If any images failed to download, links to download them will have been printed\nabove. If you need to make any changes to your order, you can do so by adding it to your Saved Projects\nand editing in your normal browser.\n", d.site.Name)
 	return nil
 }
 

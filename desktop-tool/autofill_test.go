@@ -187,6 +187,26 @@ func TestNonInteractiveProjects(t *testing.T) {
 	}
 }
 
+func TestReviewReminder(t *testing.T) {
+	var output strings.Builder
+	defer src.Info.SetOutput(src.Info.Writer())
+	src.Info.SetOutput(&output)
+
+	o := options{site: src.Sites[0].Name}
+	err := o.executeProjects(prompt{}, make([]src.CardOrder, 2), func(_ src.CardOrder, _ src.Method) error {
+		src.Info.Println("Project complete")
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := output.String()
+	const reminder = "Please review your project"
+	if strings.Count(text, reminder) != 1 || strings.Index(text, reminder) < strings.LastIndex(text, "Project complete") {
+		t.Fatalf("expected one reminder after the last project, got %q", text)
+	}
+}
+
 func TestProjectSplits(t *testing.T) {
 	order := func(n int) src.CardOrder {
 		return src.CardOrder{Details: src.Details{Quantity: n}, Fronts: make([]src.CardImage, n), Backs: make([]src.CardImage, n)}

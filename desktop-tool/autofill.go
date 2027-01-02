@@ -170,6 +170,7 @@ func run(ctx context.Context, p prompt, o options, files []string) error {
 	for _, candidate := range src.Sites {
 		if strings.EqualFold(candidate.Name, o.site) {
 			site = candidate
+			o.site = site.Name
 		}
 	}
 	if site.Name == "" {
@@ -292,6 +293,7 @@ func (o options) executeProjects(p prompt, orders []src.CardOrder, execute func(
 			}
 		}
 	}
+	src.Info.Printf("\nPlease review your project and ensure everything has been uploaded correctly before finalising with\n%s. If any images failed to download, links to download them will have been printed\nabove. If you need to make any changes to your order, you can do so by adding it to your Saved Projects\nand editing in your normal browser.\n", o.site)
 	if !o.interactive {
 		return nil
 	}
