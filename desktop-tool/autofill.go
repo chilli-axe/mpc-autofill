@@ -27,19 +27,20 @@ type options struct {
 func newCommand(p prompt) *cobra.Command {
 	var o options
 	cmd := &cobra.Command{
-		Use:           "mpc-autofill",
+		Use:           "mpc-autofill [files...]",
 		Short:         "Fill card printing projects from MPC Autofill order XML files.",
-		Args:          cobra.NoArgs,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			o.setDefaults()
-			if cmd.Flags().NFlag() == 0 {
+			if o.browser == "" {
+				o.browser = src.DefaultBrowser()
+			}
+			if cmd.Flags().NFlag() == 0 && len(args) == 0 {
 				if err := p.configure(&o); err != nil {
 					return err
 				}
 			}
-			return run(cmd.Context(), p, o)
+			return run(cmd.Context(), p, o, args)
 		},
 	}
 	o.bindFlags(cmd)
@@ -56,7 +57,7 @@ func (o *options) bindFlags(cmd *cobra.Command) {
 		})
 	}
 
-	flags.StringVarP(&o.directory, "directory", "d", "", "Search for order XML files in this directory (defaults to the executable's directory).")
+	flags.StringVarP(&o.directory, "directory", "d", "", "Include all order XML files in this directory in addition to any named files.")
 	flags.StringVarP(&o.browser, "browser", "b", "", "Browser to use for sign-in and saved projects ("+strings.Join(src.Browsers, ", ")+").")
 	flags.StringVar(&o.binary, "binary-location", "", "Path to the browser executable if it cannot be located automatically.")
 	flags.StringVar(&o.site, "site", src.Sites[0].Name, "Card printing site to fill the order on.")
@@ -75,18 +76,15 @@ func (o *options) bindFlags(cmd *cobra.Command) {
 	flags.BoolVar(&o.debug, "write-debug-logs", false, "Write debug logs to autofill_log.txt.")
 }
 
-func (o *options) setDefaults() {
-	if o.browser == "" {
-		o.browser = src.DefaultBrowser()
+func (o options) storageDirectory() string {
+	if o.directory != "" {
+		return o.directory
 	}
-	if o.directory == "" {
-		path, err := os.Executable()
-		if err == nil {
-			o.directory = filepath.Dir(path)
-		} else {
-			o.directory = "."
-		}
+	path, err := os.Executable()
+	if err != nil {
+		return "."
 	}
+	return filepath.Dir(path)
 }
 
 type prompt struct {
@@ -112,7 +110,7 @@ func (p prompt) ask(message string) (string, error) {
 	return strings.TrimSpace(p.Text()), nil
 }
 
-func run(ctx context.Context, p prompt, o options) error {
+func run(ctx context.Context, p prompt, o options, files []string) error {
 	if o.threshold < 1 || o.dpi < 100 || o.dpi > 1200 || o.quality < 1 || o.quality > 100 {
 		return fmt.Errorf("invalid save threshold, DPI or JPEG quality, see --help")
 	}
@@ -139,12 +137,17 @@ func run(ctx context.Context, p prompt, o options) error {
 	if site.Name == "" {
 		return fmt.Errorf("unknown site %q", o.site)
 	}
-	if st, err := os.Stat(o.directory); err != nil || !st.IsDir() {
-		return fmt.Errorf("Working directory was specified but is not a directory (or it doesn't exist): %s", o.directory)
+	paths, err := p.paths(o.directory, files)
+	if err != nil {
+		return err
 	}
+	if len(paths) == 0 {
+		return errors.New("no XML files found")
+	}
+	storage := o.storageDirectory()
 	driver := src.NewDriver(ctx, site)
 	defer driver.Close()
-	closeLog, err := driver.Progress.ConfigureLogs(o.directory, o.level, o.debug)
+	closeLog, err := driver.Progress.ConfigureLogs(storage, o.level, o.debug)
 	if err != nil {
 		return err
 	}
@@ -157,21 +160,12 @@ func run(ctx context.Context, p prompt, o options) error {
 	if o.process {
 		src.Info.Printf("Downloading images from the MPC Autofill CDN at up to %d DPI and JPEG quality %d.", o.dpi, o.quality)
 	}
-	paths, err := p.paths(o.directory)
-	if err != nil {
-		return err
-	}
-	if len(paths) == 0 {
-		p.ask("No XML files found in this directory. Press enter to exit.")
-		return nil
-	}
 	var orders []src.CardOrder
 	for _, path := range paths {
 		src.Info.Printf("Parsing XML file %s...", strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))
 		order, err := src.ReadOrder(path, site)
 		if err != nil {
-			p.ask(fmt.Sprintf("There was a problem with your order file:\n\n%s\n\nPress Enter to exit.", err))
-			return nil
+			return fmt.Errorf("%s: %w", path, err)
 		}
 		orders = append(orders, order)
 	}
@@ -187,7 +181,7 @@ func run(ctx context.Context, p prompt, o options) error {
 	driver.Progress.TotalProjects = len(orders)
 	driver.BrowserName = o.browser
 	driver.Binary = o.binary
-	driver.CDN.Directory = o.directory
+	driver.CDN.Directory = storage
 	if o.process {
 		driver.CDN.DPI = o.dpi
 		driver.CDN.Quality = o.quality

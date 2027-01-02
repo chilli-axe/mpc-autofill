@@ -46,7 +46,7 @@ Pre-commit hooks:
 
 - For Windows x64 builds, run `go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico favicon.ico -o icon_windows_amd64.syso` before building to include the application icon.
 - Build a standalone executable with `go build -ldflags="-s -w" .`.
-- Run the CLI with `go run . --directory /path/to/orders`. A built executable looks for XML files beside the executable by default.
+- Run the CLI with `go run .` to discover XML files in the current working directory. Pass files in order with `go run . first.xml second.xml`. Add `-d /path/to/orders` to include all XML files in that directory after the named files, in filename order.
 - Run offline tests with `go test -race ./...`.
 - Run the local browser session test with `MPC_TEST_BROWSER=chrome go test -count=1 -run TestBrowserSession ./src`. Use `firefox`, `edge` or `brave` to test another installed browser.
 - Run `MPC_TEST_CDN=1 go test -count=1 -run TestLiveCDN ./src` to check the public Simple Cube original and its 300 DPI JPEG.

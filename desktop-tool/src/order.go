@@ -82,7 +82,7 @@ func ReadOrder(path string, site TargetSite) (CardOrder, error) {
 		return CardOrder{}, err
 	}
 	if err = xml.Unmarshal(data, &raw); err != nil {
-		return CardOrder{}, fmt.Errorf("Your XML file contains a syntax error so it can't be processed. Press Enter to exit.")
+		return CardOrder{}, fmt.Errorf("Your XML file contains a syntax error so it can't be processed.")
 	}
 	o := CardOrder{Name: strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)), Details: raw.Details}
 	if o.Quantity < 1 || o.Quantity > 1_000_000 {

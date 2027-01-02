@@ -32,18 +32,40 @@ func (p prompt) configure(o *options) error {
 	).RunWithContext(p.ctx)
 }
 
-func (p prompt) paths(dir string) ([]string, error) {
+func (p prompt) paths(dir string, files []string) ([]string, error) {
+	if dir == "" && len(files) > 0 {
+		return files, nil
+	}
+	discover := dir == ""
+	if discover {
+		dir = "."
+	}
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
 	}
-	var paths []string
+	named := make(map[string]bool, len(files))
+	for _, file := range files {
+		path, err := filepath.Abs(file)
+		if err != nil {
+			return nil, err
+		}
+		named[path] = true
+	}
+	paths := files
 	for _, entry := range entries {
-		if !entry.IsDir() && strings.EqualFold(filepath.Ext(entry.Name()), ".xml") {
+		if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), ".xml") {
+			continue
+		}
+		if !named[filepath.Join(absDir, entry.Name())] {
 			paths = append(paths, filepath.Join(dir, entry.Name()))
 		}
 	}
-	if len(paths) < 2 {
+	if !discover || len(paths) < 2 {
 		return paths, nil
 	}
 	var selected []string
