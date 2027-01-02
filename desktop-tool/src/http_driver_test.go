@@ -409,14 +409,20 @@ func TestGuestOrder(t *testing.T) {
 			return nil, fmt.Errorf("unexpected request %s", r.URL)
 		}
 	})
+	var result ProjectResult
+	d.Report = func(project ProjectResult) { result = project }
 	d.openReview = func(link string) error {
-		if !strings.HasSuffix(link, "?ssid=guest") {
+		if result.ReviewURL != link || !strings.HasSuffix(link, "?ssid=guest") {
 			t.Fatal(link)
 		}
 		return nil
 	}
 	if err = d.ExecuteOrder(order, NewProject); err != nil {
 		t.Fatal(err)
+	}
+	want := ProjectResult{Name: order.Name, Mode: NewProject, Quantity: 1, Stock: order.Stock, ReviewURL: d.url("design/dn_preview_layout.aspx")}
+	if result != want {
+		t.Fatalf("result = %+v, want %+v", result, want)
 	}
 	if d.browser != nil || writes != 2 {
 		t.Fatal("unexpected guest flow")

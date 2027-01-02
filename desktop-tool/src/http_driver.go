@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"strconv"
 	"time"
@@ -17,15 +16,26 @@ const frontRoute = "/products/playingcard/design/dn_playingcards_front_dynamic.a
 
 var savedProjectID = regexp.MustCompile(`^[0-9a-fA-F]{32}$`)
 
-type Method int
+type Method string
 
 const (
-	NewProject Method = iota + 1
-	AppendProject
-	ContinueProject
+	NewProject      Method = "new"
+	AppendProject   Method = "append"
+	ContinueProject Method = "continue"
 )
 
+type ProjectResult struct {
+	Name          string `json:"name"`
+	Mode          Method `json:"mode"`
+	Quantity      int    `json:"quantity"`
+	Stock         string `json:"stock"`
+	Foil          bool   `json:"foil"`
+	ReviewURL     string `json:"review_url"`
+	SkippedImages int    `json:"skipped_images"`
+}
+
 type HTTPDriver struct {
+	Report                 func(ProjectResult)
 	Progress               *Progress
 	site                   TargetSite
 	ctx                    context.Context
@@ -43,10 +53,15 @@ type HTTPDriver struct {
 }
 
 func NewDriver(ctx context.Context, site TargetSite) *HTTPDriver {
+	progress := NewProgress(0, 1)
 	return &HTTPDriver{
-		ctx: ctx, site: site,
-		client:   &http.Client{Timeout: 120 * time.Second, Jar: newJar()},
-		Progress: NewProgress(0, 1), openReview: openURL, uploadLimit: threads,
+		ctx:         ctx,
+		site:        site,
+		client:      &http.Client{Timeout: 120 * time.Second, Jar: newJar()},
+		Progress:    progress,
+		Report:      progress.printResult,
+		openReview:  openURL,
+		uploadLimit: threads,
 	}
 }
 
@@ -285,13 +300,11 @@ func (d *HTTPDriver) ExecuteOrder(order CardOrder, method Method) error {
 	if err = d.persist(false); err != nil {
 		return err
 	}
-	output := progressWriter{p, os.Stdout}
-	if d.skipped > 0 {
-		fmt.Fprintf(output, "Warning: %d images were skipped. Review missing slots before ordering.\n", d.skipped)
-	}
 	review := d.url("design/dn_preview_layout.aspx")
-	fmt.Fprintf(output, "Review or share your project (anyone with the link can edit it): %s\n", review)
-
+	d.Report(ProjectResult{
+		Name: order.Name, Mode: method, Quantity: order.Quantity, Stock: order.Stock, Foil: order.Foil,
+		ReviewURL: review, SkippedImages: d.skipped,
+	})
 	if err = d.review(review, authenticated); err != nil {
 		return err
 	}

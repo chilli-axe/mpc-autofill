@@ -181,6 +181,13 @@ func (w progressWriter) Write(data []byte) (int, error) {
 	return len(data), nil
 }
 
+func (p *Progress) printResult(result ProjectResult) {
+	if result.SkippedImages > 0 {
+		fmt.Fprintf(progressWriter{p, os.Stderr}, "Warning: %d images were skipped. Review missing slots before ordering.\n", result.SkippedImages)
+	}
+	fmt.Fprintf(progressWriter{p, os.Stdout}, "Review or share your project (anyone with the link can edit it): %s\n", result.ReviewURL)
+}
+
 func elapsedTime(duration time.Duration) string {
 	unit := func(n int, label string) string {
 		if n != 1 {

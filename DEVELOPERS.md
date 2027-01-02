@@ -51,6 +51,8 @@ Pre-commit hooks:
 - For unattended guest projects, run `go run . --non-interactive --no-auto-save orders.xml`. Supply files or `-d`. Oversized orders split automatically at 612 cards. The tool prints editable review links without opening a browser. Keep these links private.
 - Use `--mode new`, `--mode append` or `--mode continue` for every resulting project. Append and continue require interactive sign-in and selection of a saved project.
 - Use `--split-size 400` to cap every project at 400 cards, or `--splits 600,400` for exact sizes in order. Exact sizes must total the card count of a single group after combining. Each size must be between 1 and 612.
+- Add `--json` to write a single JSON object to stdout. For example, `go run . --non-interactive --no-auto-save --json orders.xml | jq -r '.projects[].review_url'` extracts the editable links. Prompts and logs use stderr. JSON output does not change interactivity.
+- The `projects` array follows execution order. Each entry contains `name`, `mode`, `quantity` (including existing cards when appending), `stock`, `foil`, `review_url` and `skipped_images`. Check for skipped images even on successful runs. Run errors add a top-level `error` and preserve any projects that reached review. Flag parsing errors go directly to stderr.
 - Run offline tests with `go test -race ./...`.
 - Run the local browser session test with `MPC_TEST_BROWSER=chrome go test -count=1 -run TestBrowserSession ./src`. Use `firefox`, `edge` or `brave` to test another installed browser.
 - Run `MPC_TEST_CDN=1 go test -count=1 -run TestLiveCDN ./src` to check the public Simple Cube original and its 300 DPI JPEG.

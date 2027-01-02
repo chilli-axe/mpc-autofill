@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -22,10 +23,29 @@ type options struct {
 	directory, browser, binary, site, level   string
 	save, allowSleep, process, combine, debug bool
 	threshold, dpi, quality                   int
-	interactive                               bool
+	interactive, jsonOutput                   bool
 	method                                    src.Method
 	splitSize                                 int
 	splits                                    []int
+}
+
+type runResult struct {
+	Projects []src.ProjectResult `json:"projects"`
+	Error    string              `json:"error,omitempty"`
+}
+
+func (r *runResult) add(project src.ProjectResult) {
+	r.Projects = append(r.Projects, project)
+}
+
+func (r runResult) write(out io.Writer, runErr error) error {
+	if runErr != nil {
+		r.Error = runErr.Error()
+	}
+	if err := json.NewEncoder(out).Encode(r); err != nil {
+		return errors.Join(runErr, err)
+	}
+	return runErr
 }
 
 func newCommand(p prompt) *cobra.Command {
@@ -36,22 +56,13 @@ func newCommand(p prompt) *cobra.Command {
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if o.interactive {
-				if err := p.configure(&o, cmd.Flags().Changed); err != nil {
-					return err
-				}
-			} else {
-				if len(args) == 0 && o.directory == "" {
-					return errors.New("--non-interactive requires XML files or --directory")
-				}
-				if o.method != 0 && o.method != src.NewProject {
-					return errors.New("--non-interactive only supports --mode new because existing projects require browser sign-in")
-				}
-				if o.save {
-					return errors.New("--non-interactive requires --no-auto-save because saving requires browser sign-in")
-				}
+			if !o.jsonOutput {
+				fmt.Fprint(cmd.ErrOrStderr(), "\n ▙▗▌▛▀▖▞▀▖ ▞▀▖   ▐     ▗▀▖▗▜▜ \n ▌▘▌▙▄▘▌   ▙▄▌▌ ▌▜▀ ▞▀▖▐  ▄▐▐ \n ▌ ▌▌  ▌ ▖ ▌ ▌▌ ▌▐ ▖▌ ▌▜▀ ▐▐▐ \n ▘ ▘▘  ▝▀  ▘ ▘▝▀▘ ▀ ▝▀ ▐  ▀▘▘▘\n")
+				return run(cmd, p, o, args, nil)
 			}
-			return run(cmd.Context(), p, o, args)
+			result := runResult{Projects: []src.ProjectResult{}}
+			err := run(cmd, p, o, args, result.add)
+			return result.write(cmd.OutOrStdout(), err)
 		},
 	}
 	o.bindFlags(cmd)
@@ -68,6 +79,7 @@ func (o *options) bindFlags(cmd *cobra.Command) {
 		})
 	}
 
+	flags.BoolVar(&o.jsonOutput, "json", false, "Write one JSON document with project results to stdout.")
 	flags.BoolVarP(&o.interactive, "interactive", "i", true, "Prompt for options that were not supplied.")
 	negativeBool(&o.interactive, "non-interactive", "Create new projects without prompts or opening a browser. Requires --no-auto-save and XML files or --directory.")
 	cmd.MarkFlagsMutuallyExclusive("interactive", "non-interactive")
@@ -87,17 +99,13 @@ func (o *options) bindFlags(cmd *cobra.Command) {
 	flags.BoolVar(&o.combine, "combine-orders", true, "Combine compatible orders where possible.")
 	negativeBool(&o.combine, "no-combine-orders", "Keep orders separate.")
 	flags.Func("mode", "Use the same `mode` for all projects (new, append, continue).", func(value string) error {
-		switch strings.ToLower(value) {
-		case "new":
-			o.method = src.NewProject
-		case "append":
-			o.method = src.AppendProject
-		case "continue":
-			o.method = src.ContinueProject
+		o.method = src.Method(strings.ToLower(value))
+		switch o.method {
+		case src.NewProject, src.AppendProject, src.ContinueProject:
+			return nil
 		default:
 			return errors.New("expected new, append or continue")
 		}
-		return nil
 	})
 	flags.Func("split-size", fmt.Sprintf("Limit each project to this many `cards` (1–%d).", src.ProjectMaxSize), func(value string) error {
 		var err error
@@ -110,7 +118,7 @@ func (o *options) bindFlags(cmd *cobra.Command) {
 		return err
 	})
 	cmd.MarkFlagsMutuallyExclusive("split-size", "splits")
-	flags.StringVar(&o.level, "log-level", "INFO", "Log level for standard output.")
+	flags.StringVar(&o.level, "log-level", "INFO", "Log level for standard error.")
 	flags.BoolVar(&o.debug, "write-debug-logs", false, "Write debug logs to autofill_log.txt.")
 }
 
@@ -131,7 +139,7 @@ type prompt struct {
 }
 
 func (p prompt) ask(message string) (string, error) {
-	fmt.Print(message)
+	fmt.Fprint(os.Stderr, message)
 	scanned := make(chan bool, 1)
 	go func() { scanned <- p.Scan() }()
 	select {
@@ -148,7 +156,23 @@ func (p prompt) ask(message string) (string, error) {
 	return strings.TrimSpace(p.Text()), nil
 }
 
-func run(ctx context.Context, p prompt, o options, files []string) error {
+func run(cmd *cobra.Command, p prompt, o options, files []string, report func(src.ProjectResult)) error {
+	if o.interactive {
+		if err := p.configure(&o, cmd.Flags().Changed); err != nil {
+			return err
+		}
+	} else {
+		if len(files) == 0 && o.directory == "" {
+			return errors.New("--non-interactive requires XML files or --directory")
+		}
+		if o.method != "" && o.method != src.NewProject {
+			return errors.New("--non-interactive only supports --mode new because existing projects require browser sign-in")
+		}
+		if o.save {
+			return errors.New("--non-interactive requires --no-auto-save because saving requires browser sign-in")
+		}
+	}
+
 	if o.threshold < 1 || o.dpi < 100 || o.dpi > 1200 || o.quality < 1 || o.quality > 100 {
 		return fmt.Errorf("invalid save threshold, DPI or JPEG quality, see --help")
 	}
@@ -184,7 +208,10 @@ func run(ctx context.Context, p prompt, o options, files []string) error {
 		return errors.New("no XML files found")
 	}
 	storage := o.storageDirectory()
-	driver := src.NewDriver(ctx, site)
+	driver := src.NewDriver(cmd.Context(), site)
+	if report != nil {
+		driver.Report = report
+	}
 	defer driver.Close()
 	closeLog, err := driver.Progress.ConfigureLogs(storage, o.level, o.debug)
 	if err != nil {
@@ -272,7 +299,7 @@ func (o options) executeProjects(p prompt, orders []src.CardOrder, execute func(
 	for i, order := range orders {
 		src.Info.Printf("Auto-filling project %d of %d.", i+1, len(orders))
 		method := src.NewProject
-		if o.method != 0 {
+		if o.method != "" {
 			method = o.method
 		} else if o.interactive {
 			var err error
@@ -308,7 +335,6 @@ func main() {
 	if src.RunBrowserHost() {
 		return
 	}
-	fmt.Print("\n ▙▗▌▛▀▖▞▀▖ ▞▀▖   ▐     ▗▀▖▗▜▜ \n ▌▘▌▙▄▘▌   ▙▄▌▌ ▌▜▀ ▞▀▖▐  ▄▐▐ \n ▌ ▌▌  ▌ ▖ ▌ ▌▌ ▌▐ ▖▌ ▌▜▀ ▐▐▐ \n ▘ ▘▘  ▝▀  ▘ ▘▝▀▘ ▀ ▝▀ ▐  ▀▘▘▘\n")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	p := prompt{ctx, bufio.NewScanner(os.Stdin)}

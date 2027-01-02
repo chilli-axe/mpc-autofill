@@ -154,7 +154,7 @@ func (p prompt) sizes(details src.Details) ([]int, error) {
 			if err == nil && sum == total {
 				break
 			}
-			fmt.Printf("There was a problem with your proposed splits (perhaps they didn't sum to %d); please try again.\n", total)
+			fmt.Fprintf(os.Stderr, "There was a problem with your proposed splits (perhaps they didn't sum to %d); please try again.\n", total)
 		}
 	} else {
 		sizes = projectSizes(total, src.ProjectMaxSize)

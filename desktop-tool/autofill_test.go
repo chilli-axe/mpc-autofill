@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -279,5 +280,47 @@ func TestProjectMode(t *testing.T) {
 				t.Fatal(methods)
 			}
 		})
+	}
+}
+
+func TestJSONInputError(t *testing.T) {
+	var out strings.Builder
+	cmd := newCommand(prompt{})
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"--json", "--non-interactive", "--no-auto-save", "--allowsleep", "src/testdata/mangled.xml"})
+	err := cmd.Execute()
+	if err == nil {
+		t.Fatal("expected invalid XML to fail")
+	}
+	var result runResult
+	if err := json.Unmarshal([]byte(out.String()), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Projects == nil || len(result.Projects) != 0 || result.Error != err.Error() {
+		t.Fatal(out.String())
+	}
+}
+
+func TestJSONProjectResults(t *testing.T) {
+	var result runResult
+	result.add(src.ProjectResult{Name: "Deck", Mode: src.NewProject, Quantity: 612, Stock: "S30", ReviewURL: "first"})
+	result.add(src.ProjectResult{Name: "Deck", Mode: src.NewProject, Quantity: 388, Stock: "S30", ReviewURL: "second", SkippedImages: 2})
+	for _, runErr := range []error{nil, errors.New("review failed")} {
+		var out strings.Builder
+		if err := result.write(&out, runErr); err != runErr {
+			t.Fatal(err)
+		}
+		var got runResult
+		if err := json.Unmarshal([]byte(out.String()), &got); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got.Projects, result.Projects) || (runErr == nil && got.Error != "") || (runErr != nil && got.Error != runErr.Error()) {
+			t.Fatal(out.String())
+		}
+		for _, field := range []string{`"review_url":"first"`, `"review_url":"second"`, `"skipped_images":2`, `"mode":"new"`} {
+			if !strings.Contains(out.String(), field) {
+				t.Fatalf("missing %s in %s", field, out.String())
+			}
+		}
 	}
 }
