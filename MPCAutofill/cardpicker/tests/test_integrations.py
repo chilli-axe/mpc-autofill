@@ -273,16 +273,12 @@ class TestMTGIntegration:
             return Mock(content=_TEST_IMAGE_BYTES)
 
         with patch("cardpicker.integrations.game.mtg.requests.get", side_effect=download) as get:
-            cards, faces, _ = MTGIntegration.get_canonical_cards_and_artists(
-                default_path, oracle_path, hash_thumbnails=True
-            )
+            data = MTGIntegration.get_canonical_cards_and_artists(default_path, oracle_path, hash_thumbnails=True)
 
         assert get.call_count == 2
-        assert cards[0].artist is cards[1].artist
-        assert [(face.name, face.image_hash, face.canonical_card.is_default) for face in faces] == [
-            ("swamp", _TEST_IMAGE_HASH, False),
-            ("forest", 0, True),
-        ]
+        assert data.cards[0].artist is data.cards[1].artist
+        assert data.default_identifiers == {self.TestUUIDs.UUID_2}
+        assert [(face.name, face.image_hash) for face in data.faces] == [("swamp", _TEST_IMAGE_HASH), ("forest", 0)]
 
     @pytest.mark.parametrize(
         "old_code, old_name",
@@ -359,6 +355,28 @@ class TestMTGIntegration:
             "swamp": False,
             "forest": True,
         }
+
+    def test_default_printing_changes(self, db, tmp_path):
+        CanonicalExpansionFactory(code="lea")
+        original = self._SWAMP_RECORD
+        reprint = {**original, "id": str(self.TestUUIDs.UUID_2), "collector_number": "002"}
+        cards = tmp_path / "cards.jsonl"
+        oracle = tmp_path / "oracle.jsonl"
+        cards.write_text(json.dumps(original))
+        MTGIntegration.import_canonical_cards_and_artists(cards, cards)
+
+        cards.write_text(self.get_scryfall_data_file([original, reprint]))
+        oracle.write_text(json.dumps(reprint))
+        MTGIntegration.import_canonical_cards_and_artists(cards, oracle)
+        assert CanonicalCard.objects.get(is_default=True).identifier == self.TestUUIDs.UUID_2
+
+        oracle.write_text(json.dumps(original))
+        MTGIntegration.import_canonical_cards_and_artists(cards, oracle)
+        assert CanonicalCard.objects.get(is_default=True).identifier == self.TestUUIDs.UUID_1
+
+        oracle.write_text("")
+        MTGIntegration.import_canonical_cards_and_artists(cards, oracle)
+        assert not CanonicalCard.objects.filter(is_default=True).exists()
 
     def test_double_faced_import_and_repair(self, db, tmp_path):
         CanonicalExpansionFactory(code="dka")
@@ -489,10 +507,10 @@ class TestMTGIntegration:
                 [],
                 [_SWAMP_RECORD],
                 # expected state
-                [TestCard(TestUUIDs.UUID_1, "swamp", False, "john avon")],
+                [TestCard(TestUUIDs.UUID_1, "swamp", True, "john avon")],
                 None,
                 [],
-                id="card present in oracle_cards but not in default_cards is still added to db",
+                id="card only present in oracle_cards is added as default",
             ),
             pytest.param(
                 # existing DB state

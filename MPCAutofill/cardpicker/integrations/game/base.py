@@ -1,6 +1,8 @@
 import time
+import uuid
 from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from itertools import batched
 from pathlib import Path
 from typing import Any, Callable, Optional, Type
@@ -78,6 +80,14 @@ class ImportSite(ABC):
             )
 
 
+@dataclass
+class CanonicalCardData:
+    cards: list[CanonicalCard]
+    faces: list[CanonicalCardFace]
+    artists: list[CanonicalArtist]
+    default_identifiers: set[uuid.UUID]
+
+
 class GameIntegration(ABC):
     """
     Abstract base class for a game integration. These collect code to integrate with a specific card game
@@ -113,7 +123,7 @@ class GameIntegration(ABC):
         default_cards_path: Path | None = None,
         oracle_cards_path: Path | None = None,
         hash_thumbnails: bool = False,
-    ) -> tuple[list[CanonicalCard], list[CanonicalCardFace], list[CanonicalArtist]]: ...
+    ) -> CanonicalCardData: ...
 
     @classmethod
     @abstractmethod
@@ -144,9 +154,7 @@ class GameIntegration(ABC):
         hash_thumbnails: bool = False,
     ) -> None:
         @section_timer("retrieve_all_cards_and_identifiers")
-        def retrieve_all_cards_and_identifiers() -> (
-            tuple[list[CanonicalCard], list[CanonicalCardFace], list[CanonicalArtist]]
-        ):
+        def retrieve_all_cards_and_identifiers() -> CanonicalCardData:
             return cls.get_canonical_cards_and_artists(
                 default_cards_path=default_cards_path,
                 oracle_cards_path=oracle_cards_path,
@@ -186,13 +194,16 @@ class GameIntegration(ABC):
                 update_fields=["name", "searchq", "small_thumbnail_url", "medium_thumbnail_url", "image_hash"],
             )
 
-        cards, card_faces, artists = retrieve_all_cards_and_identifiers()
+        data = retrieve_all_cards_and_identifiers()
         if hash_thumbnails:
             backfill_thumbnail_hashes()
         with transaction.atomic():
-            bulk_sync_artists(artists_=artists)
-            add_cards(cards_=cards)
-            add_card_faces(card_faces_=card_faces)
+            bulk_sync_artists(artists_=data.artists)
+            cards = CanonicalCard.objects.filter(expansion__game=cls.get_game())
+            cards.filter(is_default=True).update(is_default=False)
+            add_cards(cards_=data.cards)
+            cards.filter(identifier__in=data.default_identifiers).update(is_default=True)
+            add_card_faces(card_faces_=data.faces)
 
     @classmethod
     def import_canonical_expansions(cls) -> None:
@@ -208,4 +219,4 @@ class GameIntegration(ABC):
         print(f"Bulk synced expansions in {round(t2 - t1, 2)} seconds.")
 
 
-__all__ = ["ImportSite", "GameIntegration"]
+__all__ = ["CanonicalCardData", "ImportSite", "GameIntegration"]

@@ -22,7 +22,7 @@ from pydantic import BaseModel, ValidationError
 
 from django.conf import settings
 
-from cardpicker.integrations.game.base import GameIntegration, ImportSite
+from cardpicker.integrations.game.base import CanonicalCardData, GameIntegration, ImportSite
 from cardpicker.models import (
     CanonicalArtist,
     CanonicalCard,
@@ -428,12 +428,13 @@ class MTGIntegration(GameIntegration):
         default_cards_path: Path | None = None,
         oracle_cards_path: Path | None = None,
         hash_thumbnails: bool = False,
-    ) -> tuple[list[CanonicalCard], list[CanonicalCardFace], list[CanonicalArtist]]:
+    ) -> CanonicalCardData:
         artists_by_name: dict[str, CanonicalArtist] = {artist.name: artist for artist in CanonicalArtist.objects.all()}
         expansions_by_code: dict[str, CanonicalExpansion] = {
             expansion.code: expansion for expansion in CanonicalExpansion.objects.all()
         }
         new_cards_by_identifier: dict[uuid.UUID, CanonicalCard] = {}
+        default_identifiers: set[uuid.UUID] = set()
         new_faces: list[CanonicalCardFace] = []
         existing_cards = dict(CanonicalCard.objects.values_list("identifier", "pk"))
         existing_faces = set(
@@ -487,12 +488,12 @@ class MTGIntegration(GameIntegration):
             print(f"Downloading oracle cards from {url}")
             download_cards(url, oracle_cards_path)
 
-        def process_row(row: CardRow, mark_existing_as_default: bool) -> list[CanonicalCardFace]:
+        def process_row(row: CardRow, is_oracle: bool) -> list[CanonicalCardFace]:
             if row.layout == "art_series" or row.oracle_id is None:
                 return []
+            if is_oracle:
+                default_identifiers.add(row.id)
             if row.id in new_cards_by_identifier:
-                if mark_existing_as_default:
-                    new_cards_by_identifier[row.id].is_default = True
                 return []
 
             images = row.face_images()
@@ -533,7 +534,7 @@ class MTGIntegration(GameIntegration):
                 faces.append(face)
             return faces
 
-        def process_file(path: Path, counter: enlighten.Counter, mark_existing_as_default: bool) -> None:
+        def process_file(path: Path, counter: enlighten.Counter, is_oracle: bool) -> None:
             pending: deque[concurrent.futures.Future[None]] = deque()
             with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool, path.open("rb") as f:
                 for line_number, line in enumerate(f, start=1):
@@ -545,7 +546,7 @@ class MTGIntegration(GameIntegration):
                     except ValidationError as exc:
                         logger.warning("Invalid Scryfall record at %s:%d: %s", path, line_number, exc)
                         continue
-                    for face in process_row(row, mark_existing_as_default):
+                    for face in process_row(row, is_oracle):
                         new_faces.append(face)
                         if hash_thumbnails and face.small_thumbnail_url:
                             pending.append(pool.submit(cls.compute_image_hash, face))
@@ -557,11 +558,11 @@ class MTGIntegration(GameIntegration):
 
         @section_timer(name="process default cards")
         def process_default_cards() -> None:
-            process_file(default_cards_path, default_cards_counter, mark_existing_as_default=False)
+            process_file(default_cards_path, default_cards_counter, is_oracle=False)
 
         @section_timer("process oracle cards")
         def process_oracle_cards() -> None:
-            process_file(oracle_cards_path, oracle_cards_counter, mark_existing_as_default=True)
+            process_file(oracle_cards_path, oracle_cards_counter, is_oracle=True)
 
         if not skip_fetch:
             bulk_data_urls = get_bulk_data_urls()
@@ -570,7 +571,12 @@ class MTGIntegration(GameIntegration):
         process_default_cards()
         process_oracle_cards()
 
-        return list(new_cards_by_identifier.values()), new_faces, list(artists_by_name.values())
+        return CanonicalCardData(
+            cards=list(new_cards_by_identifier.values()),
+            faces=new_faces,
+            artists=list(artists_by_name.values()),
+            default_identifiers=default_identifiers,
+        )
 
     @classmethod
     def get_canonical_expansions(cls) -> list[CanonicalExpansion]:
