@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -23,7 +24,7 @@ func TestCommandFlags(t *testing.T) {
 	var o options
 	cmd := &cobra.Command{}
 	o.bindFlags(cmd)
-	want := options{site: src.Sites[0].Name, level: "INFO", save: true, process: true, combine: true, threshold: 5, dpi: 800, quality: 95}
+	want := options{interactive: true, site: src.Sites[0].Name, level: "INFO", save: true, process: true, combine: true, threshold: 5, dpi: 800, quality: 95}
 	if o != want {
 		t.Fatalf("defaults = %+v, want %+v", o, want)
 	}
@@ -37,7 +38,7 @@ func TestCommandFlags(t *testing.T) {
 		t.Fatal(err)
 	}
 	want = options{
-		directory: "orders", browser: "firefox", binary: "/bin/firefox", site: "other",
+		interactive: true, directory: "orders", browser: "firefox", binary: "/bin/firefox", site: "other",
 		threshold: 10, allowSleep: true, dpi: 300, quality: 100, level: "DEBUG", debug: true,
 	}
 	if o != want {
@@ -118,8 +119,72 @@ func TestOrderPaths(t *testing.T) {
 
 func TestMissingOrderFile(t *testing.T) {
 	cmd := newCommand(prompt{})
-	cmd.SetArgs([]string{"--allowsleep", filepath.Join(t.TempDir(), "missing.xml")})
+	cmd.SetArgs([]string{"--non-interactive", "--no-auto-save", "--allowsleep", filepath.Join(t.TempDir(), "missing.xml")})
 	if err := cmd.Execute(); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("expected missing file error, got %v", err)
+	}
+}
+
+func TestStartupQuestions(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want int
+	}{
+		{nil, 4},
+		{[]string{"--max-dpi", "600", "cards.xml"}, 4},
+		{[]string{"-i", "-b", "chrome", "--site", src.Sites[0].Name}, 2},
+		{[]string{"--no-auto-save", "--image-post-processing=false"}, 2},
+		{[]string{"--interactive", "--auto-save", "--no-image-post-processing", "--browser", "chrome", "--site", src.Sites[0].Name}, 0},
+	} {
+		var o options
+		cmd := &cobra.Command{}
+		o.bindFlags(cmd)
+		if err := cmd.ParseFlags(tc.args); err != nil {
+			t.Fatal(err)
+		}
+		if got := len(o.startupQuestions(cmd.Flags().Changed)); !o.interactive || got != tc.want {
+			t.Errorf("%v: got %d questions, want %d in interactive mode", tc.args, got, tc.want)
+		}
+	}
+}
+
+func TestNonInteractiveArguments(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-i", "--non-interactive"}, "interactive non-interactive"},
+		{[]string{"--non-interactive", "--no-auto-save"}, "--directory"},
+		{[]string{"--non-interactive", "cards.xml"}, "--no-auto-save"},
+		{[]string{"--non-interactive", "--no-auto-save", "-d", t.TempDir()}, "no XML files"},
+	} {
+		cmd := newCommand(prompt{})
+		cmd.SetArgs(tc.args)
+		if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%v: expected error containing %q, got %v", tc.args, tc.want, err)
+		}
+	}
+}
+
+func TestNonInteractiveProjects(t *testing.T) {
+	order := src.CardOrder{Details: src.Details{Quantity: 1000}, Fronts: make([]src.CardImage, 1000), Backs: make([]src.CardImage, 1000)}
+	o := options{combine: true}
+	projects, err := o.projects(prompt{}, []src.CardOrder{order})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sizes []int
+	err = o.executeProjects(prompt{}, projects, func(project src.CardOrder, method src.Method) error {
+		if method != src.NewProject {
+			t.Fatalf("unexpected method %v", method)
+		}
+		sizes = append(sizes, project.Quantity)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(sizes, []int{612, 388}) {
+		t.Fatalf("unexpected sizes %v", sizes)
 	}
 }

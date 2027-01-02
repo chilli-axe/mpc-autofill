@@ -47,6 +47,8 @@ Pre-commit hooks:
 - For Windows x64 builds, run `go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico favicon.ico -o icon_windows_amd64.syso` before building to include the application icon.
 - Build a standalone executable with `go build -ldflags="-s -w" .`.
 - Run the CLI with `go run .` to discover XML files in the current working directory. Pass files in order with `go run . first.xml second.xml`. Add `-d /path/to/orders` to include all XML files in that directory after the named files, in filename order.
+- Interactive mode is the default. Use `-i` or `--interactive` to request it explicitly. Supplying a browser, site, auto-save or image post-processing flag skips that question.
+- For unattended guest projects, run `go run . --non-interactive --no-auto-save orders.xml`. Supply files or `-d`. Oversized orders split automatically at 612 cards. The tool prints editable review links without opening a browser. Keep these links private.
 - Run offline tests with `go test -race ./...`.
 - Run the local browser session test with `MPC_TEST_BROWSER=chrome go test -count=1 -run TestBrowserSession ./src`. Use `firefox`, `edge` or `brave` to test another installed browser.
 - Run `MPC_TEST_CDN=1 go test -count=1 -run TestLiveCDN ./src` to check the public Simple Cube original and its 300 DPI JPEG.

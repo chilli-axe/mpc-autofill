@@ -17,19 +17,49 @@ func (p prompt) choose(field huh.Field) error {
 	return huh.NewForm(huh.NewGroup(field)).RunWithContext(p.ctx)
 }
 
-func (p prompt) configure(o *options) error {
-	var sites []string
-	for _, site := range src.Sites {
-		sites = append(sites, site.Name)
+func (p prompt) configure(o *options, changed func(string) bool) error {
+	groups := o.startupQuestions(changed)
+	if len(groups) == 0 {
+		return nil
 	}
-	sort.Strings(sites)
+	return huh.NewForm(groups...).RunWithContext(p.ctx)
+}
+
+func (o *options) startupQuestions(changed func(string) bool) []*huh.Group {
 	const hint = "\n(Press Enter if you're not sure.)"
-	return huh.NewForm(
-		huh.NewGroup(huh.NewSelect[string]().Title("Which web browser should the tool use for sign-in?"+hint).Options(huh.NewOptions(src.Browsers...)...).Value(&o.browser)),
-		huh.NewGroup(huh.NewSelect[string]().Title("Which site should the tool auto-fill your project into?"+hint).Options(huh.NewOptions(sites...)...).Value(&o.site)),
-		huh.NewGroup(huh.NewConfirm().Title("Automatically save this project to your account while the tool is running?"+hint).Value(&o.save)),
-		huh.NewGroup(huh.NewConfirm().Title("Download optimised images from the MPC Autofill CDN to reduce upload times?\nThe defaults are 800 DPI and JPEG quality 95."+hint).Value(&o.process)),
-	).RunWithContext(p.ctx)
+	var groups []*huh.Group
+	add := func(field huh.Field) {
+		groups = append(groups, huh.NewGroup(field))
+	}
+	if !changed("browser") {
+		o.browser = src.DefaultBrowser()
+		add(huh.NewSelect[string]().
+			Title("Which web browser should the tool use for sign-in?" + hint).
+			Options(huh.NewOptions(src.Browsers...)...).
+			Value(&o.browser))
+	}
+	if !changed("site") {
+		var sites []string
+		for _, site := range src.Sites {
+			sites = append(sites, site.Name)
+		}
+		sort.Strings(sites)
+		add(huh.NewSelect[string]().
+			Title("Which site should the tool auto-fill your project into?" + hint).
+			Options(huh.NewOptions(sites...)...).
+			Value(&o.site))
+	}
+	if !changed("auto-save") && !changed("no-auto-save") {
+		add(huh.NewConfirm().
+			Title("Automatically save this project to your account while the tool is running?" + hint).
+			Value(&o.save))
+	}
+	if !changed("image-post-processing") && !changed("no-image-post-processing") {
+		add(huh.NewConfirm().
+			Title("Download optimised images from the MPC Autofill CDN to reduce upload times?\nThe defaults are 800 DPI and JPEG quality 95." + hint).
+			Value(&o.process))
+	}
+	return groups
 }
 
 func (p prompt) paths(dir string, files []string) ([]string, error) {

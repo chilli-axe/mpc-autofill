@@ -35,6 +35,7 @@ type HTTPDriver struct {
 	Binary, BrowserName    string
 	CDN                    ImageCDN
 	SaveThreshold          int
+	SkipReview             bool
 	ssid, projectName      string
 	face                   *projectFace
 	uploadLimit, successes int
@@ -301,6 +302,9 @@ func (d *HTTPDriver) ExecuteOrder(order CardOrder, method Method) error {
 }
 
 func (d *HTTPDriver) review(link string, authenticated bool) error {
+	if d.SkipReview {
+		return nil
+	}
 	if !authenticated {
 		return d.openReview(link)
 	}

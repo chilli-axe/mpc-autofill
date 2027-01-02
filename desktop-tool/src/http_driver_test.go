@@ -554,3 +554,13 @@ func TestAutosaveAfterSkippedImages(t *testing.T) {
 		})
 	}
 }
+
+func TestSkipReview(t *testing.T) {
+	d := HTTPDriver{SkipReview: true, openReview: func(string) error {
+		t.Fatal("unexpected browser launch")
+		return nil
+	}}
+	if err := d.review("guest", false); err != nil {
+		t.Fatal(err)
+	}
+}

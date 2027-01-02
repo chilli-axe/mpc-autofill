@@ -22,6 +22,7 @@ type options struct {
 	directory, browser, binary, site, level   string
 	save, allowSleep, process, combine, debug bool
 	threshold, dpi, quality                   int
+	interactive                               bool
 }
 
 func newCommand(p prompt) *cobra.Command {
@@ -32,12 +33,16 @@ func newCommand(p prompt) *cobra.Command {
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if o.browser == "" {
-				o.browser = src.DefaultBrowser()
-			}
-			if cmd.Flags().NFlag() == 0 && len(args) == 0 {
-				if err := p.configure(&o); err != nil {
+			if o.interactive {
+				if err := p.configure(&o, cmd.Flags().Changed); err != nil {
 					return err
+				}
+			} else {
+				if len(args) == 0 && o.directory == "" {
+					return errors.New("--non-interactive requires XML files or --directory")
+				}
+				if o.save {
+					return errors.New("--non-interactive requires --no-auto-save because saving requires browser sign-in")
 				}
 			}
 			return run(cmd.Context(), p, o, args)
@@ -57,6 +62,9 @@ func (o *options) bindFlags(cmd *cobra.Command) {
 		})
 	}
 
+	flags.BoolVarP(&o.interactive, "interactive", "i", true, "Prompt for options that were not supplied.")
+	negativeBool(&o.interactive, "non-interactive", "Create new projects without prompts or opening a browser. Requires --no-auto-save and XML files or --directory.")
+	cmd.MarkFlagsMutuallyExclusive("interactive", "non-interactive")
 	flags.StringVarP(&o.directory, "directory", "d", "", "Include all order XML files in this directory in addition to any named files.")
 	flags.StringVarP(&o.browser, "browser", "b", "", "Browser to use for sign-in and saved projects ("+strings.Join(src.Browsers, ", ")+").")
 	flags.StringVar(&o.binary, "binary-location", "", "Path to the browser executable if it cannot be located automatically.")
@@ -115,7 +123,7 @@ func run(ctx context.Context, p prompt, o options, files []string) error {
 		return fmt.Errorf("invalid save threshold, DPI or JPEG quality, see --help")
 	}
 	o.browser = strings.ToLower(o.browser)
-	if !slices.Contains(src.Browsers, o.browser) {
+	if (o.interactive || o.browser != "") && !slices.Contains(src.Browsers, o.browser) {
 		return fmt.Errorf("unknown browser %q", o.browser)
 	}
 	if o.binary != "" {
@@ -169,7 +177,7 @@ func run(ctx context.Context, p prompt, o options, files []string) error {
 		}
 		orders = append(orders, order)
 	}
-	orders, err = src.AggregateAndSplitOrders(orders, o.combine, p.sizes)
+	orders, err = o.projects(p, orders)
 	if err != nil {
 		return err
 	}
@@ -179,6 +187,7 @@ func run(ctx context.Context, p prompt, o options, files []string) error {
 		src.Info.Println("  " + order.Overview())
 	}
 	driver.Progress.TotalProjects = len(orders)
+	driver.SkipReview = !o.interactive
 	driver.BrowserName = o.browser
 	driver.Binary = o.binary
 	driver.CDN.Directory = storage
@@ -189,26 +198,46 @@ func run(ctx context.Context, p prompt, o options, files []string) error {
 	if o.save {
 		driver.SaveThreshold = o.threshold
 	}
+	return o.executeProjects(p, orders, driver.ExecuteOrder)
+}
+
+func (o options) projects(p prompt, orders []src.CardOrder) ([]src.CardOrder, error) {
+	sizes := p.sizes
+	if !o.interactive {
+		sizes = func(details src.Details) ([]int, error) {
+			return projectSizes(details.Quantity, ""), nil
+		}
+	}
+	return src.AggregateAndSplitOrders(orders, o.combine, sizes)
+}
+
+func (o options) executeProjects(p prompt, orders []src.CardOrder, execute func(src.CardOrder, src.Method) error) error {
 	for i, order := range orders {
 		src.Info.Printf("Auto-filling project %d of %d.", i+1, len(orders))
-		method, err := p.method()
-		if err != nil {
+		method := src.NewProject
+		if o.interactive {
+			var err error
+			method, err = p.method()
+			if err != nil {
+				return err
+			}
+		}
+		if err := execute(order, method); err != nil {
 			return err
 		}
-
-		if err = driver.ExecuteOrder(order, method); err != nil {
-			return err
-		}
-		if i+1 < len(orders) {
+		if o.interactive && i+1 < len(orders) {
 			if o.save {
 				src.Info.Println("Please add this project to your cart before continuing.")
 			}
-			if _, err = p.ask("Press Enter to continue with auto-filling the next project.\n"); err != nil {
+			if _, err := p.ask("Press Enter to continue with auto-filling the next project.\n"); err != nil {
 				return err
 			}
 		}
 	}
-	_, err = p.ask("If this software has brought you joy and you'd like to throw a few bucks my way,\nyou can find my tip jar here: https://www.buymeacoffee.com/chilli.axe Thank you!\n\nPress Enter to exit. Your browser window will remain open.\n")
+	if !o.interactive {
+		return nil
+	}
+	_, err := p.ask("If this software has brought you joy and you'd like to throw a few bucks my way,\nyou can find my tip jar here: https://www.buymeacoffee.com/chilli.axe Thank you!\n\nPress Enter to exit. Your browser window will remain open.\n")
 	if err == io.EOF {
 		return nil
 	}
