@@ -9,6 +9,7 @@ import (
 )
 
 type Prompts interface {
+	fulfillment.AccountPrompts
 	Configure(*Inputs, Missing) error
 	SelectOrders([]string) ([]string, error)
 	ChooseSplits(planning.Group) ([]int, error)

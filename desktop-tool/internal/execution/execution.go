@@ -2,6 +2,7 @@ package execution
 
 import (
 	"context"
+	"errors"
 
 	"mpc-autofill/internal/collection"
 	"mpc-autofill/internal/fulfillment"
@@ -52,6 +53,12 @@ func (e *Execution) Run(ctx context.Context, files []string, quiet bool) ([]fulf
 	if err != nil {
 		return nil, err
 	}
+	if c.Browser == "safari" && len(projects) > 1 {
+		if c.Save || c.Mode == fulfillment.Append || c.Mode == fulfillment.Continue {
+			return nil, errors.New("Safari supports one account project per run. For multiple guest projects use --mode new --no-auto-save")
+		}
+		c.Mode = fulfillment.New
+	}
 	logging.Info.Printf("%d project/s are scheduled to be auto-filled. They are:", len(projects))
 	for i, plan := range projects {
 		logging.Info.Printf("%d. %s", i+1, plan.Name)
@@ -65,6 +72,7 @@ func (e *Execution) Run(ctx context.Context, files []string, quiet bool) ([]fulf
 	defer downloads.Close()
 	options := c.Fulfillment()
 	options.Download = downloads.Download
+	options.Account = c.Prompts
 	driver := target.NewDriver(options)
 	defer driver.Close()
 	return e.execute(ctx, target.Name, projects, driver, quiet)

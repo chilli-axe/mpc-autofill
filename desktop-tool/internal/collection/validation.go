@@ -32,6 +32,9 @@ func (o *Inputs) validate(files []string) error {
 	if (o.Interactive || o.Browser != "") && !slices.Contains(browser.Browsers, o.Browser) {
 		return fmt.Errorf("unknown browser %q", o.Browser)
 	}
+	if o.Browser == "safari" && o.Binary != "" {
+		return errors.New("Safari uses the system safaridriver, omit --binary-location")
+	}
 	if o.Binary != "" {
 		info, err := os.Stat(o.Binary)
 		if err != nil || !info.Mode().IsRegular() {

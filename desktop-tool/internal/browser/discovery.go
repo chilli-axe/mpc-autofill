@@ -11,6 +11,12 @@ import (
 
 var Browsers = []string{"brave", "chrome", "edge", "firefox"}
 
+func init() {
+	if runtime.GOOS == "darwin" {
+		Browsers = append(Browsers, "safari")
+	}
+}
+
 func DefaultBrowser() string {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
@@ -67,6 +73,10 @@ func browserPath(name string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("cannot find %s, specify --binary-location", name)
+}
+
+func OpenSafari(endpoint string) error {
+	return exec.Command("open", "-a", "Safari", endpoint).Run()
 }
 
 func OpenURL(endpoint string) error {

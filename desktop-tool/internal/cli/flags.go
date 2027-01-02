@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -42,7 +43,11 @@ func (o *options) bindFlags(cmd *cobra.Command, defaultSite string) {
 	negativeBool(&o.Interactive, "non-interactive", "Create new projects without prompts or opening a browser. Requires --no-auto-save and XML files or --directory.")
 	cmd.MarkFlagsMutuallyExclusive("interactive", "non-interactive")
 	flags.StringVarP(&o.Directory, "directory", "d", "", "Include all order XML files in this directory in addition to any named files.")
-	flags.StringVarP(&o.Browser, "browser", "b", "", "Browser to use for sign-in and saved projects ("+strings.Join(browser.Browsers, ", ")+").")
+	browserHelp := "Browser to use for sign-in and saved projects (" + strings.Join(browser.Browsers, ", ") + ")."
+	if runtime.GOOS == "darwin" {
+		browserHelp += " For Safari sign-in, run 'safaridriver --enable' once and quit Safari before starting."
+	}
+	flags.StringVarP(&o.Browser, "browser", "b", "", browserHelp)
 	flags.StringVar(&o.Binary, "binary-location", "", "Path to the browser executable if it cannot be located automatically.")
 	flags.StringVar(&o.Site, "site", defaultSite, "Card printing site to fill the order on.")
 	flags.BoolVar(&o.Save, "auto-save", true, "Save the project after each batch of cards.")

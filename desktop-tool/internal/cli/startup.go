@@ -1,20 +1,36 @@
 package cli
 
 import (
+	"errors"
 	"sort"
+	"strings"
 
 	"github.com/charmbracelet/huh"
 	"mpc-autofill/internal/browser"
 	"mpc-autofill/internal/collection"
+	"mpc-autofill/internal/fulfillment"
 	"mpc-autofill/internal/site"
+	"mpc-autofill/internal/site/printing"
 )
 
 func (p prompt) Configure(o *collection.Inputs, missing collection.Missing) error {
 	groups := startupQuestions(o, missing, p.sites)
-	if len(groups) == 0 {
-		return nil
+	if len(groups) > 0 {
+		if err := huh.NewForm(groups...).RunWithContext(p.ctx); err != nil {
+			return err
+		}
 	}
-	return huh.NewForm(groups...).RunWithContext(p.ctx)
+	if safariGuestOnly(o) {
+		if (!missing.Save && o.Save) || (o.Mode != "" && o.Mode != fulfillment.New) {
+			return errors.New("Safari account features require MakePlayingCards. Use --mode new --no-auto-save for guest projects")
+		}
+		o.Save, o.Mode = false, fulfillment.New
+	}
+	return nil
+}
+
+func safariGuestOnly(o *collection.Inputs) bool {
+	return strings.EqualFold(o.Browser, "safari") && !strings.EqualFold(o.Site, printing.MakePlayingCards.Name)
 }
 
 func startupQuestions(o *collection.Inputs, missing collection.Missing, registry site.Registry) []*huh.Group {
@@ -41,10 +57,11 @@ func startupQuestions(o *collection.Inputs, missing collection.Missing, registry
 			Options(huh.NewOptions(sites...)...).
 			Value(&o.Site))
 	}
-	if missing.Save {
-		add(huh.NewConfirm().
+	if missing.Save && (missing.Browser || missing.Site || !safariGuestOnly(o)) {
+		save := huh.NewConfirm().
 			Title("Automatically save this project to your account while the tool is running?" + hint).
-			Value(&o.Save))
+			Value(&o.Save)
+		groups = append(groups, huh.NewGroup(save).WithHideFunc(func() bool { return safariGuestOnly(o) }))
 	}
 	if missing.Process {
 		add(huh.NewConfirm().
